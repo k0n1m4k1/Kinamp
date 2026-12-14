@@ -1,0 +1,12 @@
+[package]
+name = "in_symphonia_common"
+description = "Base común de los plugins de entrada sobre Symphonia"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+kinamp-core.workspace = true
+symphonia = { version = "0.6.1", default-features = false, features = ["opt-simd", "all-meta"] }
+# Opus (Symphonia 0.6.1 no lo decodifica): Rust puro, forbid(unsafe), MIT OR Apache-2.0.
+opus-decoder = "0.1.1"

@@ -1,0 +1,15 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://eu.stream4cast.com/proxy/lavradio/stream","name":"Lav Radio","codec":"MP3","bitrate":256,"genre":"armenian","country":"AM","clicks":26,"check":{"status":"ok","at":"2026-12-02T06:15:41Z"}},
+{"url":"https://live.radiomariam.am/RadioMariam","name":"Radio Mariam","codec":"MP3","bitrate":128,"genre":"am, armenia, rest-asia","country":"AM","community":"Armenia","clicks":12,"check":{"status":"ok","at":"2026-12-02T06:34:40Z"}},
+{"url":"https://s8.myradiostream.com/15554/listen.mp3","name":"Armenian Gospel Radio","codec":"MP3","bitrate":128,"genre":"am, armenia, rest-asia","country":"AM","community":"Armenia","clicks":9,"check":{"status":"ok","at":"2026-12-02T06:09:00Z"}},
+{"url":"https://eu1.stream4cast.com/proxy/publicra/stream","name":"Public Radio of Armenia","codec":"MP3","bitrate":128,"genre":"am, armenia, rest-asia","country":"AM","community":"Armenia","clicks":8,"check":{"status":"ok","at":"2026-12-02T06:34:46Z"}},
+{"url":"https://ssl.nexuscast.com:8082/stream?type=http&nocache=30722","name":"Armenian Bible Study Radio","codec":"MP3","bitrate":128,"country":"AM","clicks":7,"check":{"status":"ok","at":"2026-12-02T07:12:29Z"}},
+{"url":"http://live.lavradio.am:8006/stream2","name":"Lav Radio Mix","codec":"AAC+","bitrate":64,"country":"AM","clicks":7,"check":{"status":"ok","at":"2026-12-02T10:12:25Z"}},
+{"url":"https://eu.stream4cast.com/proxy/marshallfm/stream","name":"Radio Marshall","codec":"MP3","bitrate":128,"country":"AM","clicks":7,"check":{"status":"ok","at":"2026-12-02T03:31:49Z"}},
+{"url":"http://212.34.233.78:8000/live","name":"Lratvakan Radio","codec":"MP3","bitrate":128,"genre":"armenian, debates & interviews, news","country":"AM","clicks":6,"check":{"status":"ok","at":"2026-12-01T23:44:36Z"}},
+{"url":"https://de.auroramedia.am/aurora.mp3","name":"Radio Aurora Armenia","codec":"MP3","bitrate":256,"country":"AM","clicks":5,"check":{"status":"ok","at":"2026-11-28T21:36:31Z"}},
+{"url":"https://eu.stream4cast.com/proxy/energyfm/stream","name":"Radio Energy","codec":"MP3","bitrate":256,"genre":"am, armenia, rest-asia","country":"AM","community":"Armenia","clicks":5,"check":{"status":"ok","at":"2026-12-02T06:34:41Z"}},
+{"url":"https://eu1.stream4cast.com/proxy/arradioi/stream","name":"Yerevan FM 101.9","codec":"MP3","bitrate":256,"genre":"am, armenia, rest-asia","country":"AM","community":"Armenia","clicks":5,"check":{"status":"ok","at":"2026-12-02T06:50:19Z"}},
+{"url":"https://cast5.my-control-panel.com/proxy/mher/stream","name":"NSHKHAR","codec":"MP3","bitrate":128,"genre":"am, armenia, rest-asia","country":"AM","community":"Armenia","clicks":3,"check":{"status":"ok","at":"2026-12-02T06:27:10Z"}},
+{"url":"https://eu.stream4cast.com/proxy/xfmradio/stream","name":"XFM Radio","codec":"MP3","bitrate":256,"country":"AM","clicks":3,"check":{"status":"ok","at":"2026-12-01T23:39:53Z"}}
+]}

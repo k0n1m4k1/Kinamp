@@ -1,0 +1,6 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://server-28.stream-server.nl/stream/RadioHitgolficeCast","name":"Muziekknallers","codec":"MP3","bitrate":320,"genre":"80’s hits, piratenhits, polka","country":"NE","community":"Emmen","clicks":18,"check":{"status":"ok","at":"2026-12-02T05:50:39Z"}},
+{"url":"http://stream.zeno.fm/1y2c3qbgbchvv","name":"Wadata Radio 107.4 Niamey","codec":"MP3","bitrate":128,"genre":"african music","country":"NE","clicks":8,"check":{"status":"ok","at":"2026-12-02T04:26:23Z"}},
+{"url":"http://icecast.radioblau.de:8000/blau_320_dry","name":"Radio BLAU Leipzig (trocken 320kbps)","codec":"MP3","bitrate":320,"genre":"amateurfunk, bürgerradio","country":"NE","community":"Suisse Romande","clicks":6,"check":{"status":"ok","at":"2026-12-02T04:17:29Z"}},
+{"url":"https://tinyurl.com/AntennaWebNiamey","name":"Antenna Web Niamey","codec":"MP3","bitrate":320,"genre":"africa, ne, niger","country":"NE","community":"Niger","clicks":5,"check":{"status":"ok","at":"2026-12-02T08:23:11Z"}}
+]}

@@ -1,0 +1,8 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"http://bbc.stereophase.com/","name":"BBC Radio Two","genre":"alternative, decades, easy listening, jazz, pop","country":"GI","community":"Gibraltar","clicks":3,"check":{"status":"ok","at":"2026-12-01T21:42:26Z"}},
+{"url":"https://sh.uk.audio-stream.com/proxy/gibralta?mp=/stream","name":"GBC Radio Gibraltar","codec":"MP3","bitrate":128,"country":"GI","clicks":3,"check":{"status":"ok","at":"2026-12-02T07:21:43Z"}},
+{"url":"https://ice.fabricahost.com.br/alphafm1021","name":"Alpha FM","codec":"AAC+","bitrate":64,"country":"GI","clicks":1,"check":{"status":"ok","at":"2026-12-02T02:29:08Z"}},
+{"url":"https://phoebe.streamerr.co:2320/;?type=http&nocache=1796232082","name":"Go Go Radio Gibraltar","codec":"MP3","bitrate":128,"genre":"oldies","country":"GI","community":"Gibraltar","clicks":1,"check":{"status":"ok","at":"2026-12-02T17:27:11Z"}},
+{"url":"https://s2.myradiostream.com/32910/listen.mp3","name":"Radio Gibraltar Plus 100.5","codec":"MP3","bitrate":192,"country":"GI","clicks":1,"check":{"status":"ok","at":"2026-12-02T07:41:26Z"}},
+{"url":"https://sh.uk.audio-stream.com/proxy/matorr00?mp=/stream","name":"RadioGibraltar MW","codec":"MP3","bitrate":128,"country":"GI","clicks":1,"check":{"status":"ok","at":"2026-12-02T00:42:53Z"}}
+]}

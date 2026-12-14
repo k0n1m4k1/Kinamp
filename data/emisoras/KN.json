@@ -1,0 +1,6 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"http://perseus.shoutca.st:8218/;","name":"2020 Vision Radio","codec":"MP3","bitrate":320,"country":"KN","clicks":1,"check":{"status":"ok","at":"2026-12-02T03:40:01Z"}},
+{"url":"http://104.131.13.48:8000/radio.mp3","name":"Sugar City 90.3 FM","codec":"MP3","bitrate":128,"country":"KN","clicks":1,"check":{"status":"ok","at":"2026-12-02T02:06:42Z"}},
+{"url":"http://vonradio.streamon.fm:8000/vonradio-24k.aac?type=.mp3/;stream.mp3","name":"VON Radio","codec":"AAC","bitrate":96,"country":"KN","clicks":1,"check":{"status":"ok","at":"2026-12-02T06:28:58Z"}},
+{"url":"http://media.slactech.com:8014/stream","name":"ZIZ Radio","codec":"MP3","bitrate":64,"country":"KN","clicks":1,"check":{"status":"ok","at":"2026-12-02T02:35:08Z"}}
+]}

@@ -1,0 +1,17 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://node.stream-africa.com:8443/AntenaNacional","name":"Rádio Moçambique Antena Nacional","codec":"MP3","genre":"news","country":"MZ","clicks":18,"check":{"status":"ok","at":"2026-12-02T09:08:27Z"}},
+{"url":"https://edge.iono.fm/xice/392_medium.mp3","name":"LM Radio Mozambique","codec":"MP3","country":"MZ","clicks":6,"check":{"status":"ok","at":"2026-12-01T23:35:54Z"}},
+{"url":"https://nl.digitalrm.pt:8150/stream","name":"Rádio Miramar","codec":"MP3","bitrate":128,"genre":"news, pop, talk","country":"MZ","community":"Maputo","clicks":6,"check":{"status":"ok","at":"2026-12-02T07:20:53Z"}},
+{"url":"https://node.stream-africa.com:8443/RadioCidadeBeira","name":"Rádio Cidade - Beira 105.2 FM","codec":"MP3","country":"MZ","clicks":5,"check":{"status":"ok","at":"2026-12-02T01:25:04Z"}},
+{"url":"https://ukwesta.streaming.broadcast.radio/lmradio","name":"LM Radio","codec":"MP3","genre":"easy listening","country":"MZ","clicks":4,"check":{"status":"ok","at":"2026-12-02T04:20:54Z"}},
+{"url":"https://stream.zeno.fm/vinnpmoaqopvv","name":"Rádio Terra","codec":"MP3","bitrate":128,"genre":"news, talk","country":"MZ","community":"Maputo","clicks":4,"check":{"status":"ok","at":"2026-12-01T22:55:05Z"}},
+{"url":"https://dreamsiteradiocp2.com/proxy/rmmozambique2?mp=/stream","name":"Radio Maria Moçambique","codec":"AAC+","bitrate":64,"genre":"christian, gospel, religious, talk","country":"MZ","community":"Maputo","clicks":3,"check":{"status":"ok","at":"2026-12-02T11:27:02Z"}},
+{"url":"https://radiosofala.mamahost.net/stream","name":"Radio Sofala FM","codec":"MP3","bitrate":320,"genre":"pop, talk, top 40","country":"MZ","community":"Beira","clicks":3,"check":{"status":"ok","at":"2026-12-02T08:44:57Z"}},
+{"url":"https://stream.zeno.fm/bm29ouxe0hrtv","name":"Grandes Clássicos da Música Moçambicana","codec":"MP3","bitrate":128,"genre":"r&b/urban","country":"MZ","clicks":2,"check":{"status":"ok","at":"2026-12-01T22:47:38Z"}},
+{"url":"https://stream.zeno.fm/vk1yf5a8z98uv","name":"Radio Fot Lichinga","codec":"MP3","bitrate":40,"genre":"news, religious, talk","country":"MZ","community":"Lichinga","clicks":2,"check":{"status":"ok","at":"2026-11-30T11:20:35Z"}},
+{"url":"https://streaming2.99fm.co.mz/stream","name":"Rádio 99Fm Moz","codec":"AAC","bitrate":512,"genre":"news, talk","country":"MZ","community":"Maputo","clicks":2,"check":{"status":"ok","at":"2026-11-30T17:39:49Z"}},
+{"url":"http://41.223.153.14:8000/;stream/1","name":"Super FM 101.9","codec":"MP3","bitrate":96,"country":"MZ","clicks":2,"check":{"status":"ok","at":"2026-12-02T12:13:50Z"}},
+{"url":"https://stream.zeno.fm/gbktm9u0czzuv","name":"Rádio Egea Gospel - Heaven Full","codec":"MP3","bitrate":128,"genre":"christian, gospel, religious","country":"MZ","community":"Maputo","clicks":1,"check":{"status":"ok","at":"2026-11-30T11:10:34Z"}},
+{"url":"https://tinyurl.com/AntennaWebMaputo","name":"Antenna Web Maputo","codec":"MP3","bitrate":320,"genre":"africa, mozambique, mz","country":"MZ","community":"Mozambique","clicks":0,"check":{"status":"ok","at":"2026-12-02T08:23:11Z"}},
+{"url":"http://node.stream-africa.com:8000/Nampula","name":"Rádio Moçambique Emissor Provincial de Nampula","codec":"MP3","genre":"folk, news, talk","country":"MZ","community":"Nampula","clicks":0,"check":{"status":"ok","at":"2026-12-01T22:32:50Z"}}
+]}

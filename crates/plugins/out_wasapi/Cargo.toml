@@ -1,0 +1,34 @@
+[package]
+name = "out_wasapi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# cdylib → plugins/<nombre>.dll|lib<nombre>.so (carga en tiempo de ejecución); rlib → tests.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kinamp-core.workspace = true
+
+# El test de empaquetado (`lib.rs`) usa el cuantizador en todas las plataformas.
+[dev-dependencies]
+kinamp-dsp = { path = "../../kinamp-dsp" }
+
+# `windows` 0.62.2 ya está en el árbol (cpal): solo features adicionales.
+[target.'cfg(windows)'.dependencies]
+kinamp-dsp = { path = "../../kinamp-dsp" }
+rtrb = "0.4.1"
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_Security",
+    "Win32_System_Threading",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
+
+[build-dependencies]
+kinamp-winres = { path = "../../kinamp-winres" }

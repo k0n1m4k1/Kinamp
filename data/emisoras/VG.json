@@ -1,0 +1,4 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://playerservices.streamtheworld.com/api/livestream-redirect/SAM06AAC287_SC","name":"Soggy Dollar Radio","codec":"MP3","bitrate":192,"genre":"pop music","country":"VG","clicks":3,"check":{"status":"ok","at":"2026-12-03T03:10:50Z"}},
+{"url":"http://176.9.121.230:8000/br","name":"Burning Rockers","codec":"MP3","bitrate":192,"country":"VG","clicks":1,"check":{"status":"ok","at":"2026-12-02T03:44:45Z"}}
+]}

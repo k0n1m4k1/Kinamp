@@ -1,0 +1,9 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://play.radioking.io/moagi-sharp-fm/917321","name":"Moagi Sharp FM","codec":"MP3","bitrate":192,"genre":"house, jazz, news, reggae, rock","country":"BW","clicks":4,"check":{"status":"ok","at":"2026-11-30T14:23:19Z"}},
+{"url":"https://tinyurl.com/AntennaWebGaborone","name":"Antenna Web Gaborone","codec":"MP3","bitrate":320,"genre":"africa, botswana, bw","country":"BW","community":"Botswana","clicks":3,"check":{"status":"ok","at":"2026-12-02T08:20:24Z"}},
+{"url":"http://s3.voscast.com:10076/;","name":"DumaFM","codec":"MP3","bitrate":96,"genre":"african music","country":"BW","clicks":3,"check":{"status":"ok","at":"2026-12-02T04:26:24Z"},"alt":["http://s3.voscast.com:10076/stream"]},
+{"url":"http://fmt01.egihosting.com:17721/;","name":"Gabz FM 96.2 Gaberone","codec":"MP3","bitrate":96,"genre":"african music, gaberone, pop","country":"BW","clicks":3,"check":{"status":"ok","at":"2026-12-02T15:18:24Z"}},
+{"url":"https://stream.radiojar.com/pwd30v5rv98uv","name":"The Cross FM","codec":"MP3","genre":"africa, botswana, bw","country":"BW","community":"Botswana","clicks":2,"check":{"status":"ok","at":"2026-12-02T08:52:42Z"}},
+{"url":"https://az13.yesstreaming.net:8360/radio.mp3","name":"JazzySoul Radio Nata","codec":"MP3","bitrate":128,"genre":"africa, botswana, bw","country":"BW","community":"Botswana","clicks":1,"check":{"status":"ok","at":"2026-12-02T08:37:54Z"}},
+{"url":"http://capeant.antfarm.co.za:8000/yarona","name":"Yarona FM","codec":"MP3","bitrate":128,"country":"BW","clicks":1,"check":{"status":"ok","at":"2026-12-01T21:38:19Z"}}
+]}

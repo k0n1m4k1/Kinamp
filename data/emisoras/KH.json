@@ -1,0 +1,13 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://listen.radioking.com/radio/318317/stream/365846","name":"Pop Radio 21","codec":"MP3","bitrate":128,"genre":"asian, folk, khmer, phnom penh, pop","country":"KH","clicks":15,"check":{"status":"ok","at":"2026-12-02T01:11:27Z"}},
+{"url":"https://s14.myradiostream.com/10064/;.mp3","name":"Family FM 99.5 (Witthyu Krousar)","codec":"MP3","bitrate":64,"genre":"family, khmer, music, phnom penh","country":"KH","clicks":9,"check":{"status":"ok","at":"2026-12-02T06:55:10Z"}},
+{"url":"https://live.sangkemtv.com/radio.mp3","name":"Sangkem Radio","codec":"MP3","bitrate":128,"country":"KH","community":"Siem Reap","clicks":9,"check":{"status":"ok","at":"2026-12-02T00:16:28Z"}},
+{"url":"http://malisresidences.com:89/broadwave.mp3","name":"Hang Meas FM 104.5","codec":"MP3","genre":"entertainment, khmer, phnom penh, pop","country":"KH","clicks":8,"check":{"status":"ok","at":"2026-12-02T00:40:41Z"}},
+{"url":"http://119.82.252.6:8080/broadwave.mp3","name":"National Radio of Kampuchea","codec":"MP3","country":"KH","clicks":7,"check":{"status":"ok","at":"2026-12-02T14:32:06Z"}},
+{"url":"http://radio99.servradio.com:9294/","name":"Phnom Penh Radio FM 103","codec":"MP3","bitrate":96,"genre":"khmer, news, phnom penh, talk, variety","country":"KH","clicks":6,"check":{"status":"ok","at":"2026-12-02T10:17:15Z"}},
+{"url":"https://n12.rcs.revma.com/whn9hqwstk3vv","name":"Sweet FM 88 (Siem Reap)","codec":"MP3","genre":"khmer, music, pop, siem reap","country":"KH","clicks":6,"check":{"status":"ok","at":"2026-12-02T05:49:18Z"}},
+{"url":"http://119.82.252.6:8181/broadwave.mp3","name":"RNK FM 96 (Radio National Kampuchea)","codec":"MP3","genre":"khmer, national, news, phnom penh, public","country":"KH","clicks":5,"check":{"status":"ok","at":"2026-12-01T22:07:08Z"}},
+{"url":"https://radio.vayofm.com/vayofm","name":"VAYO FM","codec":"MP3","bitrate":64,"country":"KH","clicks":4,"check":{"status":"ok","at":"2026-11-29T13:19:39Z"}},
+{"url":"https://a3.asurahosting.com/listen/women-radio/radio.mp3","name":"Women's Radio","codec":"MP3","bitrate":192,"genre":"women","country":"KH","clicks":2,"check":{"status":"ok","at":"2026-11-29T12:44:40Z"}},
+{"url":"https://streaming.radio.co/sd48fd711d/listen","name":"LDP Radio","codec":"MP3","bitrate":192,"genre":"khmer, phnom penh, politics, talk","country":"KH","clicks":1,"check":{"status":"ok","at":"2026-12-01T21:44:54Z"}}
+]}

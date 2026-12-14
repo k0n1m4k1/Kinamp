@@ -1,0 +1,129 @@
+# Zips de distribución de una versión. Flujo: develop -> main -> etiqueta v* sobre main. La etiqueta la pone el
+# mantenedor a mano: creando la Release en GitHub (con etiqueta nueva v1.0.0 sobre main) o con
+# `git tag v1.0.0 && git push origin v1.0.0`. Entonces se ejecuta `python tools/dist.py` en Windows, Linux y macOS
+# (Apple Silicon e Intel), y los zips se adjuntan a la Release de esa etiqueta (se crea si no existe), con
+# SHA256SUMS.txt y atestación de procedencia. A mano (Run workflow) solo deja los zips
+# como artefactos del run, sin publicar nada.
+# - dist.py compila con el perfil `dist`, quita del binario las rutas del equipo y comprueba que el zip no lleve la
+#   carpeta personal del runner.
+# - macOS es experimental (continue-on-error): si falla, la Release sale con Windows y Linux. Sus zips no llevan la
+#   visualización AVS ni el CD de audio (ver EXCLUDE en tools/dist.py).
+# - Los binarios van sin firma de código (Authenticode / Developer ID); el manual explica el aviso de SmartScreen.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST_VERSION: '1.100.1'
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Tag matches the workspace version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          V=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\([^"]*\)".*/\1/p' Cargo.toml | tr -d '\r')
+          T="${GITHUB_REF_NAME#v}"
+          [ "$T" = "$V" ] || { echo "::error::La etiqueta $GITHUB_REF_NAME no coincide con la versión $V de Cargo.toml"; exit 1; }
+          # Aviso, no error: las versiones salen de main.
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main 2>/dev/null || echo "::warning::La etiqueta $GITHUB_REF_NAME no está en la rama main"
+
+  dist:
+    name: ${{ matrix.name }}
+    needs: check
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            id: windows
+            experimental: false
+          - name: Linux x64
+            os: ubuntu-24.04
+            id: linux
+            experimental: false
+          - name: macOS arm64 (experimental)
+            os: macos-latest
+            id: macos-arm64
+            experimental: true
+          - name: macOS x64 (experimental)
+            os: macos-15-intel
+            id: macos-x64
+            experimental: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Linux packages (ALSA, OpenSSL, pkg-config)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libasound2-dev libssl-dev
+      - name: Rust ${{ env.RUST_VERSION }}
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustup default "$RUST_VERSION"
+          rustc -vV && cargo -V
+      - name: Build and package
+        run: python tools/dist.py
+      - name: Newest glibc symbol
+        if: runner.os == 'Linux'
+        run: |
+          echo "kinamp: $(objdump -T target/dist/kinamp | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1 || true)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zip-${{ matrix.id }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: dist
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: zip-*
+          merge-multiple: true
+          path: dist
+      - name: Checksums
+        run: cd dist && sha256sum *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+              --title "Kinamp ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag
+          fi
+      # Atestación de procedencia (gh attestation verify <zip> --repo k0n1m4k1/Kinamp). Solo en repositorios públicos
+      # (o de pago): va la última para que, si falla, la Release ya tenga sus zips.
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.zip

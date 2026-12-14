@@ -1,0 +1,1327 @@
+//! Ventana «Radio»: directorio de emisoras (plugins con `InputPlugin::search`, hoy
+//! `in_http` → catálogo JSON `data/emisoras/*.json` + `<config>/emisoras.json`), favoritos por categorías, filtros (texto, códec, bitrate
+//! mínimo, ocultar caídas), orden y comprobación de emisoras caídas.
+//! Persistencia: `radio.toml` en la carpeta de configuración (escritura atómica).
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Instant;
+
+use kinamp_core::{DirEntry, PluginRegistry};
+use serde::{Deserialize, Serialize};
+
+use super::prefs::Hit;
+use super::text::TextField;
+use super::{App, Kind};
+use crate::config::{RADIO_SIZE_MIN, config_dir};
+use crate::gfx::{Canvas, Rect, lerp_color, with_alpha};
+use crate::i18n::{n_, tr};
+use crate::trf;
+
+/// Esquina de redimensionado (unidades), como la de AVS.
+const GRIP: i32 = 12;
+const NAV_W: i32 = 160;
+const ROW: i32 = 18;
+const CODECS: [&str; 6] = [n_("Todos"), "MP3", "AAC", "OGG", "OPUS", "FLAC"];
+const MIN_BR: [u32; 7] = [0, 64, 96, 128, 192, 256, 320];
+const SORTS: [&str; 4] = [n_("Popularidad"), n_("Nombre"), n_("Bitrate"), n_("Estado")];
+/// Emisoras comprobadas a la vez.
+const CHECK_PAR: usize = 8;
+/// Tope de resultados de Spotify y FM.
+const SEARCH_LIMIT: usize = 300;
+/// Tope de resultados del catálogo (búsqueda vacía = todo): 100 000 ≥ 1,5 × las 67 244
+/// emisoras del catálogo (05-12-2026), así que con búsqueda vacía se ven todas. `rows()`
+/// cuesta ≈ 0,4 µs/fila (test `rows_scale`), pero el dibujado ya no lo llama en cada
+/// movimiento del ratón: reutiliza `rows_cache` mientras no cambie [`RadioUi::rows_key`].
+const CATALOG_LIMIT: usize = 100_000;
+/// Máximo de emisoras por «Comprobar lista» (≈ 300 / 8 en paralelo × ≤ 8 s ≈ 5 min peor caso).
+const CHECK_MAX: usize = 300;
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub enum Status {
+    #[default]
+    Unknown,
+    /// Responde; latencia hasta cabeceras/primer audio (ms).
+    Online(u32),
+    Offline,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Station {
+    pub name: String,
+    pub url: String,
+    pub tags: String,
+    pub country: String,
+    /// Región (comunidad autónoma, estado…) si el directorio la da.
+    pub region: String,
+    pub codec: String,
+    pub bitrate: Option<u32>,
+    pub votes: u32,
+    /// Categoría del usuario (solo favoritos); vacía = «Sin categoría».
+    pub category: String,
+    pub status: Status,
+    /// Fecha de `status` (segundos Unix, UTC); 0 = sin comprobar.
+    pub checked_at: u64,
+}
+
+impl From<DirEntry> for Station {
+    fn from(e: DirEntry) -> Station {
+        Station { name: e.name, url: e.url, tags: e.tags, country: e.country, region: e.region, codec: match e.codec.to_ascii_uppercase() { c if c.is_empty() || c == "UNKNOWN" => "?".into(), c => c }, bitrate
+: e.bitrate_kbps, votes: e.votes, status: match e.check_online { Some(true) => Status::Online(e.check_ms.unwrap_or(0)), Some(false) => Status::Offline, None => Status::Unknown }, checked_at: e.check_at, ..Default::default() }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Store {
+    pub favorites: Vec<Station>,
+    pub categories: Vec<String>,
+}
+
+use kinamp_stations::{now_unix, url_key};
+
+/// Estado de la UI ↔ comprobación del JSON de emisoras.
+fn to_check(s: Status, at: u64) -> kinamp_stations::Check {
+    let (status, ms) = match s {
+        Status::Online(ms) => (kinamp_stations::CheckStatus::Ok, Some(ms)),
+        Status::Offline => (kinamp_stations::CheckStatus::Offline, None),
+        Status::Unknown => (kinamp_stations::CheckStatus::Unknown, None),
+    };
+    kinamp_stations::Check { status, ms, at: kinamp_stations::iso_utc(at) }
+}
+
+fn from_check(c: &kinamp_stations::Check) -> (Status, u64) {
+    let s = match c.status {
+        kinamp_stations::CheckStatus::Ok => Status::Online(c.ms.unwrap_or(0)),
+        kinamp_stations::CheckStatus::Offline => Status::Offline,
+        kinamp_stations::CheckStatus::Unknown => Status::Unknown,
+    };
+    (s, kinamp_stations::parse_iso_utc(&c.at).unwrap_or(0))
+}
+
+/// «hace 5 min», «hace 3 h», «hace 2 días».
+fn ago(at: u64) -> String {
+    let s = now_unix().saturating_sub(at);
+    match s {
+        0..60 => tr("hace un momento").into(),
+        60..3600 => trf!("hace {} min", s / 60),
+        3600..86_400 => trf!("hace {} h", s / 3600),
+        _ => trf!("hace {} días", s / 86_400),
+    }
+}
+
+fn store_path() -> PathBuf {
+    config_dir().join("radio.toml")
+}
+
+impl Store {
+    pub fn load() -> Store {
+        std::fs::read_to_string(store_path()).ok().and_then(|s| toml::from_str(&s).ok()).unwrap_or_default()
+    }
+    pub fn save(&self) -> std::io::Result<()> {
+        let p = store_path();
+        let tmp = p.with_extension("toml.tmp");
+        std::fs::create_dir_all(config_dir())?;
+        std::fs::write(&tmp, toml::to_string(self).map_err(std::io::Error::other)?)?;
+        std::fs::rename(tmp, p)
+    }
+    pub fn is_fav(&self, url: &str) -> bool {
+        self.favorites.iter().any(|f| f.url == url)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    Directory,
+    /// Listas del usuario en Spotify (plugin in_spotify).
+    Spotify,
+    /// Emisoras FM del RTL-SDR (plugin in_sdr): caché del último barrido.
+    Fm,
+    /// Favoritos; `Some(i)` = solo la categoría `categories[i]`.
+    Favorites(Option<usize>),
+}
+
+pub enum Msg {
+    Results(Result<Vec<DirEntry>, String>),
+    SpotifyLists(Result<Vec<DirEntry>, String>),
+    /// Lista FM y la consulta que la produjo (`FM_SCAN`, `FM_STOP` o filtro/vacía).
+    FmList(Result<Vec<DirEntry>, String>, String),
+    Checked(String, Status),
+    CheckDone,
+}
+
+/// Fila visible: emisora y de dónde viene.
+#[derive(Clone)]
+pub struct Row {
+    pub st: Station,
+    pub fav: Option<usize>,
+}
+
+pub struct RadioUi {
+    pub view: View,
+    /// 0 = búsqueda / filtro; 1 = nombre de categoría nueva.
+    /// 0 = búsqueda / filtro; 1 = nombre de categoría nueva; 2 = lugar (país/región).
+    pub fields: [TextField; 3],
+    pub results: Vec<Station>,
+    /// Listas de Spotify del usuario (cargadas al abrir esa vista).
+    pub spotify: Vec<Station>,
+    /// Emisoras FM (in_sdr), ordenadas por frecuencia.
+    pub fm: Vec<Station>,
+    /// Cargar la lista FM en cuanto termine la consulta en curso.
+    pub fm_pending: bool,
+    /// Barrido FM en curso (según `directory_status` del plugin).
+    pub fm_scanning: bool,
+    /// Última consulta del estado del barrido (cada 0,5 s con la vista FM abierta).
+    pub fm_status_at: Option<Instant>,
+    pub store: Store,
+    /// Última comprobación por URL normalizada ([`url_key`]) y su fecha (Unix UTC): del
+    /// JSON de emisoras (se lee al abrir la ventana, no al arrancar) y de «Comprobar».
+    pub status: HashMap<String, (Status, u64)>,
+    /// `status` ya cargado del JSON.
+    pub checks_loaded: bool,
+    /// Resultados de la comprobación en curso, para guardarlos juntos al terminar.
+    pub pending_checks: Vec<(String, kinamp_stations::Check)>,
+    pub sel: Option<String>,
+    /// Marcadas con Ctrl/Mayús+clic: «Comprobar» prueba solo estas.
+    pub marked: std::collections::BTreeSet<String>,
+    pub scroll: usize,
+    pub codec: usize,
+    pub min_br: usize,
+    pub sort: usize,
+    pub hide_offline: bool,
+    pub busy: Option<String>,
+    pub info: String,
+    pub rx: Option<Receiver<Msg>>,
+    pub checking: (usize, usize),
+    pub last_click: Option<(String, Instant)>,
+    pub rows_cache: Vec<Row>,
+    /// Huella de lo que determina `rows()` cuando se calculó `rows_cache` ([`RadioUi::rows_key`]).
+    pub rows_key: u64,
+    /// Sube con cada mensaje de búsqueda/comprobación y al cargar comprobaciones: invalida
+    /// `rows_cache` (resultados y estados no se comparan elemento a elemento cada fotograma).
+    pub rows_rev: u64,
+    pub list_rows: usize,
+}
+
+impl Default for RadioUi {
+    fn default() -> Self {
+        let store = Store::load();
+        RadioUi {
+            view: View::Directory,
+            fields: Default::default(),
+            results: Vec::new(),
+            spotify: Vec::new(),
+            fm: Vec::new(),
+            fm_pending: false,
+            fm_scanning: false,
+            fm_status_at: None,
+            status: HashMap::new(),
+            checks_loaded: false,
+            pending_checks: Vec::new(),
+            store,
+            sel: None,
+            marked: Default::default(),
+            scroll: 0,
+            codec: 0,
+            min_br: 0,
+            sort: 0,
+            hide_offline: false,
+            busy: None,
+            info: String::new(),
+            rx: None,
+            checking: (0, 0),
+            last_click: None,
+            rows_cache: Vec::new(),
+            rows_key: 0,
+            rows_rev: 0,
+            list_rows: 10,
+        }
+    }
+}
+
+fn codec_match(st: &Station, i: usize) -> bool {
+    i == 0 || st.codec.to_ascii_uppercase().contains(CODECS[i])
+}
+
+impl RadioUi {
+    /// Comprobación más reciente de `st`: la suya (favorito, directorio) o la guardada.
+    pub fn check_of(&self, st: &Station) -> (Status, u64) {
+        let own = (st.status, st.checked_at);
+        match self.status.get(&url_key(&st.url)) {
+            Some(&(s, at)) if own.0 == Status::Unknown || at >= own.1 => (s, at),
+            _ => own,
+        }
+    }
+
+    pub fn status_of(&self, st: &Station) -> Status {
+        self.check_of(st).0
+    }
+
+    /// Comprobaciones guardadas en el JSON de emisoras (distribución + usuario). Una vez,
+    /// al abrir la ventana: no penaliza el arranque.
+    pub fn load_checks(&mut self) {
+        if self.checks_loaded {
+            return;
+        }
+        self.checks_loaded = true;
+        self.rows_rev += 1;
+        let user = kinamp_stations::user_path(&config_dir());
+        let (_, checks, err) = kinamp_stations::Live::get().snapshot(Some(&user));
+        for (k, c) in checks.iter() {
+            self.status.insert(k.clone(), from_check(c));
+        }
+        if let Some(e) = err {
+            self.info = trf!("Emisoras: {}", e);
+        }
+    }
+
+    /// Huella (hash) de todo lo que lee `rows()`: vista, filtros, orden, favoritos y
+    /// categorías completos, y resultados/estados por identidad (`rows_rev`, puntero y
+    /// longitud). Coste: O(favoritos), no O(resultados).
+    pub fn rows_key(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let st = |s: Status| match s {
+            Status::Unknown => (0u8, 0u32),
+            Status::Online(ms) => (1, ms),
+            Status::Offline => (2, 0),
+        };
+        match self.view {
+            View::Directory => 0u8.hash(&mut h),
+            View::Spotify => 1u8.hash(&mut h),
+            View::Fm => 2u8.hash(&mut h),
+            View::Favorites(c) => (3u8, c).hash(&mut h),
+        }
+        // El texto filtra en local salvo en el directorio (allí lanza una búsqueda nueva).
+        if self.view != View::Directory {
+            (&self.fields[0].text, &self.fields[2].text).hash(&mut h);
+        }
+        (self.codec, self.min_br, self.sort, self.hide_offline, self.rows_rev, self.status.len()).hash(&mut h);
+        for v in [&self.results, &self.spotify, &self.fm] {
+            (v.as_ptr() as usize, v.len()).hash(&mut h);
+        }
+        self.store.categories.hash(&mut h);
+        for f in &self.store.favorites {
+            (&f.name, &f.url, &f.tags, &f.category, &f.codec, f.bitrate, st(f.status), f.checked_at).hash(&mut h);
+        }
+        h.finish()
+    }
+
+    /// Filas visibles con filtros y orden aplicados.
+    pub fn rows(&self) -> Vec<Row> {
+        let filt = self.fields[0].text.to_lowercase();
+        let mut v: Vec<Row> = match self.view {
+            View::Directory => self.results.iter().map(|s| Row { st: s.clone(), fav: None }).collect(),
+            View::Spotify => {
+                // Filtro local por nombre; orden de Spotify (o alfabético).
+                let mut v: Vec<Row> = self.spotify.iter().filter(|s| filt.is_empty() || s.name.to_lowercase().contains(&filt)).map(|s| Row { st: s.clone(), fav: None }).collect();
+                if self.sort == 1 {
+                    v.sort_by_key(|r| r.st.name.to_lowercase());
+                }
+                return v;
+            }
+            View::Fm => {
+                let mut v: Vec<Row> = self.fm.iter().filter(|s| filt.is_empty() || s.name.to_lowercase().contains(&filt) || s.tags.to_lowercase().contains(&filt)).map(|s| Row { st: s.clone(), fav: None }).collect();
+                match self.sort {
+                    1 => v.sort_by_cached_key(|r| r.st.name.to_lowercase()),
+                    2 => v.sort_by_key(|r| std::cmp::Reverse(r.st.votes)),
+                    _ => {}
+                }
+                return v;
+            }
+            View::Favorites(cat) => self
+                .store
+                .favorites
+                .iter()
+                .enumerate()
+                .filter(|(_, f)| cat.is_none_or(|c| self.store.categories.get(c).is_some_and(|n| *n == f.category)))
+                .filter(|(_, f)| filt.is_empty() || f.name.to_lowercase().contains(&filt) || f.tags.to_lowercase().contains(&filt) || f.category.to_lowercase().contains(&filt))
+                .filter(|(_, f)| place_match(f, &self.fields[2].text))
+                .map(|(i, f)| Row { st: f.clone(), fav: Some(i) })
+                .collect(),
+        };
+        v.retain(|r| codec_match(&r.st, self.codec) && r.st.bitrate.unwrap_or(0) >= MIN_BR[self.min_br] && !(self.hide_offline && self.status_of(&r.st) == Status::Offline));
+        match self.sort {
+            1 => v.sort_by_cached_key(|r| r.st.name.to_lowercase()),
+            2 => v.sort_by_key(|r| std::cmp::Reverse(r.st.bitrate.unwrap_or(0))),
+            3 => v.sort_by_key(|r| match self.status_of(&r.st) {
+                Status::Online(ms) => ms as u64,
+                Status::Unknown => u64::MAX - 1,
+                Status::Offline => u64::MAX,
+            }),
+            _ => v.sort_by_key(|r| std::cmp::Reverse(r.st.votes)),
+        }
+        v
+    }
+
+    fn save(&mut self) {
+        if let Err(e) = self.store.save() {
+            self.info = trf!("No se pudo guardar radio.toml: {}", e);
+        }
+    }
+
+    /// Añade o quita de favoritos. La categoría inicial es la primera etiqueta.
+    pub fn toggle_fav(&mut self, st: &Station) {
+        if let Some(i) = self.store.favorites.iter().position(|f| f.url == st.url) {
+            self.store.favorites.remove(i);
+        } else {
+            let mut f = st.clone();
+            f.status = self.status_of(st);
+            if f.category.is_empty() {
+                let first = st.tags.split(',').map(str::trim).find(|t| !t.is_empty()).unwrap_or("");
+                f.category = capitalize(first);
+            }
+            if !f.category.is_empty() && !self.store.categories.contains(&f.category) {
+                self.store.categories.push(f.category.clone());
+                self.store.categories.sort_by_key(|c| c.to_lowercase());
+            }
+            self.store.favorites.push(f);
+        }
+        self.save();
+    }
+
+    /// Quita categorías sin emisoras (tras mover o borrar).
+    fn prune_categories(&mut self) {
+        let used: Vec<String> = self.store.favorites.iter().map(|f| f.category.clone()).collect();
+        let before = self.store.categories.clone();
+        self.store.categories.retain(|c| used.contains(c));
+        if let View::Favorites(Some(i)) = self.view {
+            let name = before.get(i).cloned().unwrap_or_default();
+            self.view = View::Favorites(self.store.categories.iter().position(|c| *c == name));
+        }
+    }
+
+    pub fn set_category(&mut self, url: &str, cat: &str) {
+        let cat = cat.trim().to_string();
+        if !cat.is_empty() && !self.store.categories.contains(&cat) {
+            self.store.categories.push(cat.clone());
+            self.store.categories.sort_by_key(|c| c.to_lowercase());
+        }
+        if let Some(f) = self.store.favorites.iter_mut().find(|f| f.url == url) {
+            f.category = cat;
+        }
+        self.prune_categories();
+        self.save();
+    }
+
+    /// Quita de favoritos las emisoras caídas de la vista actual. Devuelve cuántas.
+    pub fn purge_offline(&mut self) -> usize {
+        let urls: Vec<String> = self.rows().iter().filter(|r| r.fav.is_some() && self.status_of(&r.st) == Status::Offline).map(|r| r.st.url.clone()).collect();
+        self.store.favorites.retain(|f| !urls.contains(&f.url));
+        self.prune_categories();
+        self.save();
+        urls.len()
+    }
+
+    pub fn poll(&mut self) -> bool {
+        let Some(rx) = self.rx.take() else { return false };
+        let mut changed = false;
+        let mut done = false;
+        while let Ok(m) = rx.try_recv() {
+
+            changed = true;
+            self.rows_rev += 1;
+            match m {
+                Msg::Results(Ok(v)) => {
+                    self.info = if v.len() >= CATALOG_LIMIT { trf!("{} emisoras (tope: afine la búsqueda)", v.len()) } else { trf!("{} emisoras", v.len()) };
+                    self.results = v.into_iter().map(Station::from).collect();
+                    self.scroll = 0;
+                    done = true;
+                }
+                Msg::Results(Err(e)) => {
+                    self.info = trf!("Error del directorio: {}", e);
+                    done = true;
+                }
+                Msg::SpotifyLists(Ok(v)) => {
+                    self.info = trf!("{} listas de Spotify", v.len());
+                    self.spotify = v.into_iter().map(Station::from).collect();
+                    self.scroll = 0;
+                    done = true;
+                }
+                Msg::SpotifyLists(Err(e)) => {
+                    self.info = trf!("Spotify: {}", e);
+                    done = true;
+                }
+                Msg::FmList(Ok(v), q) => {
+                    let named = v.iter().filter(|e| !e.name.ends_with(" MHz")).count();
+                    // Durante el barrido la lista se refresca cada 0,5 s: sin volver arriba y
+                    // con el texto de progreso del plugin.
+                    let live = self.fm_scanning || q == FM_SCAN || q == FM_STOP;
+                    if q == FM_SCAN {
+                        self.fm_scanning = true;
+                        self.info = tr("Barrido iniciado…").into();
+                    } else if q == FM_STOP {
+                        self.info = tr("Deteniendo el barrido…").into();
+                    } else if !live {
+                        self.info = if v.is_empty() { tr("Sin emisoras guardadas: pulse «Barrer banda» (RTL-SDR conectado)").into() } else { trf!("{} emisoras FM ({} con nombre RDS)", v.len(), named) };
+                    }
+                    self.fm = v.into_iter().map(Station::from).collect();
+                    if !live {
+                        self.scroll = 0;
+                    }
+                    done = true;
+                }
+                Msg::FmList(Err(e), _) => {
+                    self.info = format!("FM: {e}");
+                    done = true;
+                }
+                Msg::Checked(url, s) => {
+                    self.checking.0 += 1;
+                    self.busy = Some(trf!("Comprobando {}/{}…", self.checking.0, self.checking.1));
+                    let now = now_unix();
+                    self.status.insert(url_key(&url), (s, now));
+                    self.pending_checks.push((url.clone(), to_check(s, now)));
+                    for f in self.store.favorites.iter_mut().filter(|f| f.url == url) {
+                        f.status = s;
+                        f.checked_at = now;
+                    }
+                }
+                Msg::CheckDone => {
+                    let off = self.rows().iter().filter(|r| self.status_of(&r.st) == Status::Offline).count();
+                    self.info = trf!("Comprobadas {}: {} caídas", self.checking.1, off);
+                    // Al JSON de emisoras del usuario (ping y estado, editable a mano).
+                    let pend = std::mem::take(&mut self.pending_checks);
+                    if let Err(e) = kinamp_stations::record_checks(&kinamp_stations::user_path(&config_dir()), &pend) {
+                        self.info = trf!("{} · no se guardaron: {}", self.info, e);
+                    }
+                    self.save();
+                    done = true;
+                }
+            }
+        }
+        if done {
+            self.busy = None;
+        } else {
+            self.rx = Some(rx);
+        }
+        changed
+
+    }
+}
+
+fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().chain(c).collect(),
+        None => String::new(),
+    }
+}
+
+/// Búsqueda en el primer plugin con directorio (hilo aparte: red).
+/// Consulta que hace barrer la banda a in_sdr (`in_sdr::SCAN_QUERY`).
+const FM_SCAN: &str = "!barrer";
+/// Consulta especial de in_sdr: detener el barrido.
+const FM_STOP: &str = "!detener";
+/// Periodo de consulta del estado del barrido.
+const FM_STATUS_MS: u128 = 500;
+const FM_MIN_KHZ: u32 = 87_500;
+const FM_MAX_KHZ: u32 = 108_000;
+
+/// kHz de un texto en MHz («98.4», «98,4», «98.4 MHz»), en la banda 87,5–108 MHz.
+pub fn parse_mhz(s: &str) -> Option<u32> {
+    let t = s.trim().trim_end_matches(|c: char| c.is_alphabetic() || c.is_whitespace()).replace(',', ".");
+    let v: f64 = t.parse().ok()?;
+    let khz = (v * 1000.0).round() as u32;
+    (FM_MIN_KHZ..=FM_MAX_KHZ).contains(&khz).then_some(khz)
+}
+
+/// kHz de una URL `fm://98.4`.
+/// Filtro local de lugar (favoritos): «ES» = código de país; «X/Y» = país X y región Y; un
+/// texto suelto busca en país y región (sin distinguir mayúsculas).
+fn place_match(st: &Station, place: &str) -> bool {
+    let place = place.trim().to_lowercase();
+    if place.is_empty() {
+        return true;
+    }
+    let (c, r) = (st.country.to_lowercase(), st.region.to_lowercase());
+    match place.split_once('/') {
+        Some((pc, pr)) => (pc.trim().is_empty() || c == pc.trim() || c.contains(pc.trim())) && r.contains(pr.trim()),
+        None if place.len() == 2 => c == place,
+        None => c.contains(&place) || r.contains(&place),
+    }
+}
+
+fn fm_khz(url: &str) -> Option<u32> {
+    parse_mhz(url.strip_prefix("fm://")?)
+}
+
+/// 98400 → «98.4»; 98450 → «98.45».
+fn fm_mhz_str(khz: u32) -> String {
+    let s = format!("{:.2}", khz as f64 / 1000.0);
+    if s.ends_with('0') { s[..s.len() - 1].to_string() } else { s }
+}
+
+/// Busca en el directorio del plugin `id` (in_http = catálogo de emisoras, in_spotify =
+/// listas del usuario, in_sdr = FM).
+fn spawn_search(reg: PluginRegistry, q: String, id: &'static str) -> Receiver<Msg> {
+    let limit = if id == "in_http" { CATALOG_LIMIT } else { SEARCH_LIMIT };
+    let (tx, rx) = channel();
+    std::thread::Builder::new()
+        .name("kinamp-radio".into())
+        .spawn(move || {
+            let r = match reg.inputs.iter().find(|p| p.id() == id && reg.is_enabled(id) && p.has_directory()) {
+                Some(p) => p.search(&q, limit).unwrap_or_else(|| Err(kinamp_core::err!("sin directorio"))).map_err(|e| e.to_string()),
+                None => Err(trf!("plugin {} no disponible o desactivado (Preferencias → Plugins de entrada)", id)),
+            };
+            let _ = tx.send(match id {
+                "in_spotify" => Msg::SpotifyLists(r),
+                "in_sdr" => Msg::FmList(r, q),
+                _ => Msg::Results(r),
+            });
+        })
+        .ok();
+    rx
+}
+
+/// Comprueba URLs: conecta y lee la cabecera (o abre el stream) con el plugin que
+/// corresponda; `CHECK_PAR` a la vez.
+fn spawn_check(reg: PluginRegistry, urls: Vec<String>) -> Receiver<Msg> {
+    let (tx, rx) = channel();
+    std::thread::Builder::new()
+        .name("kinamp-radio-check".into())
+        .spawn(move || {
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            std::thread::scope(|s| {
+                for _ in 0..CHECK_PAR.min(urls.len()) {
+                    s.spawn(|| {
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(u) = urls.get(i) else { break };
+                            let p = std::path::Path::new(u);
+                            let t = Instant::now();
+                            let st = match reg.input_for(p) {
+                                // Listas de Spotify: no son emisoras (sin red aquí).
+                                _ if kinamp_core::url_scheme(p) == Some("spotify") => Status::Unknown,
+                                // FM: no se abre el dispositivo; el nivel viene del barrido.
+                                _ if kinamp_core::url_scheme(p) == Some("fm") => Status::Unknown,
+                                Some(pl) if pl.read_info(p, &Default::default()).is_ok() => Status::Online(t.elapsed().as_millis().min(u32::MAX as u128) as u32),
+                                _ => Status::Offline,
+                            };
+                            let _ = tx.send(Msg::Checked(u.clone(), st));
+                        }
+                    });
+                }
+            });
+            let _ = tx.send(Msg::CheckDone);
+        })
+        .ok();
+    rx
+}
+
+impl App {
+    pub fn open_radio(&mut self) {
+        if let Some(w) = self.win(Kind::Radio) {
+            w.window.focus_window();
+            self.mark(Kind::Radio);
+        } else {
+            self.radio_pending = true;
+            self.radio.load_checks();
+            if self.radio.results.is_empty() && self.radio.rx.is_none() && self.radio.view == View::Directory {
+                self.radio_search();
+            }
+        }
+    }
+
+    fn radio_search(&mut self) {
+        let q = self.radio.fields[0].text.trim().to_string();
+        let place = self.radio.fields[2].text.trim().to_string();
+        let where_ = if place.is_empty() { String::new() } else { trf!(" en {}", place) };
+        self.radio.busy = Some(if q.is_empty() { trf!("Cargando el catálogo de emisoras{}…", where_) } else { trf!("Buscando «{}»{}…", q, where_) });
+        self.radio.rx = Some(spawn_search(self.st.reg.clone(), kinamp_core::dir_query(&q, &place), "in_http"));
+        self.radio.sel = None;
+        self.radio.marked.clear();
+    }
+
+    /// Sintoniza: `None` = la frecuencia escrita (o la fila seleccionada); `Some(±1)` = un
+    /// canal de 100 kHz desde la emisora que suena (o la escrita / seleccionada).
+    fn fm_tune(&mut self, step: Option<i8>) {
+        let playing = {
+            let pl = self.st.pl.lock().unwrap();
+            pl.current.and_then(|i| pl.items.get(i)).and_then(|e| fm_khz(&e.path.to_string_lossy()))
+        };
+        let typed = parse_mhz(&self.radio.fields[0].text);
+        let selected = self.radio_selected().and_then(|s| fm_khz(&s.url));
+        let base = match step {
+            None => typed.or(selected),
+            Some(_) => playing.or(typed).or(selected),
+        };
+        let Some(base) = base else {
+            self.st.msg(tr("ESCRIBA UNA FRECUENCIA (87,5–108 MHz)"));
+            return;
+        };
+        let khz = (base as i64 + step.unwrap_or(0) as i64 * 100).clamp(FM_MIN_KHZ as i64, FM_MAX_KHZ as i64) as u32;
+        let mhz = fm_mhz_str(khz);
+        self.radio.fields[0].set(&mhz);
+        // Resintonizar no añade elementos: reemplaza la emisora que suena.
+        self.st.play_stream(PathBuf::from(format!("fm://{mhz}")));
+        self.st.msg(format!("FM {mhz} MHZ"));
+        self.mark(Kind::Main);
+        self.mark(Kind::Pl);
+        self.mark(Kind::Radio);
+    }
+
+    /// Carga diferida de la lista FM (pedida mientras había otra consulta en curso).
+    pub(super) fn fm_poll(&mut self) {
+        if self.radio.fm_pending && self.radio.rx.is_none() {
+            self.radio.fm_pending = false;
+            if self.radio.view == View::Fm {
+                self.fm_load(false);
+            }
+        }
+        // Progreso del barrido: texto del plugin y lista refrescada (las encontradas aparecen
+        // según avanza). Solo con la vista FM a la vista; consulta barata (sin E/S).
+        if self.radio.view != View::Fm || self.win(Kind::Radio).is_none() {
+            return;
+        }
+        let now = Instant::now();
+        if self.radio.fm_status_at.is_some_and(|t| now.duration_since(t).as_millis() < FM_STATUS_MS) {
+            return;
+        }
+        self.radio.fm_status_at = Some(now);
+        let reg = &self.st.reg;
+        let st = reg.inputs.iter().find(|p| p.id() == "in_sdr" && reg.is_enabled("in_sdr")).and_then(|p| p.directory_status());
+        let was = self.radio.fm_scanning;
+        let (active, text) = st.unwrap_or((false, String::new()));
+        self.radio.fm_scanning = active;
+        if active || was {
+            if !text.is_empty() {
+                self.radio.info = text;
+            }
+            if self.radio.rx.is_none() {
+                self.radio.rx = Some(spawn_search(self.st.reg.clone(), String::new(), "in_sdr"));
+            }
+            self.mark(Kind::Radio);
+        }
+    }
+
+    /// Emisoras FM: `scan` = barrer la banda (≈ 2 s con el RTL-SDR); si no, la caché.
+    fn fm_load(&mut self, scan: bool) {
+        self.radio.busy = Some(if scan { tr("Abriendo el RTL-SDR para barrer 87,5–108 MHz…").into() } else { tr("Cargando emisoras FM guardadas…").into() });
+        self.radio.rx = Some(spawn_search(self.st.reg.clone(), if scan { FM_SCAN.into() } else { String::new() }, "in_sdr"));
+        self.radio.sel = None;
+        self.radio.marked.clear();
+    }
+
+    /// Carga las listas de Spotify (la primera vez abre el navegador para iniciar sesión).
+    fn spotify_load(&mut self) {
+        self.radio.busy = Some(tr("Conectando con Spotify… (la primera vez se abre el navegador para iniciar sesión)").into());
+        self.radio.rx = Some(spawn_search(self.st.reg.clone(), String::new(), "in_spotify"));
+        self.radio.sel = None;
+        self.radio.marked.clear();
+    }
+
+    /// Comprueba las marcadas (Ctrl/Mayús+clic) o, si no hay, la lista visible (el grupo
+    /// filtrado: búsqueda, país/región, categoría) hasta [`CHECK_MAX`].
+    pub(super) fn radio_check(&mut self) {
+        let urls: Vec<String> = if self.radio.marked.is_empty() {
+            self.radio.rows().into_iter().map(|r| r.st.url).take(CHECK_MAX).collect()
+        } else {
+            self.radio.marked.iter().cloned().collect()
+        };
+        if urls.is_empty() {
+            return;
+        }
+        self.radio.checking = (0, urls.len());
+        self.radio.busy = Some(trf!("Comprobando 0/{}…", urls.len()));
+        self.radio.rx = Some(spawn_check(self.st.reg.clone(), urls));
+    }
+
+    fn radio_selected(&self) -> Option<Station> {
+        let u = self.radio.sel.as_ref()?;
+        self.radio.rows_cache.iter().find(|r| &r.st.url == u).map(|r| r.st.clone())
+    }
+
+    /// «Copiar URL» / Ctrl+C: URL de las marcadas (una por línea, en el orden de la lista) o,
+    /// si no hay, de la seleccionada.
+    pub(super) fn radio_copy(&mut self) {
+        let r = &self.radio;
+        let urls: Vec<String> = if r.marked.is_empty() {
+            r.sel.iter().cloned().collect()
+        } else {
+            r.rows_cache.iter().filter(|x| r.marked.contains(&x.st.url)).map(|x| x.st.url.clone()).collect()
+        };
+        self.radio.info = match urls.len() {
+            0 => tr("Seleccione una emisora para copiar su URL").into(),
+            n => match crate::clip::set_text(&urls.join("\n")) {
+                Err(e) => trf!("No se pudo copiar: {}", e),
+                Ok(()) if n == 1 => trf!("URL copiada: {}", urls[0]),
+                Ok(()) => trf!("{} URL copiadas (una por línea)", n),
+            },
+        };
+        self.mark(Kind::Radio);
+    }
+
+    fn radio_play(&mut self, add_only: bool) {
+        let Some(s) = self.radio_selected() else { return };
+        let p = PathBuf::from(&s.url);
+        if add_only {
+            let spotify = kinamp_core::url_scheme(&p) == Some("spotify");
+            self.st.add_paths(vec![p]);
+            if !spotify {
+                self.st.msg(tr("EMISORA AÑADIDA"));
+            }
+        } else if kinamp_core::url_scheme(&p) == Some("spotify") {
+            // Listas/álbumes de Spotify: como «Abrir» (reemplazan la playlist).
+            self.st.replace_paths(vec![p]);
+        } else {
+            // Emisora: suena ya, reutilizando el hueco de la emisora anterior (QA 05-12:
+            // reproducir un favorito no debe ir encolando).
+            self.st.play_stream(p);
+        }
+        self.mark(Kind::Main);
+        self.mark(Kind::Pl);
+    }
+
+    /// Campo de texto con foco recibió Intro.
+    pub(super) fn radio_submit(&mut self, id: u8) {
+        match id {
+            0 | 2 if self.radio.view == View::Directory => self.radio_search(),
+            0 if self.radio.view == View::Fm && parse_mhz(&self.radio.fields[0].text).is_some() => self.fm_tune(None),
+            1 => {
+                let name = self.radio.fields[1].text.trim().to_string();
+                if let (false, Some(s)) = (name.is_empty(), self.radio_selected()) {
+                    if !self.radio.store.is_fav(&s.url) {
+                        self.radio.toggle_fav(&s);
+                    }
+                    self.radio.set_category(&s.url, &name);
+                    self.radio.fields[1].set("");
+                    self.radio.info = format!("«{}» → {name}", s.name);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn radio_hit(&mut self, h: Hit) {
+        let (ctrl, shift) = (self.mods.control_key(), self.mods.shift_key());
+        let r = &mut self.radio;
+        match h {
+            Hit::RNav(i) => {
+                r.view = match i {
+                    0 => View::Directory,
+                    1 => View::Spotify,
+                    2 => View::Fm,
+                    3 => View::Favorites(None),
+                    _ => View::Favorites(Some(i - 4)),
+                };
+                r.scroll = 0;
+                r.sel = None;
+                r.marked.clear();
+                r.fields[0].set("");
+                if r.view == View::Spotify && r.spotify.is_empty() && r.rx.is_none() {
+                    self.spotify_load();
+                } else if r.view == View::Fm {
+                    if r.rx.is_none() {
+                        self.fm_load(false);
+                    } else {
+                        r.fm_pending = true;
+                    }
+                }
+            }
+            Hit::RSearch => {
+                if r.view == View::Spotify {
+                    self.spotify_load();
+                } else if r.view == View::Fm && r.fm_scanning {
+                    if r.rx.is_none() {
+                        r.busy = Some(tr("Deteniendo el barrido…").into());
+                        r.rx = Some(spawn_search(self.st.reg.clone(), FM_STOP.into(), "in_sdr"));
+                    }
+                } else if r.view == View::Fm {
+                    self.fm_load(true);
+                } else if r.view == View::Directory {
+                    self.radio_search();
+                } else {
+                    r.fields[0].set("");
+                }
+            }
+            Hit::RRow(i) => {
+                let Some(row) = r.rows_cache.get(i).cloned() else { return };
+                let now = Instant::now();
+                let dbl = r.last_click.as_ref().is_some_and(|(u, t)| *u == row.st.url && now.duration_since(*t).as_millis() < 400);
+                r.last_click = if dbl { None } else { Some((row.st.url.clone(), now)) };
+                if ctrl {
+                    if !r.marked.remove(&row.st.url) {
+                        r.marked.insert(row.st.url.clone());
+                    }
+                } else if shift {
+                    let anchor = r.sel.as_ref().and_then(|u| r.rows_cache.iter().position(|x| &x.st.url == u)).unwrap_or(i);
+                    let (a, b) = (anchor.min(i), anchor.max(i));
+                    r.marked = r.rows_cache[a..=b].iter().map(|x| x.st.url.clone()).collect();
+                } else {
+                    r.marked.clear();
+                }
+                let dbl = dbl && !ctrl && !shift;
+                if !shift {
+                    r.sel = Some(row.st.url.clone());
+                }
+                r.info = match r.check_of(&row.st) {
+                    (Status::Unknown, _) | (_, 0) => trf!("{} · sin comprobar", row.st.name),
+                    (s, at) => trf!("{} · comprobada {}: {}", row.st.name, ago(at), match s {
+                            Status::Online(0) => tr("en línea").to_string(),
+                            Status::Online(ms) => trf!("en línea ({} ms)", ms),
+                            _ => tr("caída").into(),
+                        })
+                };
+                if dbl {
+                    self.radio_play(false);
+                }
+            }
+            Hit::RStar(i) => {
+                if let Some(row) = r.rows_cache.get(i).cloned() {
+                    r.toggle_fav(&row.st);
+                }
+            }
+            Hit::RPlay => self.radio_play(false),
+            Hit::RTune => self.fm_tune(None),
+            Hit::RStep(d) => self.fm_tune(Some(d)),
+            Hit::RAdd => self.radio_play(true),
+            Hit::RFav => {
+                if let Some(s) = self.radio_selected() {
+                    self.radio.toggle_fav(&s);
+                }
+            }
+            Hit::RCheck => self.radio_check(),
+            Hit::RPurge => {
+                let n = r.purge_offline();
+                r.info = trf!("{} emisoras caídas quitadas de favoritos", n);
+            }
+            Hit::RCodec(d) => r.codec = (r.codec as i32 + d as i32).rem_euclid(CODECS.len() as i32) as usize,
+            Hit::RBitrate(d) => r.min_br = (r.min_br as i32 + d as i32).rem_euclid(MIN_BR.len() as i32) as usize,
+            Hit::RSort(d) => r.sort = (r.sort as i32 + d as i32).rem_euclid(SORTS.len() as i32) as usize,
+            Hit::RHideOff => r.hide_offline = !r.hide_offline,
+            Hit::RCat(d) => {
+                if let Some(s) = self.radio_selected().filter(|s| self.radio.store.is_fav(&s.url)) {
+                    let cats = &self.radio.store.categories;
+                    let cur = s.category.clone();
+                    let opts: Vec<String> = std::iter::once(String::new()).chain(cats.iter().cloned()).collect();
+                    let i = opts.iter().position(|c| *c == cur).unwrap_or(0) as i32;
+                    let n = opts[(i + d as i32).rem_euclid(opts.len() as i32) as usize].clone();
+                    self.radio.set_category(&s.url, &n);
+                }
+            }
+            Hit::RNewCat => self.radio_submit(1),
+            Hit::RCopy => self.radio_copy(),
+            _ => {}
+        }
+        self.mark(Kind::Radio);
+    }
+
+    pub(super) fn radio_wheel(&mut self, d: f32) {
+        let n = self.radio.rows_cache.len();
+        let max = n.saturating_sub(self.radio.list_rows);
+        let s = &mut self.radio.scroll;
+        *s = if d > 0.0 { s.saturating_sub(3) } else { (*s + 3).min(max) };
+        self.mark(Kind::Radio);
+    }
+
+    /// Tamaño guardado (unidades), no menor que el mínimo.
+    pub(super) fn radio_size(&self) -> (i32, i32) {
+        let [w, h] = self.st.cfg.radio_size;
+        (w.max(RADIO_SIZE_MIN[0]), h.max(RADIO_SIZE_MIN[1]))
+    }
+
+    /// Esquina inferior derecha (unidades): arrastrar cambia el tamaño.
+    pub(super) fn radio_grip(&self, x: f32, y: f32) -> bool {
+        self.win(Kind::Radio).is_some_and(|w| x >= (w.lw - GRIP) as f32 && y >= (w.lh - GRIP) as f32)
+    }
+
+    pub(super) fn radio_press(&mut self, ctl: super::Ctl, x: f32, y: f32) {
+        if ctl == super::Ctl::RadioResize
+            && let Some(w) = self.win(Kind::Radio)
+        {
+            let (lw, lh) = (w.lw as f32, w.lh as f32);
+            self.set_press_vals((lw - x) as f64, (lh - y) as f64);
+        }
+    }
+
+    pub(super) fn radio_drag(&mut self, ctl: super::Ctl, x: f32, y: f32) {
+        if ctl != super::Ctl::RadioResize {
+            return;
+        }
+        let (_, _, ox, oy) = self.press_vals();
+        let lw = ((x + ox as f32).round() as i32).max(RADIO_SIZE_MIN[0]);
+        let lh = ((y + oy as f32).round() as i32).max(RADIO_SIZE_MIN[1]);
+        self.resize_win(Kind::Radio, lw, lh);
+        self.st.cfg.radio_size = [lw, lh];
+        self.st.dirty_cfg = true;
+    }
+
+    pub(super) fn draw_radio(&mut self, cv: &mut Canvas) {
+        let z = self.win(Kind::Radio).map(|w| w.zs).unwrap_or(1.0);
+        self.prefs.hits.retain(|h| h.0 != Kind::Radio);
+        let (w, h) = self.win(Kind::Radio).map(|w| (w.lw, w.lh)).unwrap_or_else(|| self.radio_size());
+        let c = self.gen_frame(cv, Kind::Radio, tr("RadioCast"), z, w, h);
+        let st = self.gen_style();
+        let k = Kind::Radio;
+        // Ayuda de cada control (rectángulo, texto): se muestra la del que está bajo el puntero.
+        let mut tips: Vec<(Rect, &str)> = Vec::new();
+        // Navegación.
+        let nav = Rect::new(c.x + 4, c.y + 4, NAV_W, c.h - 8);
+        cv.fill(nav.scale(z), st.list_bg);
+        let mut items: Vec<(String, bool)> = vec![
+            (tr("Directorio").into(), self.radio.view == View::Directory),
+            (trf!("Spotify: mis listas ({})", self.radio.spotify.len()), self.radio.view == View::Spotify),
+            (trf!("Radio FM (SDR) ({})", self.radio.fm.len()), self.radio.view == View::Fm),
+            (trf!("Favoritos ({})", self.radio.store.favorites.len()), self.radio.view == View::Favorites(None)),
+        ];
+        for (i, cat) in self.radio.store.categories.iter().enumerate() {
+            let n = self.radio.store.favorites.iter().filter(|f| f.category == *cat).count();
+            items.push((format!("   {cat} ({n})"), self.radio.view == View::Favorites(Some(i))));
+        }
+        for (i, (t, on)) in items.iter().enumerate() {
+            let r = Rect::new(nav.x, nav.y + 2 + i as i32 * ROW, nav.w, ROW);
+            if r.y + r.h > nav.y + nav.h {
+                break;
+            }
+            if *on {
+                cv.fill(r.scale(z), st.sel_bg);
+            }
+            let t = self.ellipsize_right(t, (nav.w - 10) as f32, z);
+            self.label_sz(cv, &t, r.x + 6, r.y, ROW, z, if *on { st.sel_fg } else { st.list_fg }, 12.0);
+            self.push_hit(k, r, Hit::RNav(i));
+            tips.push((
+                r,
+                match i {
+                    0 => tr("Todas las emisoras del catálogo: data/emisoras/*.json más sus altas y correcciones en emisoras.json"),
+                    1 => tr("Sus listas de Spotify (cuenta Premium; la primera vez pide iniciar sesión)"),
+                    2 => tr("Emisoras FM del barrido con un RTL-SDR"),
+                    3 => tr("Emisoras marcadas con la estrella, de todas las categorías"),
+                    _ => tr("Favoritos de esta categoría (se crean con «Crear y mover»)"),
+                },
+            ));
+        }
+        // Panel derecho.
+        let x0 = nav.x + nav.w + 8;
+        let rw = c.x + c.w - 4 - x0;
+        let dir = self.radio.view == View::Directory;
+        let spot = self.radio.view == View::Spotify;
+        let fmv = self.radio.view == View::Fm;
+        let mut y = c.y + 4;
+        let f0 = self.radio.fields[0].clone();
+        // FM: tres botones más (−0,1 / +0,1 MHz y Sintonizar).
+        let extra = if fmv { 3 * 76 } else if !spot { 166 } else { 0 };
+        self.gen_field(cv, k, Rect::new(x0, y, rw - 90 - extra, 20), 0, &f0, if dir { tr("Buscar emisoras (nombre o género)…") } else if spot { tr("Filtrar mis listas…") } else if fmv { tr("Frecuencia (98.4) para sintonizar, o filtro…") } else { tr("Filtrar favoritos…") }, z);
+        tips.push((
+            Rect::new(x0, y, rw - 90 - extra, 20),
+            if dir {
+                tr("Texto a buscar en nombre, género o lugar; Intro o «Buscar». Vacío = todo el catálogo")
+            } else if spot {
+                tr("Filtra sus listas por nombre")
+            } else if fmv {
+                tr("Frecuencia en MHz (Intro sintoniza) o texto para filtrar la lista")
+            } else {
+                tr("Filtra los favoritos por nombre, género o categoría")
+            },
+        ));
+        if !fmv && !spot {
+            let f2 = self.radio.fields[2].clone();
+            self.gen_field(cv, k, Rect::new(x0 + rw - 90 - extra + 6, y, 160, 20), 2, &f2, tr("País/región: ES, ES/Valencia…"), z);
+            tips.push((Rect::new(x0 + rw - 90 - extra + 6, y, 160, 20), tr("País (ES, España, FR…) y/o región: «ES/Valencia», «Cataluña». Vacío = todos")));
+        }
+        if fmv {
+            let bx = x0 + rw - 90 - extra + 6;
+            self.gen_button(cv, k, Rect::new(bx, y, 70, 20), "« −0,1", z, true, Hit::RStep(-1));
+            self.gen_button(cv, k, Rect::new(bx + 76, y, 70, 20), "+0,1 »", z, true, Hit::RStep(1));
+            self.gen_button(cv, k, Rect::new(bx + 152, y, 70, 20), tr("Sintonizar"), z, true, Hit::RTune);
+            tips.extend([
+                (Rect::new(bx, y, 70, 20), tr("Baja 100 kHz desde la emisora que suena (o la escrita/seleccionada)")),
+                (Rect::new(bx + 76, y, 70, 20), tr("Sube 100 kHz desde la emisora que suena (o la escrita/seleccionada)")),
+                (Rect::new(bx + 152, y, 70, 20), tr("Sintoniza la frecuencia escrita o la emisora seleccionada")),
+            ]);
+        }
+        self.gen_button(cv, k, Rect::new(x0 + rw - 84, y, 84, 20), if dir { tr("Buscar") } else if spot { tr("Actualizar") } else if fmv && self.radio.fm_scanning { tr("Detener barrido") } else if fmv { tr("Barrer banda") } else { tr("Limpiar") }, z, true, Hit::RSearch);
+        tips.push((
+            Rect::new(x0 + rw - 84, y, 84, 20),
+            if dir {
+                tr("Busca en el catálogo con el texto y el país/región")
+            } else if spot {
+                tr("Vuelve a cargar sus listas de Spotify")
+            } else if fmv && self.radio.fm_scanning {
+                tr("Detiene el barrido de la banda FM")
+            } else if fmv {
+                tr("Recorre 87,5–108 MHz con el RTL-SDR y guarda las emisoras encontradas")
+            } else {
+                tr("Borra el texto del filtro")
+            },
+        ));
+        y += 26;
+        let sw = 118;
+        let (codec, br, sort) = (tr(CODECS[self.radio.codec]), MIN_BR[self.radio.min_br], tr(SORTS[self.radio.sort]));
+        self.gen_stepper(cv, k, Rect::new(x0, y, sw, 18), &trf!("Códec: {}", codec), z, Hit::RCodec(-1), Hit::RCodec(1));
+        let brs = if br == 0 { tr("kbps: todos").to_string() } else { trf!("≥ {} kbps", br) };
+        self.gen_stepper(cv, k, Rect::new(x0 + sw + 6, y, sw, 18), &brs, z, Hit::RBitrate(-1), Hit::RBitrate(1));
+        self.gen_stepper(cv, k, Rect::new(x0 + 2 * (sw + 6), y, sw + 52, 18), &trf!("Orden: {}", sort), z, Hit::RSort(-1), Hit::RSort(1));
+
+        let ho = self.radio.hide_offline;
+        self.gen_check(cv, k, x0 + 3 * (sw + 6) + 58, y, 18, tr("Ocultar caídas"), ho, z, Hit::RHideOff);
+        tips.extend([
+            (Rect::new(x0, y, sw, 18), tr("Muestra solo emisoras con este códec (‹ › lo cambia)")),
+            (Rect::new(x0 + sw + 6, y, sw, 18), tr("Bitrate mínimo en kbps (‹ › lo cambia)")),
+            (Rect::new(x0 + 2 * (sw + 6), y, sw + 52, 18), tr("Orden de la lista (‹ › lo cambia). Popularidad = orden del catálogo")),
+            (Rect::new(x0 + 3 * (sw + 6) + 56, y, 110, 18), tr("Oculta las emisoras cuya última comprobación falló")),
+        ]);
+        y += 24;
+        // Lista.
+        let bottom_h = if dir { 54 } else { 78 };
+        let list = Rect::new(x0, y, rw, c.y + c.h - bottom_h - y);
+        cv.fill(list.scale(z), st.list_bg);
+        let cols = [("", 18), (tr("Nombre"), 0), (tr("Códec"), 52), ("kbps", 40), (tr("País"), 36), (tr("Estado"), 64)];
+        let fixed: i32 = cols.iter().map(|c| c.1).sum();
+        let name_w = list.w - fixed - 8;
+        let hdr = Rect::new(list.x, list.y, list.w, 16);
+        cv.fill(hdr.scale(z), st.hdr_bg);
+        let mut cx = list.x + 4;
+        // La estrella se dibuja como polígono: las fuentes de sistema (Segoe UI) no traen U+2605.
+        cv.star((list.x as f32 + 8.0) * z, (hdr.y as f32 + 8.0) * z, 5.0 * z, st.hdr_fg, true);
+        for (t, cw) in cols {
+            let cw = if cw == 0 { name_w } else { cw };
+            self.label_sz(cv, t, cx, hdr.y, 16, z, st.hdr_fg, 11.0);
+            cx += cw;
+        }
+        // Cada movimiento del ratón redibuja: se reutilizan las filas si nada de lo que las
+        // determina ha cambiado (67 000 filas: ≈ 30 ms por `rows()` frente a < 0,1 ms).
+        let key = self.radio.rows_key();
+        let rows = if key == self.radio.rows_key && !self.radio.rows_cache.is_empty() {
+            std::mem::take(&mut self.radio.rows_cache)
+        } else {
+            self.radio.rows_key = key;
+            self.radio.rows()
+        };
+        let nrows = ((list.h - 18) / ROW).max(1) as usize;
+        self.radio.list_rows = nrows;
+        self.radio.scroll = self.radio.scroll.min(rows.len().saturating_sub(nrows));
+        let sel = self.radio.sel.clone();
+        for (vi, row) in rows.iter().enumerate().skip(self.radio.scroll).take(nrows) {
+            let ry = list.y + 18 + (vi - self.radio.scroll) as i32 * ROW;
+            let rr = Rect::new(list.x, ry, list.w, ROW);
+            let on = sel.as_deref() == Some(row.st.url.as_str());
+            let marked = self.radio.marked.contains(&row.st.url);
+            if on {
+                cv.fill(rr.scale(z), st.sel_bg);
+            } else if marked {
+                cv.fill(rr.scale(z), with_alpha(st.sel_bg, 110));
+            }
+            let fg = if on { st.sel_fg } else { st.list_fg };
+            let mut cx = list.x + 4;
+            let fav = self.radio.store.is_fav(&row.st.url);
+            let sc = if fav { lerp_color(fg, 0xFFFFD040, 0.7) } else { with_alpha(fg, 120) };
+            cv.star((cx as f32 + 4.0) * z, (ry as f32 + ROW as f32 / 2.0) * z, 5.5 * z, sc, fav);
+            self.push_hit(k, Rect::new(cx - 4, ry, 18, ROW), Hit::RStar(vi));
+            tips.push((Rect::new(cx - 4, ry, 18, ROW), tr("Añade o quita de favoritos")));
+            cx += 18;
+            // Región (comunidad/ciudad, o región de primer nivel en las importadas de Radio Browser).
+            let full = if row.st.region.is_empty() { row.st.name.clone() } else { format!("{}  ·  {}", row.st.name, row.st.region) };
+            let name = self.ellipsize_right(&full, (name_w - 6) as f32, z);
+            self.label_sz(cv, &name, cx, ry, ROW, z, fg, 12.0);
+            cx += name_w;
+            let stt = self.radio.status_of(&row.st);
+            let br = row.st.bitrate.map(|b| b.to_string()).unwrap_or_default();
+            let (stxt, scol) = match stt {
+                // Listas de Spotify: nº de pistas en la columna de estado.
+                _ if kinamp_core::url_scheme(std::path::Path::new(&row.st.url)) == Some("spotify") => (row.st.tags.clone(), with_alpha(fg, 200)),
+                // FM: relación señal/ruido del último barrido (0 = no vista en él).
+                _ if kinamp_core::url_scheme(std::path::Path::new(&row.st.url)) == Some("fm") => match row.st.votes {
+                    0 => ("—".to_string(), with_alpha(fg, 120)),
+                    v => (format!("● {v} dB"), if v >= 20 { 0xFF3CC86E } else { 0xFFE0B040 }),
+                },
+                Status::Unknown => ("—".to_string(), with_alpha(fg, 120)),
+                // 0 ms = comprobada sin medir latencia (comprobación que trae el catálogo).
+                Status::Online(0) => (tr("● en línea").to_string(), 0xFF3CC86E),
+                Status::Online(ms) => (format!("● {ms} ms"), 0xFF3CC86E),
+                Status::Offline => (tr("● caída").to_string(), 0xFFE0505A),
+            };
+            for (t, cw, col) in [(row.st.codec.as_str(), 52, fg), (br.as_str(), 40, fg), (row.st.country.as_str(), 36, fg), (stxt.as_str(), 64, scol)] {
+                self.label_sz(cv, t, cx, ry, ROW, z, col, 11.5);
+                cx += cw;
+            }
+            self.push_hit(k, Rect::new(list.x + 18, ry, list.w - 18, ROW), Hit::RRow(vi));
+        }
+        // Barra de scroll (indicador).
+        if rows.len() > nrows {
+            let th = ((nrows as f32 / rows.len() as f32) * (list.h - 18) as f32).max(12.0) as i32;
+            let ty = list.y + 18 + ((self.radio.scroll as f32 / (rows.len() - nrows) as f32) * (list.h - 18 - th) as f32) as i32;
+            cv.fill(Rect::new(list.x + list.w - 5, ty, 4, th).scale(z), st.divider);
+        }
+        self.radio.rows_cache = rows;
+        // Estado.
+        let mut y = list.y + list.h + 4;
+        let info = self.radio.busy.clone().unwrap_or_else(|| self.radio.info.clone());
+        let info = self.ellipsize_left(&info, rw as f32, z);
+        self.label_sz(cv, &info, x0, y, 16, z, st.win_fg, 11.5);
+        y += 20;
+        let has_sel = self.radio.sel.is_some();
+        let is_fav = self.radio_selected().is_some_and(|s| self.radio.store.is_fav(&s.url));
+        let busy = self.radio.rx.is_some();
+        let fav_t = if is_fav { tr("Quitar favorito") } else { tr("Favorito") };
+        let nm = self.radio.marked.len();
+        let check_t = if nm > 0 { trf!("Comprobar {} sel.", nm) } else { trf!("Comprobar ({})", self.radio.rows_cache.len().min(CHECK_MAX)) };
+        let copy_t = if nm > 1 { trf!("Copiar {} URL", nm) } else { tr("Copiar URL").to_string() };
+        // Ancho de cada botón = texto + 16 (seis botones en 565 unidades a 1×).
+        let mut bx = x0;
+        for (t, en, hh, tip) in [
+            (tr("Reproducir"), has_sel, Hit::RPlay, tr("Reproduce la emisora seleccionada (o doble clic en la fila)")),
+            (tr("Añadir a lista"), has_sel, Hit::RAdd, tr("Añade la emisora seleccionada al final de la playlist")),
+            (fav_t, has_sel, Hit::RFav, tr("Marca o desmarca la seleccionada como favorita (también con la estrella)")),
+            (copy_t.as_str(), has_sel || nm > 0, Hit::RCopy, tr("Copia al portapapeles la URL de la seleccionada o de las marcadas (una por línea) para compartirla. Ctrl+C")),
+            (check_t.as_str(), !busy && !spot, Hit::RCheck, tr("Conecta con las marcadas (Ctrl/Mayús+clic) o, si no hay, con las primeras 300 de la lista y marca las caídas; el resultado se guarda en emisoras.json")),
+            (tr("Quitar caídas"), !dir && !spot, Hit::RPurge, tr("Quita de favoritos las emisoras caídas de esta vista")),
+        ] {
+            let w = self.text_w(t, 1.0, 11.0) + 16;
+            let r = Rect::new(bx, y, w, 20);
+            self.gen_button(cv, k, r, t, z, en, hh);
+            tips.push((r, tip));
+            bx += w + 6;
+        }
+        // Favoritos: categorías = carpetas bajo «Favoritos» en la columna izquierda.
+        if !dir && !spot {
+            y += 24;
+            let cat = self.radio_selected().filter(|_| is_fav).map(|s| if s.category.is_empty() { tr("Sin categoría").into() } else { s.category });
+            let cr = Rect::new(x0, y, 200, 18);
+            match cat {
+                Some(c) => self.gen_stepper(cv, k, cr, &trf!("Categoría: {}", c), z, Hit::RCat(-1), Hit::RCat(1)),
+                None => self.label_sz(cv, tr("Categoría: elija un favorito"), x0, y, 18, z, with_alpha(st.win_fg, 150), 11.5),
+            }
+            tips.push((cr, tr("Categoría (carpeta) del favorito seleccionado: ‹ › la cambia entre las existentes")));
+            let f1 = self.radio.fields[1].clone();
+            let fr = Rect::new(x0 + 210, y, 180, 18);
+            self.gen_field(cv, k, fr, 1, &f1, tr("Nombre de categoría nueva…"), z);
+            tips.push((fr, tr("Escriba el nombre de una categoría nueva para el favorito seleccionado (Intro la crea)")));
+            let br = Rect::new(x0 + 396, y, 110, 18);
+            self.gen_button(cv, k, br, tr("Crear y mover"), z, is_fav && !f1.text.trim().is_empty(), Hit::RNewCat);
+            tips.push((br, tr("Crea la categoría escrita (aparece bajo «Favoritos», a la izquierda) y mueve a ella el favorito seleccionado")));
+        }
+        // Ayuda del control bajo el puntero (encima de todo; sin botón pulsado).
+        let mut cur = self.win(k).map(|w| w.cursor).unwrap_or((-1.0, -1.0));
+        // Depuración (capturas): KINAMP_DEBUG_RADIO_HOVER=x,y simula el puntero ahí.
+        if cur.0 < 0.0
+            && let Some((x, y)) = std::env::var("KINAMP_DEBUG_RADIO_HOVER").ok().and_then(|v| v.split_once(',').and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?))))
+        {
+            cur = (x, y);
+        }
+        if self.press.is_none()
+            && let Some((_, t)) = tips.iter().rev().find(|(r, _)| r.contains(cur.0 as i32, cur.1 as i32))
+        {
+            self.draw_tip(cv, t, cur, z, (w, h));
+        }
+    }
+
+    /// Recuadro de ayuda junto al puntero, dentro de la ventana (`win` = tamaño lógico).
+    pub(super) fn draw_tip(&mut self, cv: &mut Canvas, t: &str, cur: (f32, f32), z: f32, win: (i32, i32)) {
+        const SZ: f32 = 11.0;
+        const LH: i32 = 14;
+        let st = self.gen_style();
+        let lines = self.wrap_lines(t, 320, SZ);
+        let tw = lines.iter().map(|l| self.text_w(l, 1.0, SZ)).max().unwrap_or(0);
+        let (bw, bh) = (tw + 10, lines.len() as i32 * LH + 6);
+        let (cx, cy) = (cur.0 as i32, cur.1 as i32);
+        let x = (cx + 12).min(win.0 - 4 - bw).max(2);
+        let y = if cy + 20 + bh <= win.1 - 4 { cy + 20 } else { (cy - 6 - bh).max(2) };
+        let r = Rect::new(x, y, bw, bh);
+        cv.fill(r.scale(z), st.divider);
+        cv.fill(r.shrink(1).scale(z), st.list_bg);
+        for (i, l) in lines.iter().enumerate() {
+            self.label_sz(cv, l, x + 5, y + 3 + i as i32 * LH, LH, z, st.list_fg, SZ);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn st(name: &str, codec: &str, br: u32, votes: u32) -> Station {
+        Station { name: name.into(), url: format!("http://x/{name}"), codec: codec.into(), bitrate: Some(br), votes, tags: "jazz,smooth".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn filters_sort_favorites() {
+        let mut r = RadioUi { store: Store::default(), ..Default::default() };
+        r.results = vec![st("B", "MP3", 128, 5), st("A", "AAC+", 64, 50), st("C", "OGG", 320, 1)];
+        assert_eq!(r.rows().iter().map(|x| x.st.name.as_str()).collect::<Vec<_>>(), ["A", "B", "C"]);
+        r.sort = 2;
+        assert_eq!(r.rows()[0].st.name, "C");
+        r.codec = 2; // AAC
+        assert_eq!(r.rows().len(), 1);
+        r.codec = 0;
+        r.min_br = 3; // ≥ 128
+        assert_eq!(r.rows().len(), 2);
+        r.min_br = 0;
+        r.status.insert(url_key("http://x/B"), (Status::Offline, 1));
+        r.hide_offline = true;
+        assert_eq!(r.rows().len(), 2);
+        // Favoritos y categorías (sin tocar disco: store en memoria).
+        let a = r.results[1].clone();
+        r.store.favorites.push(Station { category: "Jazz".into(), ..a.clone() });
+        r.store.categories.push("Jazz".into());
+        r.view = View::Favorites(Some(0));
+        assert_eq!(r.rows().len(), 1);
+        r.fields[0].set("zzz");
+        assert_eq!(r.rows().len(), 0);
+        assert_eq!(capitalize("smooth jazz"), "Smooth jazz");
+    }
+
+    /// La huella de `rows()` cambia con lo que cambia las filas y solo con eso.
+    #[test]
+    fn rows_key_tracks_inputs() {
+        let mut r = RadioUi { store: Store::default(), ..Default::default() };
+        r.results = vec![st("B", "MP3", 128, 5), st("A", "AAC+", 64, 50)];
+        let k0 = r.rows_key();
+        assert_eq!(r.rows_key(), k0, "estable sin cambios");
+        r.scroll = 7;
+        r.sel = Some("http://x/A".into());
+        assert_eq!(r.rows_key(), k0, "scroll y selección no cambian las filas");
+        r.fields[0].set("jazz");
+        assert_eq!(r.rows_key(), k0, "en el directorio el texto lanza búsqueda, no filtra en local");
+        let mut seen = vec![k0];
+        let mut differs = |r: &RadioUi, what: &str| {
+            let k = r.rows_key();
+            assert!(!seen.contains(&k), "{what}");
+            seen.push(k);
+        };
+        r.codec = 1;
+        differs(&r, "códec");
+        r.sort = 1;
+        differs(&r, "orden");
+        r.hide_offline = true;
+        differs(&r, "ocultar caídas");
+        r.rows_rev += 1;
+        differs(&r, "mensaje nuevo (resultados/comprobación)");
+        r.store.favorites.push(st("C", "MP3", 128, 0));
+        differs(&r, "favorito añadido");
+        r.store.favorites[0].category = "Jazz".into();
+        differs(&r, "categoría de un favorito");
+        r.view = View::Favorites(None);
+        differs(&r, "vista");
+        r.fields[0].set("rock");
+        differs(&r, "texto en favoritos (filtro local)");
+    }
+
+    /// Coste de `rows()` (al cambiar resultados, filtros u orden) y de `rows_key()` (cada dibujado):
+    /// `cargo test -p kinamp-app --release rows_scale -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn rows_scale() {
+        for n in [1_600usize, 20_000, 70_000, CATALOG_LIMIT] {
+            let mut r = RadioUi { store: Store::default(), ..Default::default() };
+            r.results = (0..n)
+                .map(|i| Station { name: format!("Radio Ejemplo número {i}"), url: format!("https://stream{}.example.net:8000/live{i}.mp3", i % 997), codec: "MP3".into(), bitrate: Some(128), tags: "Pop, Rock".into(), country: "ES".into(), region: format!("Región {} (Ciudad {})", i % 50, i % 3000), ..Default::default() })
+                .collect();
+            for (sort, sname) in SORTS.iter().enumerate() {
+                r.sort = sort;
+                let t = Instant::now();
+                let k = 5;
+                for _ in 0..k {
+                    assert_eq!(r.rows().len(), n);
+                }
+                println!("{n} filas, orden {sname}: rows() {:.2} ms", t.elapsed().as_secs_f64() * 1e3 / k as f64);
+            }
+            let t = Instant::now();
+            for _ in 0..1000 {
+                std::hint::black_box(r.rows_key());
+            }
+            println!("{n} filas: rows_key() {:.4} ms (lo que cuesta un redibujado sin cambios)", t.elapsed().as_secs_f64());
+        }
+    }
+}

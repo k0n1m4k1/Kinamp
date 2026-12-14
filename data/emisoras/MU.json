@@ -1,0 +1,18 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://stream.radioplus.mu:8000/radio.mp3","name":"Radio Plus Mauritius","codec":"MP3","bitrate":128,"genre":"news, music","country":"MU","clicks":43,"check":{"status":"ok","at":"2026-12-02T05:32:58Z"}},
+{"url":"https://centova57.instainternet.com/proxy/vivavoceltd?mp=/stream","name":"Radio One","codec":"MP3","bitrate":128,"country":"MU","clicks":11,"check":{"status":"ok","at":"2026-12-02T01:37:51Z"}},
+{"url":"https://streamer.radio.co/sed5c5a375/listen","name":"Radio Plus - Indiz","codec":"MP3","bitrate":128,"genre":"bollywood, hindi","country":"MU","clicks":7,"check":{"status":"ok","at":"2026-12-02T10:24:06Z"}},
+{"url":"https://radio.mbconline.xyz/hls/radiomauritus.m3u8","name":"MBC Radio Mauritius","genre":"talk","country":"MU","clicks":6,"check":{"status":"ok","at":"2026-12-02T01:49:55Z"}},
+{"url":"https://radio.mbconline.xyz/hls/koolfm.m3u8","name":"MBC Kool FM","genre":"dance, pop","country":"MU","clicks":5,"check":{"status":"ok","at":"2026-12-02T04:34:10Z"}},
+{"url":"https://c2.radioboss.fm/stream/1056","name":"Radio 7 Mauritius","codec":"MP3","bitrate":128,"genre":"dancehall, hindi, hindi bollywood","country":"MU","clicks":5,"check":{"status":"ok","at":"2026-12-02T10:10:53Z"}},
+{"url":"https://mu1stream.mushost.com:8443/","name":"OUi Radio","codec":"MP3","bitrate":128,"genre":"christian, christian music, christian praise&worship, christian-gospel, gospel","country":"MU","community":"Mauritius","clicks":4,"check":{"status":"ok","at":"2026-12-02T02:09:06Z"}},
+{"url":"https://radio.mbconline.xyz/hls/radiomaurice.m3u8","name":"MBC Radio Maurice","genre":"oldies, pop","country":"MU","clicks":3,"check":{"status":"ok","at":"2026-12-02T04:36:37Z"}},
+{"url":"https://azc.radiomoris.com:8010/radio.mp3","name":"Radio Moris","codec":"MP3","bitrate":128,"genre":"africa, mauritius, mu","country":"MU","community":"Mauritius","clicks":3,"check":{"status":"ok","at":"2026-12-02T08:46:57Z"}},
+{"url":"https://c34.radioboss.fm:18023/stream","name":"Tamizen","codec":"MP3","bitrate":192,"country":"MU","clicks":2,"check":{"status":"ok","at":"2026-12-02T03:36:07Z"}},
+{"url":"https://stream.zenolive.com/8e5h28q71bwtv","name":"Hits FM","codec":"MP3","bitrate":128,"genre":"africa, mauritius, mu","country":"MU","community":"Mauritius","clicks":1,"check":{"status":"ok","at":"2026-12-02T08:38:07Z"}},
+{"url":"https://radio.mbcplay.tv/koolfm.m3u8","name":"MBC RM1","bitrate":1280,"genre":"africa, mauritius, mu","country":"MU","community":"Mauritius","clicks":1,"check":{"status":"ok","at":"2026-12-02T08:37:59Z"}},
+{"url":"https://radio.mbcplay.tv/bestfm.m3u8","name":"MBC RM2","bitrate":1280,"genre":"africa, mauritius, mu","country":"MU","community":"Mauritius","clicks":1,"check":{"status":"ok","at":"2026-12-02T08:38:06Z"}},
+{"url":"https://streaming.nrjaudio.fm/oudbea2h9r57","name":"NRJ Maurice","codec":"MP3","bitrate":192,"genre":"africa, mauritius, mu","country":"MU","community":"Mauritius","clicks":1,"check":{"status":"ok","at":"2026-12-02T08:40:54Z"}},
+{"url":"https://streamer.radio.co/s3fe39a4a4/listen","name":"Radioplus Fever","codec":"MP3","bitrate":128,"country":"MU","clicks":1,"check":{"status":"ok","at":"2026-12-01T22:34:58Z"}},
+{"url":"https://26343.live.streamtheworld.com/SAM10AAC079_SC","name":"Zero Alpha Radio","codec":"MP3","bitrate":128,"genre":"africa, mauritius, mu","country":"MU","community":"Mauritius","clicks":0,"check":{"status":"ok","at":"2026-12-02T08:56:58Z"}}
+]}

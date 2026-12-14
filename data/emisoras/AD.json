@@ -1,0 +1,10 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://streaming.giraweb.com/8020/stream","name":"Flaix FM Andorra","codec":"MP3","bitrate":320,"genre":"hits, pop","country":"AD","clicks":23,"check":{"status":"ok","at":"2026-12-01T21:46:07Z"}},
+{"url":"https://tinyurl.com/Antenna-Web-la-Vella","name":"Antenna Web la Vella","codec":"MP3","bitrate":320,"genre":"ad, andorra, rest-world","country":"AD","community":"Andorra","clicks":13,"check":{"status":"ok","at":"2026-12-02T14:00:22Z"}},
+{"url":"https://stream.radio24andorra.com/8020/stream","name":"Ràdio 24 Andorra","codec":"MP3","bitrate":96,"genre":"ad, andorra, rest-world","country":"AD","community":"Andorra","clicks":11,"check":{"status":"ok","at":"2026-12-02T14:00:25Z"}},
+{"url":"https://ssl.ndvendas.eu:9538/stream.mp3/;","name":"Rádio Ondas de Portugal","codec":"MP3","bitrate":128,"genre":"fado, folclore, pimba, pop","country":"AD","clicks":10,"check":{"status":"ok","at":"2026-12-02T04:13:26Z"}},
+{"url":"https://tinyurl.com/AntennaWebRansol","name":"Antenna Web Ransol","codec":"MP3","bitrate":320,"genre":"ad, andorra, rest-world","country":"AD","community":"Andorra","clicks":8,"check":{"status":"ok","at":"2026-12-02T14:00:21Z"}},
+{"url":"https://plixsend.eu/listen/andorre/stream","name":"PlixSend Andorre","codec":"AAC","genre":"french, hits, pop, top 40, variety","country":"AD","clicks":8,"check":{"status":"ok","at":"2026-12-01T22:06:20Z"}},
+{"url":"http://node-01.zeno.fm/bwrw9xcgqeruv","name":"tch","codec":"AAC","bitrate":192,"genre":"classical","country":"AD","clicks":7,"check":{"status":"ok","at":"2026-12-02T14:04:16Z"}},
+{"url":"https://streaming.giraweb.com/8010/stream","name":"Flaixbac Andorra","codec":"MP3","bitrate":320,"genre":"dance, pop, rock","country":"AD","clicks":5,"check":{"status":"ok","at":"2026-12-01T22:07:04Z"}}
+]}

@@ -1,0 +1,4 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://www.radioking.com/play/radio-dziani-la-voix-du-lac/63166","name":"Radio Dziani","codec":"MP3","bitrate":192,"country":"YT","community":"Pamandzi","clicks":4,"check":{"status":"ok","at":"2026-12-02T02:38:28Z"}},
+{"url":"https://mayotte.ice.infomaniak.ch/mayotte-128.mp3","name":"Mayotte La 1ère","codec":"MP3","bitrate":128,"genre":"french overseas, public radio","country":"YT","clicks":3,"check":{"status":"ok","at":"2026-12-02T00:41:48Z"}}
+]}

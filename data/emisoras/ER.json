@@ -1,0 +1,7 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://linuxfreelancer.com:8443/test.mp3","name":"Eritrean/Ethiopian music","codec":"AAC+","bitrate":56,"country":"ER","clicks":11,"check":{"status":"ok","at":"2026-12-02T04:26:22Z"}},
+{"url":"https://a2.asurahosting.com:6790/eritrea.mp3","name":"Hero Radio (Eritrea)","codec":"MP3","bitrate":192,"genre":"africa, er, eritrea","country":"ER","community":"Eritrea","clicks":8,"check":{"status":"ok","at":"2026-12-02T08:30:34Z"}},
+{"url":"https://jmc-live.ercdn.net/eritreatv/eritreatv.m3u8","name":"Eri-TV","bitrate":2500,"genre":"drama, news","country":"ER","clicks":5,"check":{"status":"ok","at":"2026-12-02T03:21:56Z"}},
+{"url":"https://tinyurl.com/AntennaWebEritrea","name":"Antenna Web Massaua","codec":"MP3","bitrate":320,"genre":"africa, er, eritrea","country":"ER","community":"Eritrea","clicks":2,"check":{"status":"ok","at":"2026-12-02T08:23:02Z"}},
+{"url":"http://stream.rtlradio.de/rnb/mp3-192/","name":"hip hop","codec":"MP3","genre":"music","country":"ER","clicks":0,"check":{"status":"ok","at":"2026-12-02T04:16:31Z"}}
+]}

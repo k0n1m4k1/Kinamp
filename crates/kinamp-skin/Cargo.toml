@@ -1,0 +1,12 @@
+[package]
+name = "kinamp-skin"
+description = "Skins de Kinamp: formato, carga y descubrimiento"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["bmp", "png"] }
+serde = { version = "1.0.229", features = ["derive"] }
+toml = "1.2.3"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }

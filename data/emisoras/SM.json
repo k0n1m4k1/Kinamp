@@ -1,0 +1,6 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"http://d18ufyp3q60j7u.cloudfront.net/radio-ch01/radio-ch02/playlist.m3u8","name":"Radio San Marino Classic","codec":"AAC","bitrate":217,"genre":"città di san marino, classic hits","country":"SM","community":"Città di San Marino","clicks":3,"check":{"status":"ok","at":"2026-12-02T02:33:30Z"}},
+{"url":"https://d18ufyp3q60j7u.cloudfront.net/radio-ch01/radio-ch01/chunklist_w213256444.m3u8","name":"Radio San Marino","genre":"pop","country":"SM","clicks":2,"check":{"status":"ok","at":"2026-12-02T03:58:19Z"}},
+{"url":"http://usmaradio.out.airtime.pro:8000/usmaradio_a","name":"USMARADIO","codec":"MP3","bitrate":192,"genre":"città di san marino, university radio","country":"SM","community":"Città di San Marino","clicks":2,"check":{"status":"ok","at":"2026-12-01T23:48:31Z"}},
+{"url":"https://d18ufyp3q60j7u.cloudfront.net/radio-ch01/radio-ch01/playlist.m3u8","name":"Public Radio of San Marino","codec":"AAC","bitrate":242,"country":"SM","clicks":0,"check":{"status":"ok","at":"2026-12-02T13:34:06Z"}}
+]}

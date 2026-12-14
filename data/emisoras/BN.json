@@ -1,0 +1,4 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://play.thestreamtech.com:7038/","name":"Kristal FM","codec":"AAC+","bitrate":64,"country":"BN","clicks":6,"check":{"status":"ok","at":"2026-12-02T05:32:55Z"},"community":"Dar es Salaam","alt":["https://play.thestreamtech.com:7038/index.html"]},
+{"url":"http://playerservices.streamtheworld.com/api/livestream-redirect/ASYIK_FMAAC_SC","name":"Asyil FM","codec":"AAC+","bitrate":64,"genre":"islamic","country":"BN","clicks":2,"check":{"status":"ok","at":"2026-12-02T14:34:04Z"}}
+]}

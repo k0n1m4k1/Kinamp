@@ -1,0 +1,5 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://stream.radiondekeluka.org/ndekeluka","name":"Radio Ndeke Luka","codec":"MP3","bitrate":28,"country":"CF","clicks":5,"check":{"status":"ok","at":"2026-12-02T04:12:12Z"}},
+{"url":"http://stream.radiondekeluka.org:8001/ndekeluka","name":"Radio Ndeke Luka FM","codec":"MP3","bitrate":28,"genre":"talk","country":"CF","clicks":3,"check":{"status":"ok","at":"2026-12-02T11:21:47Z"}},
+{"url":"https://cast3.asurahosting.com/proxy/dreamradio/stream.mp3","name":"Mambokadzi DreamRadio","codec":"MP3","bitrate":192,"country":"CF","clicks":2,"check":{"status":"ok","at":"2026-12-02T05:33:01Z"}}
+]}

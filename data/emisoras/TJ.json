@@ -1,0 +1,7 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://c22.radioboss.fm:18077/stream","name":"Love Radio","codec":"MP3","bitrate":128,"genre":"rest-asia, tajikistan, tj","country":"TJ","community":"Tajikistan","clicks":10,"check":{"status":"ok","at":"2026-12-02T06:24:12Z"}},
+{"url":"https://myradio24.org/tamish","name":"Kand FM","codec":"AAC","bitrate":174,"genre":"rest-asia, tajikistan, tj","country":"TJ","community":"Tajikistan","clicks":5,"check":{"status":"ok","at":"2026-12-02T06:23:31Z"}},
+{"url":"https://eu1.fastcast4u.com/proxy/khusrav/stream","name":"Радио \"Тироз\"","codec":"MP3","bitrate":64,"genre":"rest-asia, tajikistan, tj","country":"TJ","community":"Tajikistan","clicks":4,"check":{"status":"ok","at":"2026-12-02T06:50:40Z"}},
+{"url":"https://eu.asiaplusradio.tj:8443/ap","name":"Радио Азия Плюс","codec":"MP3","bitrate":128,"genre":"rest-asia, tajikistan, tj","country":"TJ","community":"Tajikistan","clicks":4,"check":{"status":"ok","at":"2026-12-02T06:50:39Z"}},
+{"url":"https://c16.radioboss.fm:18234/stream","name":"РАДИО \"Диёр\"","codec":"AAC","bitrate":64,"genre":"rest-asia, tajikistan, tj","country":"TJ","community":"Tajikistan","clicks":3,"check":{"status":"ok","at":"2026-12-02T06:50:39Z"}}
+]}

@@ -1,0 +1,8 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://n07a-eu.rcs.revma.com/s1q7dc4c0znwv","name":"3FM (48Kbps AAC+)","codec":"AAC","country":"IM","clicks":5,"check":{"status":"ok","at":"2026-12-02T13:42:57Z"}},
+{"url":"http://ukwesta.streaming.broadcast.radio:15580/energyfm.m3u","name":"Energy FM (Isle Of Man)","codec":"MP3","bitrate":256,"country":"IM","clicks":4,"check":{"status":"ok","at":"2026-12-02T03:42:50Z"}},
+{"url":"http://stream.laut.fm/alive","name":"Alive - Live Music Radio around the clock (24h Blues, Rock, Pop)","codec":"MP3","bitrate":128,"genre":"blues rock, classic rock, live concert, rock","country":"IM","clicks":3,"check":{"status":"ok","at":"2026-12-02T03:15:24Z"}},
+{"url":"https://play.radioking.io/ian-byrne","name":"Isle of Man Free Radio","codec":"MP3","bitrate":128,"country":"IM","clicks":3,"check":{"status":"ok","at":"2026-12-02T01:29:47Z"}},
+{"url":"https://n07a-eu.rcs.revma.com/0kv9v43t87zuv","name":"3FM (128Kbps MP3)","codec":"AAC","country":"IM","clicks":2,"check":{"status":"ok","at":"2026-12-02T00:22:02Z"}},
+{"url":"https://ukwesta.streaming.broadcast.radio/energyfm","name":"EnergyFM","codec":"MP3","bitrate":256,"country":"IM","clicks":2,"check":{"status":"ok","at":"2026-12-02T08:05:10Z"}}
+]}

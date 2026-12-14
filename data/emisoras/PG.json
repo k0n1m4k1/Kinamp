@@ -1,0 +1,4 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://stream.rcs.revma.com/n5vb288kmbpwv","name":"Yumi FM","codec":"MP3","genre":"pacific island music, reggae","country":"PG","community":"National Capital District","clicks":14,"check":{"status":"ok","at":"2026-11-29T17:14:24Z"}},
+{"url":"https://stream.rcs.revma.com/ae7zr39kmbpwv","name":"Nau FM","codec":"MP3","country":"PG","clicks":3,"check":{"status":"ok","at":"2026-11-29T19:45:43Z"}}
+]}

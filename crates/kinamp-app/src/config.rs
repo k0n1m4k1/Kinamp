@@ -1,0 +1,365 @@
+//! Configuración persistente (`config.toml` en la carpeta de usuario).
+//! Escritura atómica: fichero temporal + rename (un corte a mitad no la corrompe).
+
+use std::path::{Path, PathBuf};
+
+use kinamp_dsp::EqParams;
+use serde::{Deserialize, Serialize};
+
+use crate::playlist::Repeat;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum DiskFmt {
+    #[default]
+    Flac16,
+    Flac24,
+    Wav16,
+    Wav24,
+    WavF32,
+}
+
+impl DiskFmt {
+    pub const ALL: [DiskFmt; 5] = [DiskFmt::Flac16, DiskFmt::Flac24, DiskFmt::Wav16, DiskFmt::Wav24, DiskFmt::WavF32];
+    /// Etiqueta = valor del ajuste `format` de `out_disk` (`DiskFormat::label`).
+    pub fn label(self) -> &'static str {
+        match self {
+            DiskFmt::Flac16 => "FLAC 16 bit",
+            DiskFmt::Flac24 => "FLAC 24 bit",
+            DiskFmt::Wav16 => "WAV 16 bit",
+            DiskFmt::Wav24 => "WAV 24 bit",
+            DiskFmt::WavF32 => "WAV 32 bit float",
+        }
+    }
+
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserPreset {
+    pub name: String,
+    pub eq: EqParams,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub output: String,
+    pub device: Option<String>,
+    pub buffer_ms: u32,
+    pub volume: f64,
+    pub balance: f64,
+    pub eq: EqParams,
+    pub record: bool,
+    pub disk_dir: PathBuf,
+    pub disk_format: DiskFmt,
+    pub soundfont: Option<PathBuf>,
+    pub skin: String,
+    pub show_eq: bool,
+    pub show_playlist: bool,
+    pub shuffle: bool,
+    pub repeat: Repeat,
+    pub playlist: Vec<PathBuf>,
+    pub current: Option<usize>,
+    pub time_remaining: bool,
+    pub presets: Vec<UserPreset>,
+    /// Píxeles físicos por unidad de skin; 0 = automático (round(2·factor de escala)).
+    pub zoom: f32,
+    /// Skins de baja resolución ampliados con Scale2x/3x por sprite en vez de vecino
+    /// más cercano (por defecto no: Scale2x deforma tipografías de 1 px).
+    pub smooth: bool,
+    /// Tinte de los skins clásicos (temas de color de Winamp 5): giro de tono en grados,
+    /// saturación en % (100 = igual) y brillo en % (−50…50; 0 = igual).
+    pub tint_hue: i32,
+    pub tint_sat: i32,
+    pub tint_light: i32,
+    /// Preamp automático anti-saturación (botón AUTO).
+    pub eq_auto: bool,
+    /// 0 = espectro, 1 = osciloscopio, 2 = apagado.
+    pub vis_mode: u8,
+    /// Posiciones (px físicos) de principal, EQ y playlist.
+    pub win_pos: Vec<[i32; 2]>,
+    /// Tamaño lógico de la playlist (275 + 25·a, 116 + 29·b).
+    pub pl_size: [i32; 2],
+    /// Ids de plugins desactivados en Preferencias → Plugins.
+    pub disabled_plugins: Vec<String>,
+    /// Frecuencia de síntesis MIDI (Hz).
+    pub synth_rate: u32,
+    /// Fundido cruzado entre pistas (s; 0 = gapless).
+    pub crossfade: f64,
+    /// Curva lineal en vez de potencia constante.
+    pub fade_linear: bool,
+    /// Detectar y mostrar el tempo (BPM) de la pista actual.
+    pub show_bpm: bool,
+    /// Normalización: 0 apagada (bit-perfect), 1 pista, 2 álbum.
+    pub rg_mode: u8,
+    pub rg_preamp: f64,
+    /// Ganancia para pistas sin etiqueta ni medida (dB).
+    pub rg_fallback: f64,
+    pub rg_clip: bool,
+    /// Medir EBU R128 en segundo plano las pistas sin etiquetas (actual y 2 siguientes).
+    pub rg_scan: bool,
+    /// Cerrar (X, Alt+F4) oculta las ventanas y deja un icono en la bandeja (Windows);
+    /// se sale desde los menús. Antes era «minimizar a la bandeja»: se conserva el valor.
+    #[serde(alias = "minimize_to_tray")]
+    pub close_to_tray: bool,
+    /// Modo compacto (14 unidades) de principal, EQ y playlist.
+    pub shade: [bool; 3],
+    /// Ventanas siempre encima (botón A de la barra O-A-I-D-V).
+    pub always_on_top: bool,
+    /// Ajustes de plugins sin campo propio (id → clave → valor), p. ej. `out_wasapi.device`
+    /// o plugins externos.
+    pub plugin_settings: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
+    /// Registro de depuración en `<config>/logs/` (errores, pánicos, stderr de plugins).
+    pub debug_log: bool,
+    /// Loudness: la profundidad sigue al volumen (−20·log10 v dB, en pasos de 1 dB).
+    pub loudness_follow: bool,
+    /// Cadena de efectos DSP en orden de proceso (todo apagado por defecto).
+    pub dsp: Vec<DspCfg>,
+    /// Aviso emergente («toast») al cambiar de pista o de título en una emisora.
+    pub toast: bool,
+    /// Tiempo visible del aviso (s, sin contar los fundidos; 1–15).
+    pub toast_secs: f32,
+    /// Esquina del área de trabajo: 0 inf. dcha., 1 inf. izda., 2 sup. dcha., 3 sup. izda.
+    pub toast_corner: u8,
+    /// Ventana acoplada de visualización (plugin `vis_*`) abierta (Ctrl+Shift+K).
+    pub vis_show: bool,
+    /// Posición (px físicos) de la ventana de visualización; `None` = a la derecha de la principal.
+    pub vis_pos: Option<[i32; 2]>,
+    /// Tamaño lógico (unidades de skin) de la ventana de visualización.
+    pub vis_size: [i32; 2],
+    /// Tamaño lógico de la ventana RadioCast (se redimensiona desde la esquina inferior derecha).
+    pub radio_size: [i32; 2],
+    /// Controles multimedia del sistema: panel de Windows (SMTC) y teclas multimedia, MPRIS en
+    /// Linux, Now Playing en macOS; en Windows también botones y progreso en la barra de tareas.
+    pub system_media: bool,
+    /// Reanudar: al arrancar, Play sigue la pista `current` desde `resume_pos`.
+    pub resume: bool,
+    /// Segundos de la pista `current` al cerrar (`None`: parada, en directo o casi al final).
+    pub resume_pos: Option<f64>,
+    /// Letra sincronizada sobre la visualización y si se puede buscar en LRCLIB (Internet;
+    /// desactivado por defecto).
+    pub lyrics: bool,
+    pub lyrics_online: bool,
+    /// Idioma de la interfaz: código (`es`, `en`, o el de un paquete `lang/<código>.toml`),
+    /// `auto` = el del sistema en cada arranque. Vacío = aún sin decidir: el primer arranque lo
+    /// detecta del sistema y lo guarda.
+    pub language: String,
+}
+
+/// Tamaño por defecto y mínimo (unidades de skin) de la ventana de visualización.
+pub const VIS_SIZE_DEFAULT: [i32; 2] = [275, 232];
+pub const VIS_SIZE_MIN: [i32; 2] = [125, 58];
+
+/// Tamaño por defecto y mínimo de la ventana RadioCast (por debajo, la fila de filtros no cabe).
+pub const RADIO_SIZE_DEFAULT: [i32; 2] = [760, 500];
+pub const RADIO_SIZE_MIN: [i32; 2] = [740, 320];
+
+/// Valores por defecto del aviso de cambio de pista (Preferencias → «Valores por defecto»).
+pub const TOAST_DEFAULT: (bool, f32, u8) = (true, 4.0, 0);
+
+/// Módulo de efecto en la configuración: "plugin/módulo", activado y parámetros.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DspCfg {
+    pub key: String,
+    pub enabled: bool,
+    pub params: std::collections::BTreeMap<String, String>,
+}
+
+impl Config {
+    /// Dispositivo configurado para la salida `id` (`None` = predeterminado).
+    pub fn device_for(&self, id: &str) -> Option<String> {
+        if id == "out_cpal" {
+            return self.device.clone();
+        }
+        self.plugin_settings.get(id).and_then(|m| m.get("device")).filter(|d| !d.starts_with('(')).cloned()
+    }
+
+    pub fn rg_config(&self) -> kinamp_engine::RgConfig {
+        use kinamp_engine::RgMode;
+        kinamp_engine::RgConfig {
+            mode: match self.rg_mode { 1 => RgMode::Track, 2 => RgMode::Album, _ => RgMode::Off },
+            preamp_db: self.rg_preamp,
+            fallback_db: self.rg_fallback,
+            clip_protect: self.rg_clip,
+        }
+    }
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            output: "out_cpal".into(),
+            device: None,
+            buffer_ms: 250,
+            volume: 0.8,
+            balance: 0.0,
+            eq: EqParams::default(),
+            record: false,
+            disk_dir: crate::dirs_music().join("Kinamp"),
+            disk_format: DiskFmt::Flac16,
+            soundfont: None,
+            skin: String::new(),
+            show_eq: true,
+            show_playlist: true,
+            shuffle: false,
+            repeat: Repeat::Off,
+            playlist: Vec::new(),
+            current: None,
+            time_remaining: false,
+            presets: Vec::new(),
+            zoom: 0.0,
+            smooth: false,
+            tint_hue: 0,
+            tint_sat: 100,
+            tint_light: 0,
+            eq_auto: false,
+            vis_mode: 0,
+            win_pos: Vec::new(),
+            pl_size: [275, 232],
+            disabled_plugins: Vec::new(),
+            synth_rate: 48000,
+            crossfade: 0.0,
+            fade_linear: false,
+            show_bpm: true,
+            rg_mode: 0,
+            rg_preamp: 0.0,
+            rg_fallback: 0.0,
+            rg_clip: true,
+            rg_scan: true,
+            close_to_tray: false,
+            debug_log: false,
+            dsp: Vec::new(),
+            loudness_follow: false,
+            toast: TOAST_DEFAULT.0,
+            toast_secs: TOAST_DEFAULT.1,
+            toast_corner: TOAST_DEFAULT.2,
+            vis_show: false,
+            vis_pos: None,
+            vis_size: VIS_SIZE_DEFAULT,
+            radio_size: RADIO_SIZE_DEFAULT,
+            system_media: true,
+            resume: true,
+            resume_pos: None,
+            lyrics: true,
+            // Privacidad: nada de peticiones remotas por defecto (decisión del usuario, 14-12-2026).
+            lyrics_online: false,
+            language: String::new(),
+
+
+
+            shade: [false; 3],
+            always_on_top: false,
+            plugin_settings: Default::default(),
+        }
+    }
+}
+
+/// Carpeta de configuración. Distribución portable (directorio propio / USB):
+/// 1. `KINAMP_CONFIG_DIR` si está definida (pruebas);
+/// 2. la carpeta del ejecutable si se puede escribir en ella (`config.toml` junto al exe);
+/// 3. si no (p. ej. `Program Files`): `%APPDATA%\Kinamp` o `$XDG_CONFIG_HOME/kinamp`.
+///
+/// Se resuelve una vez por proceso.
+pub fn config_dir() -> PathBuf {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        if let Some(d) = std::env::var_os("KINAMP_CONFIG_DIR") {
+            return PathBuf::from(d);
+        }
+        if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf))
+            && writable(&d)
+        {
+            return d;
+        }
+        system_config_dir()
+    })
+    .clone()
+}
+
+/// ¿Se puede crear un fichero en `d`? (prueba real: los permisos declarados no bastan en Windows).
+fn writable(d: &Path) -> bool {
+    let t = d.join(".kinamp-write-test");
+    let ok = std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(&t).is_ok();
+    let _ = std::fs::remove_file(&t);
+    ok
+}
+
+fn system_config_dir() -> PathBuf {
+    if cfg!(windows) {
+        if let Some(a) = std::env::var_os("APPDATA") {
+            return PathBuf::from(a).join("Kinamp");
+        }
+    } else if let Some(x) = std::env::var_os("XDG_CONFIG_HOME") {
+        return PathBuf::from(x).join("kinamp");
+    } else if let Some(h) = std::env::var_os("HOME") {
+        return PathBuf::from(h).join(".config").join("kinamp");
+    }
+    std::env::temp_dir().join("kinamp")
+}
+
+impl Config {
+    pub fn path() -> PathBuf {
+        config_dir().join("config.toml")
+    }
+
+    /// Carga; si el fichero está corrupto se renombra a `.bak` y se usan los valores por defecto.
+    pub fn load() -> (Config, Option<String>) {
+        let p = Self::path();
+        match std::fs::read_to_string(&p) {
+            Err(_) => (Config::default(), None),
+            Ok(t) => match toml::from_str(&t) {
+                Ok(c) => (c, None),
+                Err(e) => {
+                    let _ = std::fs::rename(&p, p.with_extension("toml.bak"));
+                    (Config::default(), Some(format!("config.toml inválido (guardado como .bak): {e}")))
+                }
+            },
+        }
+    }
+
+    pub fn save(&self) -> Result<(), String> {
+        let p = Self::path();
+        write_atomic(&p, &toml::to_string_pretty(self).map_err(|e| e.to_string())?)
+    }
+}
+
+pub fn write_atomic(p: &Path, text: &str) -> Result<(), String> {
+    if let Some(d) = p.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    let tmp = p.with_extension("tmp");
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, p).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    /// QA 05-12: «minimizar a la bandeja» pasó a «cerrar a la bandeja»; el valor guardado
+    /// con el nombre antiguo se conserva.
+    #[test]
+    fn tray_option_keeps_old_key() {
+        let c: super::Config = toml::from_str("minimize_to_tray = true
+").unwrap();
+        assert!(c.close_to_tray);
+        let c: super::Config = toml::from_str("close_to_tray = true
+").unwrap();
+        assert!(c.close_to_tray);
+        assert!(!super::Config::default().close_to_tray);
+    }
+    use super::*;
+
+    #[test]
+    fn roundtrip() {
+        let mut c = Config::default();
+        c.eq.bands[3].gain_db = -4.5;
+        c.playlist.push(PathBuf::from("a/b.flac"));
+        let t = toml::to_string_pretty(&c).unwrap();
+        let d: Config = toml::from_str(&t).unwrap();
+        assert_eq!(d.eq, c.eq);
+        assert_eq!(d.playlist, c.playlist);
+        // Campos ausentes → valores por defecto (compatibilidad hacia delante).
+        let e: Config = toml::from_str("volume = 0.5\n").unwrap();
+        assert_eq!(e.volume, 0.5);
+        assert_eq!(e.output, "out_cpal");
+    }
+}

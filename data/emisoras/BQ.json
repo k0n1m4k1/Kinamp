@@ -1,0 +1,12 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://stream.kissfm.nl/kissfm","name":"KISS FM Nederland","codec":"MP3","bitrate":192,"genre":"hits, pop music, top 40","country":"BQ","community":"Noord-Holland, Amsterdam","clicks":9,"check":{"status":"ok","at":"2026-12-02T07:56:42Z"}},
+{"url":"https://auds1.intacs.com/tropicalspiceradio","name":"TROPICAL SPICE RADIO","codec":"MP3","bitrate":128,"country":"BQ","clicks":5,"check":{"status":"ok","at":"2026-12-02T13:38:40Z"}},
+{"url":"http://kadushi.westream.cloud:8100/xstream","name":"Alpha 93.1 FM Riscado","codec":"MP3","bitrate":100,"genre":"dance top 40, latin, pop, various","country":"BQ","clicks":4,"check":{"status":"ok","at":"2026-12-02T01:45:26Z"}},
+{"url":"https://proxy1.audiostreamen.nl/clubdedaltons.mp3","name":"Club De Daltons","codec":"MP3","bitrate":320,"country":"BQ","clicks":4,"check":{"status":"ok","at":"2026-12-02T07:27:42Z"}},
+{"url":"https://megahitfm.krioyohosting.com:1012/stream","name":"Mega Hit FM","codec":"MP3","bitrate":128,"genre":"top hit 40","country":"BQ","clicks":4,"check":{"status":"ok","at":"2026-12-02T00:55:26Z"}},
+{"url":"https://caribspy.com/proxy/solidfm/stream/;?type=http&amp;nocache=107036","name":"Solid FM 93.1","codec":"MP3","bitrate":128,"country":"BQ","clicks":4,"check":{"status":"ok","at":"2026-12-01T23:48:27Z"}},
+{"url":"http://bonfm5.primcast.com:6482/;","name":"Bon FM 102.7 Riscado","codec":"MP3","bitrate":192,"genre":"riscado, top 40","country":"BQ","clicks":3,"check":{"status":"ok","at":"2026-12-01T23:05:58Z"}},
+{"url":"https://caster.hosting078.nl:1650/stream","name":"Radio Atletico Stream","codec":"MP3","bitrate":320,"genre":"nederpop","country":"BQ","community":"zuidholland","clicks":3,"check":{"status":"ok","at":"2026-12-03T09:11:28Z"}},
+{"url":"http://79.120.39.202:9111/","name":"Caprice Spacesynth","codec":"AAC+","bitrate":320,"genre":"spacesynth","country":"BQ","clicks":2,"check":{"status":"ok","at":"2026-12-02T07:52:02Z"}},
+{"url":"http://stream.zxp.nl:8000/radiopurmerend_bb","name":"RTV Purmerend","codec":"MP3","bitrate":128,"country":"BQ","clicks":2,"check":{"status":"ok","at":"2026-12-02T00:39:44Z"}}
+]}

@@ -1,0 +1,13 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://tinyurl.com/AntennaWebMongolia","name":"Antenna Web Mongolia","codec":"MP3","bitrate":320,"genre":"far-east, mn, mongolia","country":"MN","community":"Mongolia","clicks":16,"check":{"status":"ok","at":"2026-12-02T05:46:53Z"}},
+{"url":"http://stream17.shoutcastsolutions.com:8096/","name":"MGL Radio","codec":"MP3","bitrate":128,"country":"MN","community":"Ulaanbaatar","clicks":13,"check":{"status":"ok","at":"2026-12-01T23:38:11Z"}},
+{"url":"https://live.mnb.mn/hls/radio1.stream.m3u8","name":"Mongolyn radio (MNB Radio 1)","genre":"news, public radio, talk","country":"MN","community":"Ulaanbaatar","clicks":12,"check":{"status":"ok","at":"2026-12-02T00:57:39Z"}},
+{"url":"http://65.108.143.81:7700/1","name":"Mongolian Music Radio","codec":"MP3","bitrate":128,"genre":"electro, pop, rock, top 40","country":"MN","community":"Web","clicks":10,"check":{"status":"ok","at":"2026-12-02T04:47:16Z"}},
+{"url":"https://a6.asurahosting.com:7700/radio.mp3","name":"Radiosons","codec":"MP3","bitrate":128,"genre":"far-east, mn, mongolia","country":"MN","community":"Mongolia","clicks":8,"check":{"status":"ok","at":"2026-12-02T05:49:49Z"}},
+{"url":"https://stream.zeno.fm/z3sbdspshrhvv","name":"Xadun 107.5","codec":"MP3","bitrate":128,"genre":"news, oldies, pop, rock, talk","country":"MN","clicks":8,"check":{"status":"ok","at":"2026-12-01T23:56:35Z"}},
+{"url":"https://lhttp-hw.qtfm.cn/live/20973/64k.mp3","name":"内蒙古草原之声 Inner Mongolia Voice of Grassland","codec":"MP3","genre":"culture","country":"MN","clicks":8,"check":{"status":"ok","at":"2026-12-02T09:18:08Z"}},
+{"url":"https://a6.asurahosting.com:7210/radio.mp3","name":"Elgen Nutag","codec":"MP3","bitrate":128,"genre":"culture, folk, music, radio books, talk","country":"MN","clicks":6,"check":{"status":"ok","at":"2026-12-01T23:12:11Z"}},
+{"url":"https://live.mnb.mn/hls/radio2.stream.m3u8","name":"Khukh Tenger Radio (MNB Radio 2)","genre":"culture, public radio, talk","country":"MN","community":"Ulaanbaatar","clicks":5,"check":{"status":"ok","at":"2026-12-02T05:49:17Z"}},
+{"url":"https://c2.radioboss.fm/stream/394","name":"Гэр бүлийн радио 104.5","codec":"MP3","bitrate":128,"genre":"christian, community, culture","country":"MN","clicks":3,"check":{"status":"ok","at":"2026-12-02T03:57:07Z"}},
+{"url":"https://stream.zeno.fm/c6cvywws538uv","name":"Ehlelradio","codec":"MP3","bitrate":128,"genre":"music, news, talk","country":"MN","clicks":2,"check":{"status":"ok","at":"2026-12-02T08:11:15Z"}}
+]}

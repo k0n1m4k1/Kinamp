@@ -1,0 +1,16 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"http://82.114.72.2:8088/","name":"Radio Kosova 1","codec":"MP3","bitrate":128,"genre":"kosova, kosovo, prishtine, pristina","country":"XK","clicks":11,"check":{"status":"ok","at":"2026-12-02T09:25:47Z"}},
+{"url":"http://82.114.72.2:8088/;.mp3","name":"RTK Radio Kosova 1","codec":"MP3","bitrate":128,"genre":"pristina","country":"XK","clicks":10,"check":{"status":"ok","at":"2026-12-02T05:58:38Z"}},
+{"url":"http://82.114.72.2:8098/;stream.mp3","name":"RTK Radio Kosova 2","codec":"MP3","bitrate":128,"genre":"pristina","country":"XK","clicks":10,"check":{"status":"ok","at":"2026-12-02T02:39:12Z"}},
+{"url":"http://cfm.albaservers.com:8010/","name":"92.1 Capital FM","codec":"AAC+","bitrate":48,"genre":"92.1 capital fm, 92.1 fm, capital fm, capital fm kosovo, kosova","country":"XK","clicks":9,"check":{"status":"ok","at":"2026-12-02T10:26:32Z"}},
+{"url":"http://s6.voscast.com:8824/;stream.mp3","name":"Radio Dukagjini","codec":"MP3","bitrate":192,"country":"XK","community":"Prishtina","clicks":8,"check":{"status":"ok","at":"2026-12-02T01:38:42Z"}},
+{"url":"http://quasar.shoutca.st:8018/","name":"Radio Kosova E Lire","codec":"MP3","bitrate":80,"genre":"albanian music, shqip","country":"XK","clicks":8,"check":{"status":"ok","at":"2026-12-02T01:26:02Z"}},
+{"url":"http://s4.radio.co/sd1d1904dc/listen.m3u","name":"KLAN Kosova FM","codec":"MP3","bitrate":192,"genre":"shqip","country":"XK","clicks":5,"check":{"status":"ok","at":"2026-12-02T05:42:21Z"}},
+{"url":"http://radio.1dhe1.com:8090/listen.pls","name":"Radio Zëri i Shtimes","codec":"AAC+","bitrate":48,"genre":"kosova, shqip","country":"XK","clicks":4,"check":{"status":"ok","at":"2026-12-02T02:52:19Z"}},
+{"url":"https://a8.asurahosting.com:6920/radio.mp3","name":"Radyo Hisar","codec":"MP3","bitrate":320,"country":"XK","clicks":4,"check":{"status":"ok","at":"2026-12-02T02:38:24Z"}},
+{"url":"https://stream.glamradio.fm:8443/glamradio","name":"Glam Radio","codec":"MP3","bitrate":192,"country":"XK","clicks":3,"check":{"status":"ok","at":"2026-12-02T08:11:16Z"}},
+{"url":"https://www.radiocriteria.com/stream","name":"Radio Criteria","codec":"MP3","bitrate":128,"genre":"albanian, pop","country":"XK","clicks":3,"check":{"status":"ok","at":"2026-12-02T09:28:37Z"}},
+{"url":"https://radyo1.radyo-dinle.tc:8276/stream","name":"Radio Helix 104.4 FM","codec":"MP3","bitrate":320,"genre":"balkan, fm, hits, pop","country":"XK","community":"Prizren","clicks":3,"check":{"status":"ok","at":"2026-12-02T09:01:47Z"}},
+{"url":"http://fm.radiokfor.com:8080/;","name":"Radio K4 Shqip","codec":"MP3","bitrate":192,"genre":"hits, pop, top40","country":"XK","clicks":2,"check":{"status":"ok","at":"2026-12-02T07:42:12Z"}},
+{"url":"https://cast2.my-control-panel.com/proxy/radiopl1/stream","name":"Radio Plus","codec":"MP3","bitrate":128,"country":"XK","clicks":2,"check":{"status":"ok","at":"2026-12-02T02:40:43Z"}}
+]}

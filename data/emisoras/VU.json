@@ -1,0 +1,6 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://radio.vbtc.vu/paradisefm","name":"Paradise 98FM","codec":"MP3","bitrate":128,"genre":"variety","country":"VU","community":"Port Vila, sef, Vanuatu","clicks":7,"check":{"status":"ok","at":"2026-12-02T16:23:39Z"}},
+{"url":"https://radio.vbtc.vu/femmefm","name":"Femme Pawa FM","codec":"MP3","bitrate":90,"genre":"variety","country":"VU","community":"Port Vila, sef, Vanuatu","clicks":4,"check":{"status":"ok","at":"2026-12-02T03:06:44Z"}},
+{"url":"https://tinyurl.com/Antenna-Web-Vanuatu","name":"Antenna Web Vanuatu","codec":"MP3","bitrate":320,"genre":"oceania, vanuatu, vu","country":"VU","community":"Vanuatu","clicks":2,"check":{"status":"ok","at":"2026-12-02T07:22:41Z"}},
+{"url":"https://streamer.dailypost.vu/live","name":"BUZZ FM 96.3","codec":"MP3","bitrate":128,"genre":"news, pop rock","country":"VU","community":"Centre, sef, Vanuatu","clicks":0,"check":{"status":"ok","at":"2026-12-02T02:32:30Z"}}
+]}

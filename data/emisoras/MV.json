@@ -1,0 +1,6 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://radio.psm.mv/fmair","name":"Dhivehi FM","codec":"MP3","bitrate":128,"country":"MV","clicks":9,"check":{"status":"ok","at":"2026-12-02T05:39:16Z"}},
+{"url":"https://radio.psm.mv/draair","name":"Dhivehi Raajjeyge Adu","codec":"MP3","bitrate":128,"country":"MV","clicks":5,"check":{"status":"ok","at":"2026-12-01T23:26:49Z"}},
+{"url":"https://radio.psm.mv/dheenugeaduair","name":"Dheenuge Adu","codec":"MP3","bitrate":128,"country":"MV","clicks":4,"check":{"status":"ok","at":"2026-12-02T03:43:41Z"}},
+{"url":"https://myradio24.org/kinozaltv","name":"Kinozal.TV","codec":"MP3","bitrate":128,"country":"MV","clicks":4,"check":{"status":"ok","at":"2026-12-02T01:20:42Z"}}
+]}

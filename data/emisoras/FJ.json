@@ -1,0 +1,18 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://stream.rcs.revma.com/8a38ru8a303vv?ver=531608","name":"Radio Sargam","codec":"MP3","genre":"music, news","country":"FJ","clicks":15,"check":{"status":"ok","at":"2026-11-28T22:12:07Z"}},
+{"url":"https://icecast1.sere.plus/MirchiFiji","name":"Radio mirchi Fiji","codec":"AAC+","bitrate":24,"country":"FJ","clicks":8,"check":{"status":"ok","at":"2026-12-02T07:07:13Z"}},
+{"url":"https://n03-us2.rcs.revma.com/q8txpfyyay3vv?rj-ttl=5&rj-tok=AAABoYdWCpMAnffnvaD4Mp_VUw","name":"FM 96","codec":"MP3","genre":"culture, variety","country":"FJ","clicks":7,"check":{"status":"ok","at":"2026-11-28T21:36:29Z"},"community":"Fiji","alt":["https://stream.rcs.revma.com/q8txpfyyay3vv"]},
+{"url":"https://stream.rcs.revma.com/5f56gd8a303vv","name":"Radio Navtarang","codec":"MP3","genre":"bollywood, hindi hits, hindi songs","country":"FJ","clicks":7,"check":{"status":"ok","at":"2026-11-28T20:25:38Z"}},
+{"url":"https://stream.zeno.fm/7681nkdb0rhvv","name":"Radio Andaaz Fiji","codec":"MP3","bitrate":128,"genre":"fiji, fj, oceania","country":"FJ","community":"Fiji","clicks":6,"check":{"status":"ok","at":"2026-12-02T07:28:22Z"}},
+{"url":"https://icecast1.sere.plus/RFTwo","name":"Radio Fiji Two","codec":"AAC+","bitrate":24,"genre":"culture, entertainment, news","country":"FJ","clicks":6,"check":{"status":"ok","at":"2026-11-28T20:14:17Z"}},
+{"url":"https://stream.rcs.revma.com/7wnnz47a303vv?ver=864684","name":"Legend FM","codec":"MP3","genre":"adult contemporary, classic hits, classic pop, oldies, soft rock","country":"FJ","clicks":5,"check":{"status":"ok","at":"2026-11-28T21:36:28Z"}},
+{"url":"https://icecast1.sere.plus/Gold","name":"Gold FM","codec":"AAC+","bitrate":24,"genre":"contemporary hits, pop, pop rock, rock","country":"FJ","clicks":4,"check":{"status":"ok","at":"2026-11-29T01:49:00Z"}},
+{"url":"https://streams3.vision.org.au/fiji.aac","name":"Life FM","codec":"AAC+","bitrate":128,"genre":"christian, christmas music","country":"FJ","clicks":4,"check":{"status":"ok","at":"2026-11-28T20:14:21Z"}},
+{"url":"https://s5.radio.co/s9ccc1e3bd/listen","name":"The Vox Populi - Unifiji Campus Radio","codec":"MP3","bitrate":192,"genre":"fiji, fj, oceania","country":"FJ","community":"Fiji","clicks":4,"check":{"status":"ok","at":"2026-12-02T07:28:49Z"}},
+{"url":"https://streams3.vision.org.au/worshipap.aac","name":"Life Worship","codec":"AAC+","bitrate":128,"genre":"christian, christian music, gospel music","country":"FJ","clicks":3,"check":{"status":"ok","at":"2026-11-28T20:25:38Z"}},
+{"url":"https://icecast1.sere.plus/RFOne","name":"Radio Fiji One","codec":"AAC+","bitrate":24,"genre":"classics, culture, news, traditional","country":"FJ","clicks":3,"check":{"status":"ok","at":"2026-11-28T21:36:56Z"}},
+{"url":"https://stream.rcs.revma.com/3c11kc9a303vv","name":"Viti FM","codec":"MP3","genre":"pop","country":"FJ","clicks":3,"check":{"status":"ok","at":"2026-11-28T20:14:16Z"}},
+{"url":"https://icecast1.sere.plus/2Day","name":"2Day FM","codec":"AAC+","bitrate":24,"genre":"contemporary hits, pop, pop hits","country":"FJ","clicks":2,"check":{"status":"ok","at":"2026-11-28T20:14:22Z"}},
+{"url":"https://tinyurl.com/Antenna-Web-Suva","name":"Antenna Web Suva","codec":"MP3","bitrate":320,"genre":"fiji, fj, oceania","country":"FJ","community":"Fiji","clicks":2,"check":{"status":"ok","at":"2026-12-02T07:22:15Z"}},
+{"url":"https://icecast1.sere.plus/Bula","name":"Bula FM","codec":"AAC+","bitrate":24,"genre":"itaukei hits, traditional","country":"FJ","clicks":2,"check":{"status":"ok","at":"2026-11-28T17:10:15Z"}}
+]}

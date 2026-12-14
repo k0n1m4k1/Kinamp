@@ -1,0 +1,8 @@
+[package]
+name = "kinamp-winres"
+description = "Recursos de Windows (información de versión, icono, manifiesto) para los binarios de Kinamp; se usa desde build.rs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

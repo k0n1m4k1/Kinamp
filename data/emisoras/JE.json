@@ -1,0 +1,4 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://n02-eu.rcs.revma.com/1b7wddebanzuv?rj-ttl=5&rj-tok=AAABnuSkRnsAKAPV9xwJDgAhEA&rp_source=1&___cb=931531437397347","name":"Channel 103","codec":"MP3","genre":"hits, local, pop","country":"JE","community":"Bailiwick of Jersey","clicks":3,"check":{"status":"ok","at":"2026-12-02T05:52:26Z"}},
+{"url":"https://stream.rcs.revma.com/sa3ccwa9yy8uv?rp_source=1&=&&___cb=396383825633501","name":"Soleil Radio","codec":"MP3","genre":"hits, pop music","country":"JE","community":"Bailiwick of Jersey","clicks":1,"check":{"status":"ok","at":"2026-12-02T05:28:38Z"}}
+]}

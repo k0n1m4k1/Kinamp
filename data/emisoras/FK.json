@@ -1,0 +1,5 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://streaming.broadcastradio.com:8332/flklnd","name":"Falklands Radio 530 Stanley","codec":"MP3","genre":"bbc news, local news weather, music","country":"FK","clicks":12,"check":{"status":"ok","at":"2026-12-02T04:32:07Z"}},
+{"url":"https://listen-ssvcbfbs.sharp-stream.com/ssvcbfbs6.aac","name":"BFBS Falklands","codec":"AAC+","bitrate":64,"genre":"bfbs, contemporary, contemporary music, military, speech","country":"FK","community":"stanley","clicks":3,"check":{"status":"ok","at":"2026-12-02T04:54:48Z"}},
+{"url":"https://streaming.broadcastradio.com:8332/flklnd?1721893143541=","name":"Falklands Radio","codec":"MP3","country":"FK","clicks":3,"check":{"status":"ok","at":"2026-12-02T16:20:01Z"},"alt":["http://streaming.broadcastradio.com:8330/flklnd"]}
+]}

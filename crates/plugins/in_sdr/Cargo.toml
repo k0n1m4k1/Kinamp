@@ -1,0 +1,21 @@
+[package]
+name = "in_sdr"
+description = "Radio FM con un RTL-SDR (R820T/R820T2): estéreo, RDS (PS, RadioText, RT+, PTY) y barrido de banda"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# cdylib → plugins/in_sdr.dll|libin_sdr.so (carga en tiempo de ejecución); rlib → tests.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kinamp-core.workspace = true
+# rtl-sdr-rs 0.4.3 (MPL-2.0, sin modificar): driver RTL2832U + R82xx en Rust puro sobre nusb
+# (sin libusb ni código C). No soporta el E4000 (decisión del usuario, opción A).
+rtl-sdr-rs = "0.4.3"
+# Ya en el árbol (kinamp-dsp → realfft → rustfft): FFT compleja para el barrido.
+rustfft = "6"
+
+[build-dependencies]
+kinamp-winres = { path = "../../kinamp-winres" }

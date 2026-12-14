@@ -1,0 +1,25 @@
+[package]
+name = "in_cdaudio"
+description = "CD de audio (CDDA): lectura digital por IOCTL (Windows) o ioctl cdrom (Linux), metadatos de CDDB (gnudb) y CD-Text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# cdylib → plugins/in_cdaudio.dll|libin_cdaudio.so (carga en tiempo de ejecución); rlib → tests.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kinamp-core.workspace = true
+
+# Sin dependencias nuevas en el lockfile: windows-sys 0.52 ya está en el árbol (in_mid,
+# kinamp-app) y libc 0.2.191 también (kinamp-app). Las estructuras e IOCTL de CD-ROM no
+# vienen en ninguno de los dos: se declaran a mano en `drive.rs`. HTTP de CDDB: TcpStream.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[build-dependencies]
+kinamp-winres = { path = "../../kinamp-winres" }

@@ -1,0 +1,4 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://stream.zeno.fm/1dkectoxpqgvv","name":"Showers of Blessing Radio","codec":"MP3","bitrate":128,"genre":"oceania, samoa, ws","country":"WS","community":"Samoa","clicks":3,"check":{"status":"ok","at":"2026-12-02T07:28:48Z"}},
+{"url":"https://tinyurl.com/Antenna-Web-Apia","name":"Antenna Web Samoa","codec":"MP3","bitrate":320,"genre":"oceania, samoa, ws","country":"WS","community":"Samoa","clicks":2,"check":{"status":"ok","at":"2026-12-02T07:22:14Z"}}
+]}

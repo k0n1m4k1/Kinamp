@@ -1,0 +1,8 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://live.munir.ly/proxy/almunirtip/stream","name":"Almunir Radio – Tripoli","codec":"MP3","bitrate":128,"genre":"quran, religious","country":"LY","community":"Tripoli","clicks":28,"check":{"status":"ok","at":"2026-12-01T23:56:30Z"}},
+{"url":"https://live.munir.ly/proxy/almunir/stream","name":"Almunir Radio – Benghazi","codec":"MP3","bitrate":128,"genre":"quran, religious","country":"LY","community":"Benghazi","clicks":26,"check":{"status":"ok","at":"2026-12-02T10:12:34Z"}},
+{"url":"http://proxima.shoutca.st:8946/stream","name":"Libyana Hits FM","codec":"AAC+","bitrate":96,"genre":"arabic, benghazi, libya, tripoli","country":"LY","clicks":15,"check":{"status":"ok","at":"2026-12-02T04:33:06Z"}},
+{"url":"https://stream.zeno.fm/z9wfrdpmgg0uv","name":"راديو فنون طرابلس - Radio Arts Tripoli","codec":"MP3","bitrate":128,"country":"LY","community":"Tripolitania","clicks":14,"check":{"status":"ok","at":"2026-12-01T22:55:00Z"}},
+{"url":"https://stream.zeno.fm/r6eprdta6nhvv","name":"إذاعة نور الإيمان المسموعة 105.7 FM","codec":"AAC","bitrate":128,"country":"LY","community":"Tripoli","clicks":12,"check":{"status":"ok","at":"2026-12-02T16:20:31Z"}},
+{"url":"http://stream.zeno.fm/1dy2395z3k8uv","name":"Hala Sabratha","codec":"MP3","bitrate":128,"genre":"80's, music","country":"LY","community":"Sabratha","clicks":10,"check":{"status":"ok","at":"2026-12-02T07:41:27Z"}}
+]}

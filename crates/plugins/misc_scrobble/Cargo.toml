@@ -1,0 +1,22 @@
+[package]
+name = "misc_scrobble"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# cdylib → plugins/<nombre>.dll|lib<nombre>.so (carga en tiempo de ejecución); rlib → tests.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kinamp-core.workspace = true
+# Ya en el árbol (in_http, misc_audd, librespot): HTTPS con rustls + graviola (sin compilador
+# C), JSON y MD5 (firma de las peticiones de Last.fm).
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls-graviola = "0.4"
+webpki-roots = "1"
+serde_json = "1"
+md-5 = "0.10"
+
+[build-dependencies]
+kinamp-winres = { path = "../../kinamp-winres" }

@@ -1,0 +1,18 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://stream.zeno.fm/o9bspgm4y78vv","name":"Radio Cotonou 94.3","codec":"MP3","bitrate":128,"genre":"african music, general","country":"BJ","clicks":30,"check":{"status":"ok","at":"2026-12-02T09:42:11Z"}},
+{"url":"https://ice.creacast.com/bipradio","name":"bip radio","codec":"MP3","bitrate":128,"country":"BJ","clicks":6,"check":{"status":"ok","at":"2026-12-02T11:06:55Z"}},
+{"url":"https://listen.radioking.com/radio/51919/stream/88927","name":"ORTB Radio Parakou","codec":"MP3","bitrate":128,"genre":"music, news","country":"BJ","clicks":5,"check":{"status":"ok","at":"2026-12-02T03:44:46Z"}},
+{"url":"https://frissonsradio.ice.infomaniak.ch/frissonsradio-128.mp3","name":"Frissons Radio","codec":"MP3","bitrate":128,"genre":"africa, benin, bj","country":"BJ","community":"Benin","clicks":3,"check":{"status":"ok","at":"2026-12-02T08:30:36Z"}},
+{"url":"https://listen.radioking.com/radio/47608/stream/84430","name":"ORTB Radio Bénin","codec":"MP3","bitrate":192,"genre":"news","country":"BJ","clicks":3,"check":{"status":"ok","at":"2026-12-02T02:16:51Z"}},
+{"url":"https://listen.radioking.com/radio/47608/stream/84424","name":"Radio Bénin","codec":"MP3","bitrate":128,"genre":"africa, benin, bj","country":"BJ","community":"Benin","clicks":3,"check":{"status":"ok","at":"2026-12-02T08:43:21Z"}},
+{"url":"https://listen.radioking.com/radio/699122/stream/764123","name":"Radio RCL","codec":"MP3","bitrate":128,"genre":"africa, benin, bj","country":"BJ","community":"Benin","clicks":3,"check":{"status":"ok","at":"2026-12-02T08:47:00Z"}},
+{"url":"https://tinyurl.com/AntennaWebBenin","name":"Antenna Web Cotonou","codec":"MP3","bitrate":320,"genre":"africa, benin, bj","country":"BJ","community":"Benin","clicks":2,"check":{"status":"ok","at":"2026-12-02T08:20:21Z"}},
+{"url":"https://listen.radioking.com/radio/357802/stream/407221","name":"Made In Bénin Radio","codec":"MP3","bitrate":128,"genre":"africa, benin, bj","country":"BJ","community":"Benin","clicks":2,"check":{"status":"ok","at":"2026-12-02T08:37:53Z"}},
+{"url":"https://listen.radioking.com/radio/550517/stream/609773","name":"Sion Radio Gospel","codec":"MP3","bitrate":128,"genre":"africa, benin, bj","country":"BJ","community":"Benin","clicks":2,"check":{"status":"ok","at":"2026-12-02T08:49:58Z"}},
+{"url":"https://listen.radioking.com/radio/613798/stream/675604","name":"Atlantic FM ORTB","codec":"MP3","bitrate":128,"country":"BJ","clicks":1,"check":{"status":"ok","at":"2026-12-02T11:20:46Z"}},
+{"url":"https://listen.radioking.com/radio/712106/stream/777692","name":"La voix des enfants","codec":"MP3","bitrate":128,"genre":"africa, benin, bj","country":"BJ","community":"Benin","clicks":1,"check":{"status":"ok","at":"2026-12-02T08:38:06Z"}},
+{"url":"https://listen.radioking.com/radio/185545/stream/227638","name":"Legibenin","codec":"MP3","bitrate":128,"genre":"africa, benin, bj","country":"BJ","community":"Benin","clicks":1,"check":{"status":"ok","at":"2026-12-02T08:38:07Z"}},
+{"url":"https://listen.radioking.com/radio/117355/stream/156709","name":"Radio Hémicycle Porto-Novo","codec":"MP3","bitrate":128,"country":"BJ","clicks":1,"check":{"status":"ok","at":"2026-12-02T12:37:12Z"}},
+{"url":"https://listen.radioking.com/radio/404350/stream/456556","name":"MEC-Radio","codec":"MP3","bitrate":128,"genre":"africa, benin, bj","country":"BJ","community":"Benin","clicks":0,"check":{"status":"ok","at":"2026-12-02T08:38:24Z"}},
+{"url":"https://stream-158.zeno.fm/5germze1b5zuv","name":"Sota FM Malanville","codec":"MP3","bitrate":128,"country":"BJ","clicks":0,"check":{"status":"ok","at":"2026-12-02T12:17:44Z"}}
+]}

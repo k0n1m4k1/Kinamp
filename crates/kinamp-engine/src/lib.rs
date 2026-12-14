@@ -1,0 +1,1327 @@
+//! Motor de reproducción de Kinamp.
+//!
+//! Cadena (un hilo propio, todo en f64):
+//! `Decoder → mapa de canales → remuestreo (si hace falta) → EQ FIR → sink`
+//! con una segunda salida opcional de grabación (tee) que recibe la misma señal
+//! post-EQ, sin volumen (el volumen lo aplica el sink del dispositivo).
+//!
+//! Posición: se mide en frames de salida *oídos* = escritos − en buffer del sink.
+//! Cada pista tiene una frontera (frame de salida donde empieza); el título y la
+//! posición de la UI cambian cuando la frontera se oye, no cuando se decodifica.
+//!
+//! Gapless: si la pista siguiente tiene la misma frecuencia y canales, el remuestreador
+//! y el EQ no se vacían: la convolución continúa sin costura.
+//!
+//! Crossfade: cuando a la pista A le quedan ≤ L s, la siguiente (B) se abre con su
+//! propio decoder y remuestreador y se mezcla con A *antes* del EQ (lineal: un solo
+//! EQ basta). La frontera de pista (título, posición) se sitúa en la mitad del fundido.
+//! Desactivado con grabación paralela o salida a disco (cada fichero = una pista).
+//!
+//! Grabación paralela: el sink de disco se escribe en un hilo propio (`rec::AsyncRec`); la
+//! reproducción nunca espera al disco.
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use kinamp_core::{
+    Decoder, InputConfig, OutputPlugin, OutputRequest, OutputSink, PluginRegistry, ReplayGain, StreamSpec, TrackInfo,
+};
+use kinamp_dsp::{EqParams, FftEq, StreamResampler};
+
+mod chain;
+pub use chain::{Chain, DspSlot};
+mod rec;
+pub use rec::REC_QUEUE_CAP;
+use rec::AsyncRec;
+
+/// Frames por iteración de decodificación (como mucho; los decoders dan paquetes).
+const CHUNK_TARGET: usize = 4096;
+/// Muestras mono guardadas para el analizador (≈1,4 s a 48 kHz).
+pub const TAP_LEN: usize = 65536;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayState {
+    Stopped,
+    Playing,
+    Paused,
+}
+
+#[derive(Debug, Clone)]
+pub struct Status {
+    pub state: PlayState,
+    pub path: Option<PathBuf>,
+    pub info: Option<TrackInfo>,
+    /// Posición oída de la pista actual, en segundos.
+    pub position: f64,
+    pub out_spec: Option<StreamSpec>,
+    pub output_name: String,
+    pub resampling: Option<(u32, u32)>,
+    pub recording: Option<PathBuf>,
+    /// Frame de salida oído (índice absoluto, para sincronizar el analizador).
+    pub heard_frame: u64,
+    /// Instante en que se midió `heard_frame` (la UI extrapola entre publicaciones).
+    pub heard_at: Instant,
+    /// Ganancia de normalización aplicada a la pista oída (dB) y su origen.
+    pub gain: Option<(f64, GainSource)>,
+}
+
+/// Normalización de volumen (ReplayGain 2.0, referencia −18 LUFS).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RgMode {
+    /// Bit-perfect: sin ganancia.
+    #[default]
+    Off,
+    Track,
+    /// Álbum si existe; si no, pista.
+    Album,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RgConfig {
+    pub mode: RgMode,
+    /// Preamplificación sobre la ganancia etiquetada (dB).
+    pub preamp_db: f64,
+    /// Ganancia para pistas sin información (dB).
+    pub fallback_db: f64,
+    /// Limitar la ganancia para que el pico no supere 0 dBFS.
+    pub clip_protect: bool,
+}
+
+impl Default for RgConfig {
+    fn default() -> Self {
+        RgConfig { mode: RgMode::Off, preamp_db: 0.0, fallback_db: 0.0, clip_protect: true }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GainSource {
+    TrackTag,
+    AlbumTag,
+    /// Medida EBU R128 propia (caché de análisis).
+    Scan,
+    Fallback,
+}
+
+/// Busca ganancias medidas (p. ej. caché de análisis R128) para pistas sin etiquetas.
+pub type LoudnessLookup = Arc<dyn Fn(&Path) -> Option<ReplayGain> + Send + Sync>;
+
+impl RgConfig {
+    /// Ganancia lineal y su valor/origen para mostrar. `None` = modo apagado.
+    pub fn resolve(&self, info: &TrackInfo, scanned: Option<ReplayGain>) -> Option<(f64, f64, GainSource)> {
+        if self.mode == RgMode::Off {
+            return None;
+        }
+        let (rg, from_scan) = if info.rg.is_empty() { (scanned.unwrap_or_default(), true) } else { (info.rg, false) };
+        let album = (rg.album_gain.map(|g| (g, rg.album_peak)), GainSource::AlbumTag);
+        let track = (rg.track_gain.map(|g| (g, rg.track_peak)), GainSource::TrackTag);
+        let pick = if self.mode == RgMode::Album { [album, track] } else { [track, album] };
+        let (db, peak, src) = match pick.into_iter().find_map(|(v, s)| v.map(|(g, p)| (g, p, s))) {
+            Some((g, p, s)) => (g + self.preamp_db, p, if from_scan { GainSource::Scan } else { s }),
+            None => (self.fallback_db, None, GainSource::Fallback),
+        };
+        let mut lin = 10f64.powf(db / 20.0);
+        if self.clip_protect
+            && let Some(p) = peak.filter(|&p| p > 0.0)
+        {
+            lin = lin.min(1.0 / p);
+        }
+        Some((lin, 20.0 * lin.log10(), src))
+    }
+}
+
+/// Últimas muestras mono post-EQ con su índice absoluto de frame de salida.
+pub struct Tap {
+    pub buf: Vec<f32>,
+    /// Índice absoluto del próximo frame a escribir.
+    pub next: u64,
+    pub rate: u32,
+}
+
+impl Tap {
+    /// Copia `n` muestras que terminan en el frame `end` (excluido). `false` si no hay datos.
+    pub fn window(&self, end: u64, out: &mut [f32]) -> bool {
+        let n = out.len() as u64;
+        if end > self.next || end < n || self.next - end + n > TAP_LEN as u64 {
+            return false;
+        }
+        for (i, o) in out.iter_mut().enumerate() {
+            *o = self.buf[((end - n + i as u64) % TAP_LEN as u64) as usize];
+        }
+        true
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct RecordConfig {
+    /// El plugin de disco a usar como destino de la grabación paralela.
+    pub enabled: bool,
+}
+
+/// Curva del fundido cruzado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FadeCurve {
+    /// cos/sin: potencia constante (sin bache de volumen con material no correlado).
+    #[default]
+    EqualPower,
+    /// 1−t / t: amplitud constante (sin pico con material idéntico).
+    Linear,
+}
+
+impl FadeCurve {
+    /// Ganancias (saliente, entrante) en t ∈ [0, 1].
+    pub fn gains(self, t: f64) -> (f64, f64) {
+        let t = t.clamp(0.0, 1.0);
+        match self {
+            FadeCurve::EqualPower => {
+                let a = t * std::f64::consts::FRAC_PI_2;
+                (a.cos(), a.sin())
+            }
+            FadeCurve::Linear => (1.0 - t, t),
+        }
+    }
+}
+
+pub enum Command {
+    Play(PathBuf),
+    /// Duración del fundido cruzado en segundos (0 = gapless) y curva.
+    SetCrossfade(f64, FadeCurve),
+    /// Normalización; se aplica desde la pista siguiente (sin saltos a mitad de pista).
+    SetReplayGain(RgConfig),
+    Stop,
+    Pause(bool),
+    Seek(f64),
+    SetEq(EqParams),
+    /// Cadena de efectos completa (orden, activación, parámetros iniciales).
+    SetDsp(Vec<DspSlot>),
+    /// Parámetro en vivo de un efecto: ("plugin/módulo", clave, valor).
+    DspParam(String, String, String),
+    SetVolume(f64, f64),
+    SetOutput { plugin: String, device: Option<String> },
+    SetRecord(bool),
+    SetInputConfig(InputConfig),
+    Quit,
+}
+
+#[derive(Debug, Clone)]
+pub enum Event {
+    /// La pista empieza a oírse.
+    TrackStarted(PathBuf),
+    /// Fin de la playlist (el proveedor no dio más pistas).
+    Finished,
+    Error(String),
+    RecordingTo(PathBuf),
+    /// Fichero de la grabación paralela cerrado (el hilo escritor termina de vaciar su cola).
+    RecordingDone(PathBuf),
+    /// Título en vivo de un stream (ICY `StreamTitle`), adelantado lo que vaya el buffer.
+    Title(PathBuf, String),
+}
+
+/// Devuelve la siguiente pista al terminar la actual (playlist, repeat, shuffle).
+pub type NextProvider = Box<dyn FnMut() -> Option<PathBuf> + Send>;
+pub type EventSink = Box<dyn Fn(Event) + Send>;
+
+pub struct Engine {
+    tx: Sender<Command>,
+    status: Arc<Mutex<Status>>,
+    tap: Arc<Mutex<Tap>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+pub struct EngineConfig {
+    pub output: String,
+    pub device: Option<String>,
+    pub eq: EqParams,
+    pub volume: f64,
+    pub balance: f64,
+    pub buffer_ms: u32,
+    pub input: InputConfig,
+    /// Plugin de salida usado para la grabación paralela (normalmente `out_disk`).
+    pub recorder: Option<Arc<dyn OutputPlugin>>,
+    /// Fundido cruzado (s; 0 = gapless) y curva.
+    pub crossfade: f64,
+    pub fade_curve: FadeCurve,
+    pub rg: RgConfig,
+    pub loudness: Option<LoudnessLookup>,
+    /// Cadena de efectos DSP inicial.
+    pub dsp: Vec<DspSlot>,
+}
+
+impl Engine {
+    pub fn new(reg: PluginRegistry, cfg: EngineConfig, next: NextProvider, events: EventSink) -> Engine {
+        let (tx, rx) = channel();
+        let status = Arc::new(Mutex::new(Status {
+            state: PlayState::Stopped,
+            path: None,
+            info: None,
+            position: 0.0,
+            out_spec: None,
+            output_name: cfg.output.clone(),
+            resampling: None,
+            recording: None,
+            heard_frame: 0,
+            heard_at: Instant::now(),
+            gain: None,
+        }));
+        let tap = Arc::new(Mutex::new(Tap { buf: vec![0.0; TAP_LEN], next: 0, rate: 48000 }));
+        let (st, tp) = (status.clone(), tap.clone());
+        let thread = std::thread::Builder::new()
+            .name("kinamp-engine".into())
+            .spawn(move || {
+                let mut w = Worker::new(reg, cfg, next, events, st, tp);
+                let slots = w.cfg.dsp.clone();
+                for e in w.fx.configure(&slots, &w.reg) {
+                    (w.events)(Event::Error(e));
+                }
+                w.run(rx)
+            })
+            .expect("hilo del motor");
+        Engine { tx, status, tap, thread: Some(thread) }
+    }
+
+    pub fn send(&self, c: Command) {
+        let _ = self.tx.send(c);
+    }
+    pub fn status(&self) -> Status {
+        self.status.lock().unwrap().clone()
+    }
+    pub fn tap(&self) -> &Arc<Mutex<Tap>> {
+        &self.tap
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        let _ = self.tx.send(Command::Quit);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+struct Pending {
+    /// Número único de la marca (para publicar su info una sola vez).
+    id: u64,
+    boundary: u64,
+    base_secs: f64,
+    path: PathBuf,
+    info: TrackInfo,
+    resampling: Option<(u32, u32)>,
+    gain: Option<(f64, GainSource)>,
+}
+
+/// Pista entrante durante un fundido cruzado.
+struct Fade {
+    dec: Option<Box<dyn Decoder>>,
+    src: StreamSpec,
+    rs: Option<StreamResampler>,
+    path: PathBuf,
+    info: TrackInfo,
+    /// Audio de B ya a la frecuencia/canales de salida, pendiente de mezclar.
+    buf: VecDeque<f64>,
+    /// Frames de B producidos (posición de B en frames de salida).
+    produced: u64,
+    /// Ganancia lineal de normalización de B.
+    gain: f64,
+    /// Frames de A que aún suenan solos antes de empezar el fundido (el disparo se
+    /// adelanta un bloque de decodificación para empezar en el frame exacto).
+    delay: u64,
+    /// Longitud del fundido y frames ya mezclados.
+    len: u64,
+    done: u64,
+}
+
+struct Worker {
+    reg: PluginRegistry,
+    cfg: EngineConfig,
+    next: NextProvider,
+    events: EventSink,
+    status: Arc<Mutex<Status>>,
+    tap: Arc<Mutex<Tap>>,
+
+    state: PlayState,
+    dec: Option<Box<dyn Decoder>>,
+    /// Decoder que llegó a EOF pero cuyo audio aún suena (el decoder va por delante lo
+    /// que haya en cola + buffer de salida). Vive hasta que su marca deja de ser la
+    /// oída, para que `Decoder::heard` cubra la pista hasta el final (salida MIDI).
+    ended: Option<(PathBuf, Box<dyn Decoder>)>,
+    src: Option<StreamSpec>,
+    /// Ruta e info de la pista que se está decodificando.
+    cur: Option<(PathBuf, TrackInfo)>,
+    sink: Option<Box<dyn OutputSink>>,
+    /// Grabación paralela (hilo escritor propio).
+    rec: Option<AsyncRec>,
+    /// Grabaciones cerradas que aún escriben su cola; se esperan al salir (nunca truncar).
+    closing: Vec<JoinHandle<()>>,
+    rec_path: Option<PathBuf>,
+    rs: Option<StreamResampler>,
+    eq: Option<FftEq>,
+    /// Efectos DSP tras el EQ.
+    fx: Chain,
+    fx_buf: Vec<f64>,
+    /// Frames entregados al sink.
+    written: u64,
+    /// Frames procesados (entregados + en `outq`). Índice del analizador y de las fronteras.
+    queued: u64,
+    /// Audio procesado pendiente de entregar al sink (entrelazado) y posición de lectura.
+    outq: Vec<f64>,
+    outq_pos: usize,
+    /// Fronteras de pista pendientes/actual (la última con boundary ≤ oído es la actual).
+    marks: VecDeque<Pending>,
+    /// Fin de playlist: cola vaciada, esperando a que el sink termine de sonar.
+    draining: bool,
+    shown: Option<PathBuf>,
+    /// Contador de marcas y la última cuya ruta/info se publicó en `Status`.
+    mark_seq: u64,
+    published_mark: u64,
+
+    raw: Vec<f64>,
+    mapped: Vec<f64>,
+    res: Vec<f64>,
+    out: Vec<f64>,
+    mix: Vec<f64>,
+    /// Ganancia lineal de normalización de la pista que se decodifica.
+    gain: f64,
+
+    /// Frames de salida producidos por la pista que se decodifica (para el disparo del fundido).
+    a_out: u64,
+    fade: Option<Fade>,
+    /// Rampa de entrada pendiente tras terminar A a mitad de fundido: (hechos, longitud).
+    ramp: Option<(u64, u64)>,
+    /// Ya se intentó abrir la siguiente para esta pista (no reintentar cada paso).
+    fade_tried: bool,
+    /// Siguiente pista ya pedida al proveedor y no usada (fundido cancelado por un seek).
+    next_path: Option<PathBuf>,
+}
+
+fn map_channels(x: &[f64], from: usize, to: usize, out: &mut Vec<f64>) {
+    out.clear();
+    if from == to {
+        out.extend_from_slice(x);
+        return;
+    }
+    let frames = x.len() / from;
+    out.reserve(frames * to);
+    const K: f64 = std::f64::consts::FRAC_1_SQRT_2;
+    for f in x.chunks_exact(from) {
+        match (from, to) {
+            (1, _) => out.extend(std::iter::repeat_n(f[0], to)),
+            (_, 1) => out.push(f.iter().sum::<f64>() / from as f64),
+            // ITU-R BS.775 para 5.1/7.1 (orden FL FR FC LFE BL BR [SL SR]); LFE descartado.
+            (6 | 8, 2) => {
+                let mut l = f[0] + K * f[2] + K * f[4];
+                let mut r = f[1] + K * f[2] + K * f[5];
+                if from == 8 {
+                    l += K * f[6];
+                    r += K * f[7];
+                }
+                let norm = 1.0 / (1.0 + 2.0 * K + if from == 8 { K } else { 0.0 });
+                out.push(l * norm);
+                out.push(r * norm);
+            }
+            _ => {
+                for c in 0..to {
+                    out.push(if c < from { f[c] } else { 0.0 });
+                }
+            }
+        }
+    }
+}
+
+/// EQ → efectos. Función libre: los llamadores tienen `&self.mix`/`&self.res` prestados.
+fn post(eq: &mut Option<FftEq>, fx: &mut Chain, buf: &mut Vec<f64>, input: &[f64], out: &mut Vec<f64>) {
+    if !fx.is_active() {
+        match eq.as_mut() {
+            Some(e) => e.process(input, out),
+            None => out.extend_from_slice(input),
+        }
+        return;
+    }
+    buf.clear();
+    match eq.as_mut() {
+        Some(e) => e.process(input, buf),
+        None => buf.extend_from_slice(input),
+    }
+    fx.process(buf, out);
+}
+
+impl Worker {
+    fn new(
+        reg: PluginRegistry,
+        cfg: EngineConfig,
+        next: NextProvider,
+        events: EventSink,
+        status: Arc<Mutex<Status>>,
+        tap: Arc<Mutex<Tap>>,
+    ) -> Self {
+        Worker {
+            reg,
+            cfg,
+            next,
+            events,
+            status,
+            tap,
+            state: PlayState::Stopped,
+            dec: None,
+            ended: None,
+            src: None,
+            cur: None,
+            sink: None,
+            rec: None,
+            closing: Vec::new(),
+            rec_path: None,
+            rs: None,
+            eq: None,
+            fx: Chain::default(),
+            fx_buf: Vec::new(),
+            written: 0,
+            queued: 0,
+            outq: Vec::new(),
+            outq_pos: 0,
+            marks: VecDeque::new(),
+            draining: false,
+            shown: None,
+            mark_seq: 0,
+            published_mark: 0,
+            raw: Vec::new(),
+            mapped: Vec::new(),
+            res: Vec::new(),
+            out: Vec::new(),
+            mix: Vec::new(),
+            gain: 1.0,
+            a_out: 0,
+            fade: None,
+            ramp: None,
+            fade_tried: false,
+            next_path: None,
+        }
+    }
+
+    fn run(mut self, rx: Receiver<Command>) {
+        loop {
+            let has_q = self.outq_pos < self.outq.len();
+            let busy = self.state == PlayState::Playing && (self.dec.is_some() || has_q);
+            if self.draining && !has_q && self.state == PlayState::Playing {
+                let left = self.sink.as_ref().map(|s| s.buffered_frames()).unwrap_or(0);
+                if left == 0 {
+                    // Margen para el buffer interno del dispositivo (no observable desde cpal).
+                    std::thread::sleep(Duration::from_millis(60));
+                    self.stop();
+                    (self.events)(Event::Finished);
+                }
+            }
+            let cmd = if busy {
+                rx.try_recv().map_err(|e| match e {
+                    std::sync::mpsc::TryRecvError::Empty => RecvTimeoutError::Timeout,
+                    std::sync::mpsc::TryRecvError::Disconnected => RecvTimeoutError::Disconnected,
+                })
+            } else {
+                // Parado no hay audio que mover: despertar menos (10 veces/s, antes 33). En pausa
+                // se sigue avisando a la entrada de la posición oída (`heard`) al ritmo normal.
+                let ms = match self.state {
+                    PlayState::Stopped if self.rec.is_none() => 100,
+                    _ => 30,
+                };
+                rx.recv_timeout(Duration::from_millis(ms))
+            };
+            match cmd {
+                Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => break,
+                Ok(c) => {
+                    self.handle(c);
+                    continue; // vaciar todos los comandos antes de procesar audio
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            let r = if !busy {
+                Ok(())
+            } else if has_q {
+                self.pump()
+            } else {
+                self.step()
+            };
+            if let Err(e) = r {
+                (self.events)(Event::Error(e));
+                self.stop();
+            }
+            self.poll_rec();
+            self.publish();
+        }
+        self.stop();
+        // Quit/drop del motor: las grabaciones terminan de escribirse y se finalizan.
+        for h in self.closing.drain(..) {
+            let _ = h.join();
+        }
+    }
+
+    /// Cierra la grabación sin esperar al disco: el hilo escritor vacía su cola y finaliza.
+    fn close_rec(&mut self) {
+        if let Some(r) = self.rec.take() {
+            self.closing.extend(r.close());
+            if let Some(p) = self.rec_path.take() {
+                (self.events)(Event::RecordingDone(p));
+            }
+        }
+        self.closing.retain(|h| !h.is_finished());
+    }
+
+    /// Error del hilo escritor (disco lleno, USB retirado…): aviso y se deja de grabar;
+    /// la reproducción sigue.
+    fn poll_rec(&mut self) {
+        if let Some(e) = self.rec.as_ref().and_then(|r| r.error()) {
+            (self.events)(Event::Error(e));
+            self.close_rec();
+            self.status.lock().unwrap().recording = None;
+        }
+    }
+
+    fn handle(&mut self, c: Command) {
+        match c {
+            Command::SetReplayGain(r) => self.cfg.rg = r,
+            Command::SetCrossfade(s, c) => {
+                self.cfg.crossfade = s.clamp(0.0, 30.0);
+                self.cfg.fade_curve = c;
+            }
+            Command::Play(p) => {
+                self.stop();
+                self.next_path = None;
+                if let Err(e) = self.start(p, true) {
+                    (self.events)(Event::Error(e));
+                    self.stop();
+                }
+            }
+            Command::Stop => self.stop(),
+            Command::Pause(p) => {
+                if self.state != PlayState::Stopped {
+                    self.state = if p { PlayState::Paused } else { PlayState::Playing };
+                    if let Some(s) = self.sink.as_mut() {
+                        s.set_paused(p);
+                    }
+                }
+            }
+            Command::Seek(t) => {
+                if let Err(e) = self.seek(t) {
+                    (self.events)(Event::Error(e));
+                }
+            }
+            Command::SetDsp(slots) => {
+                for e in self.fx.configure(&slots, &self.reg) {
+                    (self.events)(Event::Error(e));
+                }
+                self.cfg.dsp = slots;
+                self.update_dither();
+            }
+            Command::DspParam(key, k, v) => {
+                if let Some(s) = self.cfg.dsp.iter_mut().find(|s| s.key == key) {
+                    match s.params.iter_mut().find(|p| p.0 == k) {
+                        Some(p) => p.1 = v.clone(),
+                        None => s.params.push((k.clone(), v.clone())),
+                    }
+                }
+                self.fx.set_param(&key, &k, &v);
+            }
+            Command::SetEq(p) => {
+                self.cfg.eq = p.clone();
+                let reset = self.eq.as_mut().map(|eq| eq.set_params(p)).unwrap_or(false);
+                self.update_dither();
+                // Cambio de fase/longitud: el EQ perdió su historia → re-seek en el sitio (en
+                // directo no: se sigue con el EQ nuevo desde donde va).
+                if reset && !self.live() {
+                    let pos = self.position();
+                    let _ = self.seek(pos);
+                }
+            }
+            Command::SetVolume(v, b) => {
+                self.cfg.volume = v;
+                self.cfg.balance = b;
+                if let Some(s) = self.sink.as_mut() {
+                    s.set_volume(v, b);
+                }
+                self.update_dither();
+            }
+            Command::SetOutput { plugin, device } => {
+                let pos = self.position();
+                let playing = self.state;
+                let path = self.marks.back().map(|m| m.path.clone());
+                self.cfg.output = plugin;
+                self.cfg.device = device;
+                self.stop();
+                self.close_sink();
+                if let (Some(p), true) = (path, playing != PlayState::Stopped) {
+                    if let Err(e) = self.start(p, true) {
+                        (self.events)(Event::Error(e));
+                        return;
+                    }
+                    if !self.live() {
+                        let _ = self.seek(pos);
+                    }
+                }
+            }
+            Command::SetRecord(on) => {
+                self.cfg.recorder = if on { self.cfg.recorder.take().or_else(|| self.reg.output("out_disk")) } else { None };
+                if !on {
+                    self.close_rec();
+                    self.status.lock().unwrap().recording = None;
+                } else if self.rec.is_none()
+                    && let Some((p, i)) = self.cur.clone()
+                {
+                    self.open_recorder(&p, &i);
+                }
+            }
+            Command::SetInputConfig(c) => self.cfg.input = c,
+            Command::Quit => {}
+        }
+    }
+
+    fn position(&self) -> f64 {
+        self.status.lock().unwrap().position
+    }
+
+    fn heard(&self) -> u64 {
+        let buffered = self.sink.as_ref().map(|s| s.buffered_frames() as u64).unwrap_or(0);
+        self.written.saturating_sub(buffered)
+    }
+
+    fn close_sink(&mut self) {
+        self.sink = None;
+        self.status.lock().unwrap().out_spec = None;
+    }
+
+    fn open_decoder(&self, path: &Path) -> Result<Box<dyn Decoder>, String> {
+        let plugin = self.reg.input_for(path).ok_or_else(|| format!("formato no soportado: {}", path.display()))?;
+        plugin.open(path, &self.cfg.input).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    fn open_recorder(&mut self, path: &Path, info: &TrackInfo) {
+        // Con la salida a disco activa la grabación paralela sería el mismo fichero dos veces
+        // («Pista.flac» y «Pista (2).flac», medido 05-12).
+        if self.cfg.output == "out_disk" {
+            return;
+        }
+        let (Some(rp), Some(sink)) = (self.cfg.recorder.clone(), self.sink.as_ref()) else { return };
+        let req = OutputRequest {
+            device: None,
+            preferred: sink.spec(),
+            track: Some((path.to_path_buf(), info.clone())),
+            buffer_ms: 0,
+        };
+        match rp.open(&req) {
+            Ok(mut r) => {
+                r.set_dither(self.rs.is_some() || self.cfg.eq.enabled || self.fx.is_active());
+                // Nunca soltar un `AsyncRec` abierto con `=`: su Drop espera al disco.
+                self.close_rec();
+                self.rec = Some(AsyncRec::new(r, REC_QUEUE_CAP));
+                self.rec_path = Some(path.to_path_buf());
+                (self.events)(Event::RecordingTo(path.to_path_buf()));
+                self.status.lock().unwrap().recording = Some(path.to_path_buf());
+            }
+            Err(e) => (self.events)(Event::Error(format!("grabación: {e}"))),
+        }
+    }
+
+    /// Abre una pista. `fresh` = arranque/seek (vacía la cadena); `false` = transición gapless.
+    fn start(&mut self, path: PathBuf, fresh: bool) -> Result<(), String> {
+        let dec = self.open_decoder(&path)?;
+        let spec = dec.spec();
+        let info = dec.info().clone();
+        // Salidas bit-perfect: reabrir a la frecuencia de la pista nueva si la admiten.
+        let per_track_sink = self.cfg.output == "out_disk" || (!fresh && self.sink.as_ref().is_some_and(|s| s.wants_reopen(spec)));
+        let same_fmt = self.src == Some(spec);
+
+        // Con grabación activa se vacía la cadena entre pistas: cada fichero contiene
+        // exactamente su pista (se sacrifica el gapless del dispositivo en ese caso).
+        let recording = self.rec.is_some();
+        if !fresh && (!same_fmt || per_track_sink || recording) {
+            self.flush_chain()?;
+            if per_track_sink {
+                self.pump_all()?;
+                if let Some(s) = self.sink.as_mut() {
+                    s.drain();
+                }
+                self.close_sink();
+            }
+        }
+        if self.sink.is_none() {
+            let plugin = self.reg.output(&self.cfg.output).ok_or_else(|| format!("salida no registrada: {}", self.cfg.output))?;
+            let req = OutputRequest {
+                device: self.cfg.device.clone(),
+                preferred: spec,
+                track: Some((path.clone(), info.clone())),
+                buffer_ms: self.cfg.buffer_ms,
+            };
+            let mut s = plugin.open(&req).map_err(|e| e.to_string())?;
+            s.set_volume(self.cfg.volume, self.cfg.balance);
+            self.status.lock().unwrap().output_name = plugin.name().to_string();
+            self.sink = Some(s);
+            self.rs = None;
+            self.eq = None;
+        }
+        let out = self.sink.as_ref().unwrap().spec();
+        if fresh || !same_fmt || self.eq.is_none() {
+            self.rs = if spec.sample_rate != out.sample_rate {
+                Some(StreamResampler::new(spec.sample_rate, out.sample_rate, out.channels as usize)?)
+            } else {
+                None
+            };
+            if self.eq.as_ref().map(|e| e.sample_rate() != out.sample_rate as f64 || e.channels() != out.channels as usize).unwrap_or(true) {
+                self.eq = Some(FftEq::new(out.sample_rate as f64, out.channels as usize, self.cfg.eq.clone()));
+            } else if let Some(eq) = self.eq.as_mut() {
+                eq.reset();
+            }
+            self.fx.prepare(out.sample_rate, out.channels as usize);
+            if fresh {
+                self.fx.reset();
+            }
+        }
+        // Frontera: lo que aún retienen remuestreador y EQ pertenece a la pista anterior.
+        let pend_out = self.eq.as_ref().map(|e| e.pending_frames()).unwrap_or(0)
+            + self.fx.pending_frames()
+            + self
+                .rs
+                .as_ref()
+                .map(|r| (r.pending_in_frames() * out.sample_rate as f64 / spec.sample_rate as f64).round() as u64)
+                .unwrap_or(0);
+        if fresh {
+            self.marks.clear();
+            self.shown = None;
+        }
+        let resampling = self.rs.as_ref().map(|r| r.rates());
+        let g = self.gain_for(&path, &info);
+        self.gain = g.map(|x| x.0).unwrap_or(1.0);
+        let gain = g.map(|x| (x.1, x.2));
+        self.mark_seq += 1;
+        self.marks.push_back(Pending { id: self.mark_seq, boundary: self.queued + pend_out, base_secs: 0.0, path: path.clone(), info: info.clone(), resampling, gain });
+        self.src = Some(spec);
+        self.dec = Some(dec);
+        self.a_out = 0;
+        self.fade_tried = false;
+        self.close_rec();
+        self.cur = Some((path.clone(), info.clone()));
+        self.open_recorder(&path, &info);
+        self.state = PlayState::Playing;
+        if let Some(s) = self.sink.as_mut() {
+            s.set_paused(false);
+        }
+        self.update_dither();
+        let mut st = self.status.lock().unwrap();
+        st.state = PlayState::Playing;
+        st.out_spec = Some(out);
+        Ok(())
+    }
+
+    fn gain_for(&self, path: &Path, info: &TrackInfo) -> Option<(f64, f64, GainSource)> {
+        let scanned = if info.rg.is_empty() { self.cfg.loudness.as_ref().and_then(|f| f(path)) } else { None };
+        self.cfg.rg.resolve(info, scanned)
+    }
+
+    /// EQ y cadena de efectos sobre `input` (añade a `out`).
+    fn post(&mut self, input: &[f64], out: &mut Vec<f64>) {
+        post(&mut self.eq, &mut self.fx, &mut self.fx_buf, input, out);
+    }
+
+    fn update_dither(&mut self) {
+        let altered = self.gain != 1.0 || self.rs.is_some() || self.eq.as_ref().map(|e| e.is_active()).unwrap_or(false) || self.fx.is_active();
+        if let Some(s) = self.sink.as_mut() {
+            s.set_dither(altered || self.cfg.volume < 1.0 || self.cfg.balance != 0.0);
+        }
+        if let Some(r) = self.rec.as_mut() {
+            r.set_dither(altered);
+        }
+    }
+
+    fn stop(&mut self) {
+        self.discard_output();
+        self.fade = None;
+        self.ramp = None;
+        self.dec = None;
+        self.ended = None;
+        self.cur = None;
+        self.close_rec(); // el hilo escritor termina y finaliza el fichero
+        self.src = None;
+        if let Some(e) = self.eq.as_mut() {
+            e.reset();
+        }
+        self.fx.reset();
+        if let Some(r) = self.rs.as_mut() {
+            r.reset();
+        }
+        self.marks.clear();
+        self.shown = None;
+        self.draining = false;
+        self.state = PlayState::Stopped;
+        if self.cfg.output == "out_disk" {
+            self.close_sink();
+        }
+        let mut st = self.status.lock().unwrap();
+        st.state = PlayState::Stopped;
+        st.position = 0.0;
+        st.recording = None;
+    }
+
+    /// Entrada en directo (radio, FM, stream sin duración): no hay posición a la que volver.
+    /// Un seek ahí podía leer hacia delante a ritmo real y bloquear el motor tantos segundos
+    /// como se llevase escuchando (QA 05-12). Vale para cualquier plugin de entrada.
+    fn live(&self) -> bool {
+        self.dec.as_ref().is_some_and(|d| d.info().duration.is_none())
+    }
+
+    fn seek(&mut self, t: f64) -> Result<(), String> {
+        if self.live() {
+            return Err("en directo: sin búsqueda".into());
+        }
+        let Some(dec) = self.dec.as_mut() else { return Ok(()) };
+        let actual = dec.seek(t).map_err(|e| e.to_string())?;
+        if let Some(f) = self.fade.take() {
+            // Fundido cancelado: B no se pierde, será la siguiente.
+            self.next_path = Some(f.path);
+        }
+        self.ramp = None;
+        self.fade_tried = false;
+        self.a_out = (actual * self.out_rate()).round() as u64;
+        self.discard_output();
+        self.ended = None;
+        if let Some(e) = self.eq.as_mut() {
+            e.reset();
+        }
+        self.fx.reset();
+        if let Some(r) = self.rs.as_mut() {
+            r.reset();
+        }
+        // Solo queda la pista actual (la que se decodifica), anclada en la nueva posición.
+        let cur_path = self.cur.as_ref().map(|c| c.0.clone());
+        while self.marks.len() > 1 && self.marks.back().map(|m| Some(&m.path) != cur_path.as_ref()).unwrap_or(false) {
+            self.marks.pop_back();
+        }
+        if let Some(mut m) = self.marks.pop_back() {
+            m.boundary = self.queued;
+            m.base_secs = actual;
+            self.marks.clear();
+            self.marks.push_back(m);
+        }
+        Ok(())
+    }
+
+    /// Vacía remuestreador y EQ (fin de stream o cambio de formato) y lo escribe.
+    fn flush_chain(&mut self) -> Result<(), String> {
+        let mut tail = std::mem::take(&mut self.out);
+        tail.clear();
+        if let Some(r) = self.rs.as_mut() {
+            let mut t = Vec::new();
+            r.finish(&mut t);
+            match self.eq.as_mut() {
+                Some(eq) => eq.process(&t, &mut tail),
+                None => tail.extend_from_slice(&t),
+            }
+        }
+        if let Some(eq) = self.eq.as_mut() {
+            eq.finish(&mut tail);
+        }
+        // Colas de los efectos (reverb, lookahead), tras el EQ.
+        let mut fxo = Vec::new();
+        self.fx.finish(&tail, &mut fxo);
+        tail = fxo;
+        let r = self.write_out(&tail);
+        self.out = tail;
+        r
+    }
+
+    /// Encola audio procesado: analizador y grabación lo reciben ya; el sink, vía `pump`.
+    fn write_out(&mut self, x: &[f64]) -> Result<(), String> {
+        if x.is_empty() {
+            return Ok(());
+        }
+        let Some(sink) = self.sink.as_ref() else { return Ok(()) };
+        let ch = sink.spec().channels as usize;
+        {
+            let mut tap = self.tap.lock().unwrap();
+            tap.rate = sink.spec().sample_rate;
+            let mut idx = self.queued;
+            for f in x.chunks_exact(ch) {
+                tap.buf[(idx % TAP_LEN as u64) as usize] = (f.iter().sum::<f64>() / ch as f64) as f32;
+                idx += 1;
+            }
+            tap.next = idx;
+        }
+        self.queued += (x.len() / ch) as u64;
+        // Copia al hilo escritor: no espera al disco.
+        if let Some(r) = self.rec.as_mut()
+            && let Err(e) = r.write(x)
+        {
+            (self.events)(Event::Error(e));
+            self.close_rec();
+            self.status.lock().unwrap().recording = None;
+        }
+        if self.outq_pos == self.outq.len() {
+            self.outq.clear();
+            self.outq_pos = 0;
+        }
+        self.outq.extend_from_slice(x);
+        Ok(())
+    }
+
+    /// Entrega ≤ 2048 frames al sink. El bloqueo por contrapresión queda acotado a
+    /// ~43 ms (48 kHz): los comandos se atienden entre trozos.
+    fn pump(&mut self) -> Result<(), String> {
+        let Some(sink) = self.sink.as_mut() else {
+            self.outq.clear();
+            self.outq_pos = 0;
+            return Ok(());
+        };
+        let ch = sink.spec().channels as usize;
+        let end = (self.outq_pos + 2048 * ch).min(self.outq.len());
+        sink.write(&self.outq[self.outq_pos..end]).map_err(|e| e.to_string())?;
+        self.written += ((end - self.outq_pos) / ch) as u64;
+        self.outq_pos = end;
+        Ok(())
+    }
+
+    /// Entrega todo lo encolado (salidas a fichero antes de cerrarlas).
+    fn pump_all(&mut self) -> Result<(), String> {
+        while self.outq_pos < self.outq.len() && self.sink.is_some() {
+            self.pump()?;
+        }
+        Ok(())
+    }
+
+    /// Descarta lo encolado y lo que tenga el sink (seek, stop).
+    fn discard_output(&mut self) {
+        if let Some(s) = self.sink.as_mut() {
+            s.flush();
+        }
+        self.outq.clear();
+        self.outq_pos = 0;
+        self.written = self.heard();
+        self.queued = self.written;
+        if let Ok(mut t) = self.tap.lock() {
+            t.next = self.queued;
+        }
+    }
+
+    fn out_rate(&self) -> f64 {
+        self.sink.as_ref().map(|s| s.spec().sample_rate).unwrap_or(48000) as f64
+    }
+
+    /// ¿Toca empezar el fundido? Abre B cuando a A le quedan ≤ L s.
+    fn maybe_begin_fade(&mut self) {
+        if self.fade.is_some() || self.fade_tried || self.cfg.crossfade <= 0.0 || self.rec.is_some() || self.cfg.output == "out_disk" {
+            return;
+        }
+        let Some(dur) = self.cur.as_ref().and_then(|c| c.1.duration) else { return };
+        let rate = self.out_rate();
+        let rem = dur * rate - self.a_out as f64;
+        let l = self.cfg.crossfade * rate;
+        // Margen: 2 bloques de decodificación en frames de salida.
+        let ratio = self.src.map(|s| rate / s.sample_rate as f64).unwrap_or(1.0).max(1.0);
+        let ahead = 2.0 * CHUNK_TARGET as f64 * ratio;
+        if rem > l + ahead {
+            return;
+        }
+        self.fade_tried = true;
+        // Menos de 0,25 s restante: no merece fundido (transición gapless normal).
+        if rem < 0.25 * rate {
+            return;
+        }
+        let len = rem.min(l).round() as u64;
+        let delay = (rem - l).max(0.0).round() as u64;
+        for _ in 0..8 {
+            let Some(path) = self.next_path.take().or_else(|| (self.next)()) else { return };
+            match self.open_fade(path, delay, len) {
+                Ok(()) => return,
+                Err(e) => (self.events)(Event::Error(e)),
+            }
+        }
+    }
+
+    fn open_fade(&mut self, path: PathBuf, delay: u64, len: u64) -> Result<(), String> {
+        let dec = self.open_decoder(&path)?;
+        let src = dec.spec();
+        let info = dec.info().clone();
+        let out = self.sink.as_ref().ok_or("sin salida")?.spec();
+        let rs = if src.sample_rate != out.sample_rate {
+            Some(StreamResampler::new(src.sample_rate, out.sample_rate, out.channels as usize)?)
+        } else {
+            None
+        };
+        let pend_eq = self.eq.as_ref().map(|e| e.pending_frames()).unwrap_or(0) + self.fx.pending_frames();
+        let half = len / 2;
+        let resampling = rs.as_ref().map(|r| r.rates());
+        let g = self.gain_for(&path, &info);
+        self.mark_seq += 1;
+        self.marks.push_back(Pending {
+            id: self.mark_seq,
+            gain: g.map(|x| (x.1, x.2)),
+            boundary: self.queued + pend_eq + delay + half,
+            base_secs: half as f64 / out.sample_rate as f64,
+            path: path.clone(),
+            info: info.clone(),
+            resampling,
+        });
+        self.fade = Some(Fade { dec: Some(dec), src, rs, path, info, buf: VecDeque::new(), produced: 0, gain: g.map(|x| x.0).unwrap_or(1.0), delay, len, done: 0 });
+        Ok(())
+    }
+
+    /// Decodifica B hasta tener `n` frames de salida (o fin de B).
+    fn fill_fade(&mut self, n: usize, ch: usize) -> Result<(), String> {
+        let Some(f) = self.fade.as_mut() else { return Ok(()) };
+        let mut raw = Vec::new();
+        let mut mapped = Vec::new();
+        let mut res = Vec::new();
+        while f.buf.len() < n * ch {
+            let Some(dec) = f.dec.as_mut() else { break };
+            raw.clear();
+            let got = dec.read(&mut raw).map_err(|e| e.to_string())?;
+            if got == 0 {
+                f.dec = None;
+                if let Some(r) = f.rs.as_mut() {
+                    res.clear();
+                    r.finish(&mut res);
+                    f.buf.extend(res.iter().copied());
+                }
+                break;
+            }
+            map_channels(&raw, f.src.channels as usize, ch, &mut mapped);
+            if f.gain != 1.0 {
+                mapped.iter_mut().for_each(|v| *v *= f.gain);
+            }
+            match f.rs.as_mut() {
+                Some(r) => {
+                    res.clear();
+                    r.process(&mapped, &mut res);
+                    f.buf.extend(res.iter().copied());
+                }
+                None => f.buf.extend(mapped.iter().copied()),
+            }
+        }
+        Ok(())
+    }
+
+    /// Mezcla el bloque de A (`x`, pre-EQ) con B, o aplica la rampa de entrada pendiente.
+    fn apply_fade(&mut self, x: &mut [f64], ch: usize) -> Result<(), String> {
+        let n = x.len() / ch;
+        let curve = self.cfg.fade_curve;
+        if let Some(f) = self.fade.as_mut() {
+            let skip = (f.delay as usize).min(n);
+            f.delay -= skip as u64;
+            let m = n - skip;
+            if m == 0 {
+                return Ok(());
+            }
+            self.fill_fade(m, ch)?;
+            let f = self.fade.as_mut().unwrap();
+            for i in 0..m {
+                let t = (f.done + i as u64) as f64 / f.len as f64;
+                let (ga, gb) = curve.gains(t);
+                for c in 0..ch {
+                    let b = f.buf.pop_front().unwrap_or(0.0);
+                    let k = (skip + i) * ch + c;
+                    x[k] = x[k] * ga + b * gb;
+                }
+            }
+            f.done += m as u64;
+            f.produced += m as u64;
+        } else if let Some((done, len)) = self.ramp.as_mut() {
+            for i in 0..n {
+                let (_, gb) = curve.gains((*done + i as u64) as f64 / *len as f64);
+                for c in 0..ch {
+                    x[i * ch + c] *= gb;
+                }
+            }
+            *done += n as u64;
+            if *done >= *len {
+                self.ramp = None;
+            }
+        }
+        Ok(())
+    }
+
+    /// Fin de A durante el fundido: B pasa a ser la pista principal.
+    fn promote_fade(&mut self) -> Result<bool, String> {
+        let Some(mut f) = self.fade.take() else { return Ok(false) };
+        let ch = self.sink.as_ref().map(|s| s.spec().channels as usize).unwrap_or(2);
+        // Lo que B ya tenía decodificado sale con la rampa de entrada restante.
+        let mut left: Vec<f64> = f.buf.drain(..).collect();
+        if f.done < f.len {
+            self.ramp = Some((f.done, f.len));
+        }
+        let consumed = (left.len() / ch) as u64;
+        self.apply_fade(&mut left, ch)?;
+        let mut out = Vec::new();
+        self.post(&left, &mut out);
+        self.write_out(&out)?;
+        self.a_out = f.produced + consumed;
+        self.fade_tried = false;
+        self.src = Some(f.src);
+        self.gain = f.gain;
+        self.rs = f.rs;
+        self.update_dither();
+        self.cur = Some((f.path, f.info));
+        self.dec = f.dec;
+        Ok(true)
+    }
+
+    fn step(&mut self) -> Result<(), String> {
+        self.maybe_begin_fade();
+        let (Some(src), Some(sink)) = (self.src, self.sink.as_ref()) else { return Ok(()) };
+        let out_ch = sink.spec().channels as usize;
+        self.raw.clear();
+        let mut frames = 0;
+        let mut eof = false;
+        while frames < CHUNK_TARGET {
+            let n = self.dec.as_mut().unwrap().read(&mut self.raw).map_err(|e| e.to_string())?;
+            if n == 0 {
+                eof = true;
+                break;
+            }
+            frames += n;
+        }
+        if let Some(t) = self.dec.as_mut().and_then(|d| d.live_title())
+            && let Some(c) = &self.cur
+        {
+            (self.events)(Event::Title(c.0.clone(), t));
+        }
+        let mut mapped = std::mem::take(&mut self.mapped);
+
+        map_channels(&self.raw, src.channels as usize, out_ch, &mut mapped);
+        if self.gain != 1.0 {
+            let g = self.gain;
+            mapped.iter_mut().for_each(|v| *v *= g);
+        }
+        let mut res = std::mem::take(&mut self.res);
+        res.clear();
+        let stage: &[f64] = match self.rs.as_mut() {
+            Some(r) => {
+                r.process(&mapped, &mut res);
+                &res
+            }
+            None => &mapped,
+        };
+        self.a_out += (stage.len() / out_ch) as u64;
+        let mut mix = std::mem::take(&mut self.mix);
+        let stage: &[f64] = if self.fade.is_some() || self.ramp.is_some() {
+            mix.clear();
+            mix.extend_from_slice(stage);
+            self.apply_fade(&mut mix, out_ch)?;
+            &mix
+        } else {
+            stage
+        };
+        let mut out = std::mem::take(&mut self.out);
+        out.clear();
+        post(&mut self.eq, &mut self.fx, &mut self.fx_buf, stage, &mut out);
+        let r = self.write_out(&out);
+        self.mapped = mapped;
+        self.res = res;
+        self.out = out;
+        self.mix = mix;
+        r?;
+        if eof {
+            let path = self.cur.as_ref().map(|c| c.0.clone()).unwrap_or_default();
+            self.ended = self.dec.take().map(|d| (path, d));
+            if self.promote_fade()? {
+                if self.dec.is_none() {
+                    return self.on_eof();
+                }
+                return Ok(());
+            }
+            self.on_eof()?;
+        }
+        Ok(())
+    }
+
+    fn on_eof(&mut self) -> Result<(), String> {
+        self.dec = None;
+        // Hasta 8 intentos: pistas ilegibles se saltan.
+        for _ in 0..8 {
+            let Some(next) = self.next_path.take().or_else(|| (self.next)()) else { break };
+            match self.start(next, false) {
+                Ok(()) => return Ok(()),
+                Err(e) => (self.events)(Event::Error(e)),
+            }
+        }
+        // Fin de playlist: vaciar la cadena y esperar (sin bloquear) a que suene.
+        self.flush_chain()?;
+        self.close_rec();
+        if self.cfg.output == "out_disk" {
+            self.pump_all()?;
+            if let Some(s) = self.sink.as_mut() {
+                s.drain();
+            }
+            self.stop();
+            (self.events)(Event::Finished);
+        } else {
+            self.draining = true;
+        }
+        Ok(())
+    }
+
+    fn publish(&mut self) {
+        let heard = self.heard();
+        while self.marks.len() > 1 && self.marks[1].boundary <= heard {
+            self.marks.pop_front();
+            self.ended = None;
+        }
+        let rate = self.sink.as_ref().map(|s| s.spec().sample_rate).unwrap_or(48000) as f64;
+        let cur = self.marks.front();
+        if let Some(m) = cur
+            && self.shown.as_ref() != Some(&m.path)
+        {
+            self.shown = Some(m.path.clone());
+            (self.events)(Event::TrackStarted(m.path.clone()));
+        }
+        let mut st = self.status.lock().unwrap();
+        st.state = self.state;
+        st.heard_frame = heard;
+        st.heard_at = Instant::now();
+        if let Some(m) = cur {
+            // Clonar ruta e info (etiquetas, carátula…) solo al cambiar de pista, no en cada
+            // vuelta: la info de una marca no cambia después de crearla.
+            if self.published_mark != m.id {
+                self.published_mark = m.id;
+                st.path = Some(m.path.clone());
+                st.info = Some(m.info.clone());
+            }
+            st.resampling = m.resampling;
+            st.gain = m.gain;
+            st.position = m.base_secs + heard.saturating_sub(m.boundary) as f64 / rate;
+        } else if self.state == PlayState::Stopped {
+            st.position = 0.0;
+        }
+        let pos = st.position;
+        drop(st);
+        // Al decoder cuya pista se está oyendo: el terminado si su marca es la oída; si no,
+        // el actual cuando no hay frontera pendiente.
+        let playing = self.state == PlayState::Playing;
+        let front = self.marks.front().map(|m| m.path.clone());
+        if let Some((p, d)) = self.ended.as_mut()
+            && front.as_ref() == Some(p)
+        {
+            d.heard(pos, playing);
+        } else if self.marks.len() == 1
+            && front.is_some()
+            && front.as_ref() == self.cur.as_ref().map(|c| &c.0)
+            && let Some(d) = self.dec.as_mut()
+        {
+            d.heard(pos, playing);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn channel_maps() {
+        let mut o = Vec::new();
+        map_channels(&[0.5, -0.5], 1, 2, &mut o);
+        assert_eq!(o, vec![0.5, 0.5, -0.5, -0.5]);
+        map_channels(&[1.0, 0.0], 2, 1, &mut o);
+        assert_eq!(o, vec![0.5]);
+        // 5.1 con solo FC = 1: L = R = K·norm.
+        map_channels(&[0.0, 0.0, 1.0, 0.0, 0.0, 0.0], 6, 2, &mut o);
+        let k = std::f64::consts::FRAC_1_SQRT_2;
+        assert!((o[0] - k / (1.0 + 2.0 * k)).abs() < 1e-15 && o[0] == o[1]);
+    }
+}

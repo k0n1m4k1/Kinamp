@@ -1,0 +1,17 @@
+[package]
+name = "in_mp3"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# cdylib → plugins/<nombre>.dll|lib<nombre>.so (carga en tiempo de ejecución); rlib → tests.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kinamp-core.workspace = true
+in_symphonia_common.workspace = true
+symphonia = { version = "0.6.1", default-features = false, features = ["mp3"] }
+
+[build-dependencies]
+kinamp-winres = { path = "../../kinamp-winres" }

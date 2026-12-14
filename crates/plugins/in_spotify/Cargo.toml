@@ -1,0 +1,35 @@
+[package]
+name = "in_spotify"
+description = "Spotify (Premium) con librespot: pistas, listas y álbumes por el motor y el DSP de Kinamp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# cdylib → plugins/in_spotify.dll|libin_spotify.so (carga en tiempo de ejecución); rlib → tests.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kinamp-core.workspace = true
+in_symphonia_common.workspace = true
+symphonia = { version = "0.6.1", default-features = false, features = ["ogg", "vorbis", "flac", "mp3"] }
+# librespot 0.8 (MIT): cliente no oficial de Spotify. TLS nativo del sistema (SChannel en
+# Windows, OpenSSL en Linux): rustls arrastraría aws-lc-rs (C + cmake).
+librespot-core = { version = "0.8", default-features = false, features = ["native-tls"] }
+librespot-oauth = { version = "0.8", default-features = false, features = ["native-tls"] }
+librespot-metadata = { version = "0.8", default-features = false, features = ["native-tls"] }
+librespot-audio = { version = "0.8", default-features = false, features = ["native-tls"] }
+librespot-protocol = "0.8"
+protobuf = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+# Ya en el árbol (oauth2); «clock» = hora local para mostrar la fecha de la sesión.
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# Ya en el árbol (librespot): `Method` para pedir páginas de listas con `spclient().request`.
+http = "1"
+
+[dev-dependencies]
+# Reloj de tokio en pausa para probar los reintentos del limitador sin esperar 1 s reales.
+tokio = { version = "1", features = ["test-util"] }
+
+[build-dependencies]
+kinamp-winres = { path = "../../kinamp-winres" }

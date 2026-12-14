@@ -1,0 +1,15 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://radio.vaticannews.va/stream-es","name":"Radio Vaticana Español spanish","codec":"MP3","bitrate":128,"genre":"catholic, catholic radio, roman catholic church","country":"VA","community":"Vatican City","clicks":10,"check":{"status":"ok","at":"2026-12-02T03:38:46Z"}},
+{"url":"https://radio.vaticannews.va/stream-en","name":"Radio Vaticana English","codec":"MP3","bitrate":128,"genre":"catholic, christian, news, talk","country":"VA","clicks":9,"check":{"status":"ok","at":"2026-12-02T07:30:49Z"}},
+{"url":"https://radio.vaticannews.va/stream-it","name":"Radio Vaticana Italia","codec":"MP3","bitrate":128,"country":"VA","clicks":8,"check":{"status":"ok","at":"2026-12-02T16:23:54Z"}},
+{"url":"https://radio.vaticannews.va/stream-de","name":"Radio Vaticana Deutsch","codec":"MP3","bitrate":128,"genre":"catholic, christian, church, kirche","country":"VA","clicks":3,"check":{"status":"ok","at":"2026-12-02T09:25:54Z"}},
+{"url":"https://radio.vaticannews.va/stream-pl","name":"Radio Vaticana Polska","codec":"MP3","bitrate":128,"genre":"catholic, christian","country":"VA","clicks":2,"check":{"status":"ok","at":"2026-12-02T12:21:18Z"}},
+{"url":"https://radio.vaticannews.va/stream-ro","name":"Radio Vaticana România","codec":"MP3","bitrate":128,"genre":"catholic, christian","country":"VA","clicks":2,"check":{"status":"ok","at":"2026-12-02T00:33:23Z"}},
+{"url":"https://radio.vaticannews.va/stream-uk","name":"Radio Vaticana Ukraine","codec":"MP3","bitrate":128,"genre":"catholic, christian","country":"VA","clicks":2,"check":{"status":"ok","at":"2026-12-02T06:55:09Z"}},
+{"url":"https://radio.vaticannews.va/stream-pt","name":"Radio Vaticana Portuguese","codec":"MP3","bitrate":128,"genre":"catholic, religion, religious","country":"VA","community":"Vatican City","clicks":1,"check":{"status":"ok","at":"2026-12-02T04:24:34Z"}},
+{"url":"https://radio.vaticannews.va/stream-sl","name":"Radio Vaticana Slovenščina","codec":"MP3","bitrate":128,"genre":"catholic, christian","country":"VA","clicks":1,"check":{"status":"ok","at":"2026-12-02T01:29:45Z"}},
+{"url":"https://radio.vaticannews.va/stream-sk","name":"Radio Vaticana Solvenčina","codec":"MP3","bitrate":128,"genre":"catholic, christian","country":"VA","clicks":1,"check":{"status":"ok","at":"2026-12-02T00:30:52Z"}},
+{"url":"https://radio.vaticannews.va/stream-bg","name":"Radio Vaticana Bulgaria","codec":"MP3","bitrate":128,"genre":"catholic, catholic radio, catholic talk, christian, latin","country":"VA","clicks":0,"check":{"status":"ok","at":"2026-12-02T16:26:12Z"}},
+{"url":"https://radio.vaticannews.va/stream-hr","name":"Radio Vaticana Hrvatski","codec":"MP3","bitrate":128,"genre":"catholic, christian","country":"VA","clicks":0,"check":{"status":"ok","at":"2026-12-02T01:46:41Z"}},
+{"url":"https://radio.vaticannews.va/stream-cs","name":"Radio Vaticana Čeština","codec":"MP3","bitrate":128,"genre":"catholic, christian","country":"VA","clicks":0,"check":{"status":"ok","at":"2026-12-02T15:34:01Z"}}
+]}

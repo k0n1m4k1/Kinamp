@@ -1,0 +1,3 @@
+# CRT estático: el .exe funciona en otro Windows sin instalar el VC++ Redistributable.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

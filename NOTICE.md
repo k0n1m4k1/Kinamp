@@ -1,0 +1,91 @@
+# Avisos: terceros, datos y marcas
+
+*English summary: Kinamp's own code is licensed under the GNU AGPL, version 3 or later (see
+[LICENSE](LICENSE)). This file credits the third-party code, skins and data that ship with it,
+which keep their own licenses, and states the origin and ownership of the trademarks mentioned in
+the documentation. Kinamp is a European, free and open-source project, not affiliated with any of
+them.*
+
+Kinamp es un proyecto europeo (España), gratuito y de código abierto. Su código propio se
+distribuye bajo la [GNU Affero General Public License](LICENSE), versión 3 o posterior
+(`AGPL-3.0-or-later`). Lo que sigue no es código de Kinamp o no es obra de su autor: conserva su
+propia licencia y sus propios derechos.
+
+## Código de terceros
+
+| Qué | Origen | Licencia |
+|---|---|---|
+| Bibliotecas de Rust (crates) | [crates.io](https://crates.io); la lista exacta de cada versión va en `THIRD-PARTY-LICENSES.txt`, dentro de cada zip (la genera `tools/dist.py` con `cargo tree`) | MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0, Unicode-3.0 y similares |
+| `third_party/opus-decoder` 0.1.1 | <https://github.com/TadeuszWolfGang/Rusopus>, copia modificada: cambios en su `KINAMP_PATCHES.md` | MIT o Apache-2.0 |
+| `third_party/librespot-core` 0.8.0 | <https://github.com/librespot-org/librespot>, copia modificada: cambios en su `KINAMP_PATCHES.md` | MIT |
+| `tools/spotify-probe/vendor/librespot-core` 0.8.0 | ídem (prototipo; no va en los zips) | MIT |
+
+Las bibliotecas MPL-2.0 se usan sin modificar. Varios efectos son implementaciones propias de
+algoritmos publicados por otros: crossfeed bs2b (Boris Mikhaylov), reverb Freeverb (Jezar at
+Dreampoint), escalado Scale2x (Andrea Mazzoleni), curvas ISO 226:2003 y medida EBU R128.
+Los efectos de la visualización AVS son originales, no adaptaciones de presets de AVS o MilkDrop.
+
+## Skins
+
+Los skins `.wsz` de la carpeta `skins/` **no están bajo la licencia de Kinamp**. Son obra de sus
+autores, que conservan sus derechos; los créditos van dentro de cada fichero. Se incluyen como
+muestra del formato clásico de Winamp 2, tal y como circulan desde hace años en archivos públicos.
+
+- `base-2.91.wsz` es el skin por defecto de Winamp 2.91 (Nullsoft).
+- `Ember.wsz` es original de este proyecto y se publica bajo CC0 1.0.
+- Los nombres y logotipos de aparatos que reproducen algunos skins pertenecen a sus fabricantes.
+
+Hay miles más en el [Winamp Skin Museum](https://skins.webamp.org/). Si es autor de uno de los
+skins incluidos y prefiere que se retire, abra una incidencia en
+<https://github.com/k0n1m4k1/Kinamp/issues>.
+
+## Datos
+
+| Qué | Origen |
+|---|---|
+| Catálogo de emisoras (`data/emisoras/*.json`, `tools/radio_browser/out/`) | [Radio Browser](https://www.radio-browser.info), directorio comunitario y abierto de emisoras de radio |
+| Emisoras de España (`data/emisoras/ES.json`, `tools/radio_es/out/`) | además, [emisora.org.es](https://emisora.org.es), con los flujos comprobados uno a uno |
+
+El catálogo contiene nombres, etiquetas y direcciones públicas de emisión. Kinamp no aloja ni
+retransmite ninguna emisora: se conecta a la dirección que publica cada una. Los nombres, los
+logotipos y los contenidos son de sus emisoras.
+
+Servicios en línea que Kinamp puede consultar, cada uno con sus propias condiciones:
+[LRCLIB](https://lrclib.net) (letras), [gnudb](https://gnudb.org) (títulos de CD),
+[AudD](https://audd.io), [Last.fm](https://www.last.fm), [ListenBrainz](https://listenbrainz.org)
+y Spotify. El manual detalla [qué se envía y cuándo](docs/manual.md#privacidad-y-conexiones).
+
+## Marcas
+
+Las marcas se citan solo para describir compatibilidad o para comparar funciones. Kinamp no
+está afiliado a ninguno de sus titulares, ni patrocinado o avalado por ellos.
+
+| Marca | Origen y titular |
+|---|---|
+| Winamp | reproductor creado por Nullsoft (EE. UU., 1997); marca de Winamp Group SA, del grupo Llama Group (Bruselas, Bélgica) |
+| SHOUTcast | sistema de emisión por Internet creado por Nullsoft (1998); marca de su titular actual (shoutcast.com) |
+| AVS, MilkDrop | visualizadores de Winamp, de Nullsoft; MilkDrop es obra de Ryan Geiss |
+| Icecast, Ogg, Vorbis, Opus, FLAC | proyectos de la Xiph.Org Foundation (EE. UU.) |
+| Spotify | Spotify AB (Suecia) |
+| Last.fm | Last.fm Ltd. (Reino Unido) |
+| ListenBrainz, MusicBrainz | MetaBrainz Foundation (EE. UU.) |
+| AudD | AudD, LLC (EE. UU.) |
+| LRCLIB, Radio Browser, gnudb | proyectos de sus respectivas comunidades y autores |
+| Windows, WASAPI, Media Foundation, SmartScreen, Microsoft Defender, WMA | Microsoft Corporation (EE. UU.) |
+| macOS, Mac, Core Audio | Apple Inc. (EE. UU.) |
+| Linux | Linus Torvalds |
+| Ubuntu | Canonical Ltd. (Reino Unido) |
+| Vulkan | The Khronos Group Inc. |
+| Rust, Cargo | Rust Foundation |
+| GitHub | GitHub, Inc. (EE. UU.) |
+| Electron | OpenJS Foundation |
+| Chromium | Google LLC (EE. UU.) |
+| Intel, Intel Core | Intel Corporation (EE. UU.) |
+| foobar2000 | Peter Pawłowski |
+| VLC | VideoLAN (Francia) |
+| Audacious, AIMP, Soranix | sus respectivos autores |
+| RTL-SDR | nombre de uso común para los receptores basados en el chip RTL2832U de Realtek Semiconductor Corp. (Taiwán) |
+
+«RadioCast» es el nombre de la ventana de radio de Kinamp. Cualquier otra marca citada
+pertenece a su titular. Si falta una atribución o alguna no es correcta, se corrige: abra una
+incidencia en <https://github.com/k0n1m4k1/Kinamp/issues>.

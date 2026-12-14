@@ -1,0 +1,11 @@
+[package]
+name = "kinamp-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+kinamp-core.workspace = true
+kinamp-dsp = { path = "../kinamp-dsp" }
+
+[dev-dependencies]

@@ -1,0 +1,7 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://stream.zeno.fm/nw7xmuzasyduv","name":"Riddim Radio","codec":"MP3","bitrate":128,"genre":"reggae","country":"BZ","clicks":5,"check":{"status":"ok","at":"2026-12-02T03:59:09Z"}},
+{"url":"http://159.65.32.199:8016/;","name":"Krem Radio","codec":"MP3","bitrate":128,"genre":"music, talk","country":"BZ","clicks":3,"check":{"status":"ok","at":"2026-12-02T03:24:15Z"}},
+{"url":"https://tinyurl.com/Antenna-Web-Belmopan","name":"Antenna Web Belmopan","codec":"MP3","bitrate":320,"genre":"belize, bz, central-america","country":"BZ","community":"Belize","clicks":1,"check":{"status":"ok","at":"2026-12-02T09:04:33Z"}},
+{"url":"https://streaming01.radiosenlinea.com.ar/8110/stream","name":"Flex Studio Radio & Tv","codec":"MP3","bitrate":128,"genre":"belize, bz, central-america","country":"BZ","community":"Belize","clicks":1,"check":{"status":"ok","at":"2026-12-02T09:11:11Z"}},
+{"url":"https://stream.zeno.fm/v8nzntvdqw2tv","name":"Harmony Christian Radio","codec":"MP3","bitrate":128,"genre":"belize, bz, central-america","country":"BZ","community":"Belize","clicks":0,"check":{"status":"ok","at":"2026-12-02T09:15:30Z"}}
+]}

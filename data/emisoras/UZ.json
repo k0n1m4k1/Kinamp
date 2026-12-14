@@ -1,0 +1,13 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://fm101.uz:9943/fm101_low.aac","name":"Radio O'zbegim Taronasi","codec":"AAC+","bitrate":128,"country":"UZ","clicks":25,"check":{"status":"ok","at":"2026-12-02T00:19:02Z"}},
+{"url":"https://stream.zeno.fm/xo5sjlacpljuv","name":"Roshidon FM radiosi","codec":"MP3","bitrate":128,"genre":"klassik","country":"UZ","community":"Farg'ona Viloyati","clicks":24,"check":{"status":"ok","at":"2026-12-01T21:42:52Z"}},
+{"url":"http://s10.voscast.com:9410/","name":"alghad FM","codec":"AAC+","bitrate":64,"genre":"various","country":"UZ","clicks":15,"check":{"status":"ok","at":"2026-12-02T01:28:46Z"}},
+{"url":"http://213.230.109.7:9000/alo_low","name":"Qalbim navosi","codec":"AAC+","bitrate":96,"genre":"pop music","country":"UZ","clicks":15,"check":{"status":"ok","at":"2026-12-02T02:26:01Z"},"alt":["http://live.qalbimnavosi.uz/qalbimnavosi"]},
+{"url":"https://marsfm.uz/stream.php","name":"Mars FM Uzbekistan","codec":"MP3","bitrate":192,"genre":"music, online radio, pop, uzbek, uzbekistan","country":"UZ","clicks":14,"check":{"status":"ok","at":"2026-11-28T17:10:55Z"}},
+{"url":"http://194.5.152.248:8000/fm","name":"Oriat FM","codec":"MP3","bitrate":320,"genre":"hits, russian hits","country":"UZ","clicks":13,"check":{"status":"ok","at":"2026-12-02T05:03:49Z"}},
+{"url":"http://tabassum.uz:9000/alo_low","name":"Radio Tabassum","codec":"AAC+","bitrate":96,"genre":"classic hits, hits, russian hits","country":"UZ","clicks":13,"check":{"status":"ok","at":"2026-12-02T09:32:58Z"}},
+{"url":"http://mediamarkaz.com:8000/radiomarkaz","name":"Radio Markaz","codec":"AAC","bitrate":96,"country":"UZ","clicks":12,"check":{"status":"ok","at":"2026-12-02T15:40:26Z"}},
+{"url":"https://stream.zeno.fm/70r1uhccrchvv","name":"Sezam FM","codec":"MP3","bitrate":128,"genre":"rest-asia, uz, uzbekistan","country":"UZ","community":"Uzbekistan","clicks":9,"check":{"status":"ok","at":"2026-12-02T06:46:12Z"}},
+{"url":"https://tempradio-live.uz/streamaac","name":"Temp FM","codec":"AAC","bitrate":192,"genre":"rest-asia, uz, uzbekistan","country":"UZ","community":"Uzbekistan","clicks":9,"check":{"status":"ok","at":"2026-12-02T06:46:08Z"}},
+{"url":"http://ns10.jethost.uz:8000/yoshlarovoziaac","name":"Yoshlar Ovozi","codec":"AAC+","bitrate":128,"genre":"music","country":"UZ","clicks":7,"check":{"status":"ok","at":"2026-12-02T04:59:15Z"}}
+]}

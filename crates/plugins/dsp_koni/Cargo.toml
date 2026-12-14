@@ -1,0 +1,15 @@
+[package]
+name = "dsp_koni"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# cdylib → plugins/<nombre>.dll|lib<nombre>.so (carga en tiempo de ejecución); rlib → tests.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kinamp-core.workspace = true
+
+[build-dependencies]
+kinamp-winres = { path = "../../kinamp-winres" }

@@ -1,0 +1,18 @@
+[package]
+name = "in_wma"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# cdylib → plugins/<nombre>.dll|lib<nombre>.so (carga en tiempo de ejecución); rlib → tests.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kinamp-core.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+mf_common = { path = "../mf_common" }
+
+[build-dependencies]
+kinamp-winres = { path = "../../kinamp-winres" }

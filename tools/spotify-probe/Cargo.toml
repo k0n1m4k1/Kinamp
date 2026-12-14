@@ -1,0 +1,28 @@
+[package]
+name = "spotify-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Prueba de viabilidad de in_spotify (librespot 0.8): login, listas, clave de audio, latencia"
+
+# Fuera del workspace de Kinamp: no arrastra librespot al build normal.
+[workspace]
+
+[dependencies]
+# native-tls = SChannel en Windows (sin C que compilar); para el plugin se decidirá aparte.
+librespot-core = { version = "0.8", default-features = false, features = ["native-tls"] }
+librespot-oauth = { version = "0.8", default-features = false, features = ["native-tls"] }
+librespot-metadata = { version = "0.8", default-features = false, features = ["native-tls"] }
+librespot-audio = { version = "0.8", default-features = false, features = ["native-tls"] }
+librespot-protocol = "0.8"
+protobuf = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+symphonia = { version = "0.6.1", default-features = false, features = ["ogg", "vorbis", "flac"] }
+log = { version = "0.4", features = ["std"] }
+
+[patch.crates-io]
+# Parche: plataforma declarada elegible al arrancar (KINAMP_SPOTIFY_OS), ver vendor/README.
+librespot-core = { path = "vendor/librespot-core" }
+
+[profile.release]
+debug = 1

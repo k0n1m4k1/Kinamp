@@ -1,0 +1,3 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://stream.zenolive.com/u5enyd4c28quv","name":"Підсунути свиню","codec":"MP3","bitrate":128,"country":"IO","clicks":2,"check":{"status":"ok","at":"2026-12-02T10:12:33Z"}}
+]}

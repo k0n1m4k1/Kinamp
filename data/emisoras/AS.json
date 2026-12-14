@@ -1,0 +1,12 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://247preview.foxnews.com/hls/live/2020027/fncv3preview/primary.m3u8","name":"Fox news","bitrate":311,"country":"AS","clicks":15,"check":{"status":"ok","at":"2026-12-02T02:14:24Z"}},
+{"url":"https://livecast1.soundofhope.org:2087/soh-live","name":"希望之声","codec":"MP3","bitrate":128,"country":"AS","community":"USA","clicks":13,"check":{"status":"ok","at":"2026-12-02T14:28:06Z"}},
+{"url":"https://itsliveradio.apple.com/3p-tune-in/tune_in/ppa/usw/256.m3u8?accessKey=1795206290_b39faf852a4fc74b0a8deed89613796c_1POtygKEEUYaYhfaBno4gVeyIpeVd1R1aUzbLO9j1Zl03vVzFcb2bSKYJwuDUlZJWH51l3T6uEx2vTrNC9uCeRz%2BHkWzCI9rWRo8sPx25%2Fs%3D","name":"Apple Music Holiday Hits","genre":"christmas","country":"AS","clicks":12,"check":{"status":"ok","at":"2026-11-30T15:10:30Z"}},
+{"url":"https://us3.streamingpulse.com/ssl/7038","name":"Christmas 356 Santa's Radio","codec":"MP3","bitrate":128,"country":"AS","clicks":11,"check":{"status":"ok","at":"2026-12-02T01:46:43Z"}},
+{"url":"http://mp3.planetradio.de/plrchannels/hqblackbeats.aac","name":"Planet black","codec":"AAC+","bitrate":128,"genre":"jnnynny","country":"AS","clicks":10,"check":{"status":"ok","at":"2026-12-02T13:07:29Z"}},
+{"url":"https://listen.radioking.com/radio/961726/stream/1033981","name":"VZGLYAD","codec":"MP3","bitrate":128,"genre":"country, gothic rock, pop, rap","country":"AS","clicks":10,"check":{"status":"ok","at":"2026-12-01T19:58:11Z"}},
+{"url":"http://listen.181fm.com/181-xtraditional_128k.mp3?listenerId=esAdblock074493&aw_0_1st.playerid=esPlayer&aw_0_1st.skey=1669379836","name":"Christmas Classics","codec":"MP3","bitrate":128,"country":"AS","clicks":8,"check":{"status":"ok","at":"2026-12-02T12:37:12Z"}},
+{"url":"http://20.199.80.17:24671/lovers","name":"Lovers","codec":"MP3","bitrate":96,"country":"AS","clicks":8,"check":{"status":"ok","at":"2026-11-28T17:10:16Z"}},
+{"url":"https://stream.revma.ihrhls.com/zc2677/hls.m3u8?streamid=2677","name":"WMIL 106.1 FM","codec":"AAC","bitrate":24,"country":"AS","clicks":6,"check":{"status":"ok","at":"2026-12-02T15:49:46Z"}},
+{"url":"http://rockfm.rockfm.com.tr:9450/","name":"S1lhoutte - Rock FM","codec":"AAC+","bitrate":128,"genre":"rock","country":"AS","community":"Amersham","clicks":3,"check":{"status":"ok","at":"2026-12-02T08:52:07Z"}}
+]}

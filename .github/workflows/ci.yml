@@ -1,0 +1,128 @@
+# Compila y prueba Kinamp en Windows, Linux y macOS en cada push y pull request a develop (trabajo diario) y main
+# (lo publicado). Flujo de ramas: develop -> main -> etiqueta v* (release.yml).
+# - Mismo rustc en los tres (RUST_VERSION): exe y plugins comparten ABI solo si salen del mismo compilador.
+# - Los tests que leen testdata/gen (fuera de git) se saltan con --skip, salvo que exista la release «testdata» con
+#   testdata-gen.tar.gz (ver más abajo): entonces se descarga y se ejecutan todos.
+# - macOS (Apple Silicon e Intel) es experimental (continue-on-error): sin probar en un Mac real. Se compila el
+#   workspace entero, también lo que dist.py no empaqueta en macOS (in_cdaudio, vis_avs), para saber si sigue compilando.
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+    paths-ignore: ['**.md', 'docs/**', 'site/**', 'tools/build_site.py', '.github/workflows/pages.yml']
+  pull_request:
+    branches: [develop, main]
+    paths-ignore: ['**.md', 'docs/**', 'site/**', 'tools/build_site.py', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_VERSION: '1.100.1'        # la versión probada; hace falta >= 1.85 (edición 2024)
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+  # Tests que abren ficheros de testdata/gen. Nombres completos: --skip compara por subcadena en todo el workspace.
+  SKIP_WITHOUT_TESTDATA: >-
+    --skip roundtrip_formats
+    --skip icy_radio_titles_and_samples
+    --skip live_stream_seek_is_refused
+    --skip redirect_playlist_chunked_and_range_seek
+    --skip not_found_is_error
+    --skip hls_vod_ts_aac_mp3_packed
+    --skip hls_master_variants_and_audio_rendition
+    --skip hls_aes128
+    --skip hls_fmp4
+    --skip hls_live_sliding_window
+    --skip hls_live_skips_to_oldest_available
+    --skip hls_vod_seek_by_segment
+    --skip rtsp_ffmpeg_backend
+    --skip rtsp_media_foundation_backend
+    --skip opus_estereo_mono_impar_transitorios
+    --skip opus_barrido
+    --skip opus_51_orden_wave
+    --skip opus_output_gain
+    --skip opus_seek_exacto
+    --skip opus_seek_barrido
+    --skip decode_tags_and_seek
+    --skip seek_accuracy
+
+jobs:
+  build-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            id: windows
+            os: windows-latest
+            experimental: false
+          - name: Linux x64
+            id: linux
+            os: ubuntu-24.04          # glibc 2.39, la de los binarios probados en WSL
+            experimental: false
+          - name: macOS arm64 (experimental)
+            id: macos-arm64
+            os: macos-latest
+            experimental: true
+          - name: macOS x64 (experimental)
+            id: macos-x64
+            os: macos-15-intel
+            experimental: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Linux packages (ALSA, OpenSSL, pkg-config)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libasound2-dev libssl-dev
+
+      - name: Rust ${{ env.RUST_VERSION }}
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustup default "$RUST_VERSION"
+          rustc -vV && cargo -V
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-${{ env.RUST_VERSION }}-${{ matrix.id }}
+          cache-on-failure: true
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      # Hoy no existe esa release (decisión: CI salta esos tests). Queda previsto por si se quiere activar:
+      # si el repositorio tiene una release (marcada como prerelease) con la etiqueta «testdata» y el fichero
+      # testdata-gen.tar.gz (la carpeta gen/ de testdata/), se descarga y no se salta ningún test. Crearla:
+      #   tar -czf testdata-gen.tar.gz -C testdata gen
+      #   gh release create testdata testdata-gen.tar.gz --prerelease --title "Test fixtures" --notes "CI test fixtures"
+      - name: Test fixtures (optional)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download testdata --repo "$GITHUB_REPOSITORY" --pattern testdata-gen.tar.gz --dir .fixtures 2>/dev/null; then
+            mkdir -p testdata && tar -xzf .fixtures/testdata-gen.tar.gz -C testdata
+            test -f testdata/gen/tone.wav
+            echo "SKIP=" >> "$GITHUB_ENV"
+            echo "testdata/gen: $(ls testdata/gen | wc -l) ficheros"
+          else
+            echo "SKIP=$SKIP_WITHOUT_TESTDATA" >> "$GITHUB_ENV"
+            echo "::notice::Sin release «testdata»: se saltan los tests que leen testdata/gen"
+          fi
+
+      - name: Build (exe + plugins)
+        run: cargo build --workspace --release --locked
+
+      - name: Test
+        run: cargo test --workspace --release --locked -- $SKIP

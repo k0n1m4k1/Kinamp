@@ -1,0 +1,9 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://nouvelle-caledonie.ice.infomaniak.ch/nouvelle-caledonie-128.mp3","name":"Nouvelle-Calédonie La Première","codec":"MP3","bitrate":128,"genre":"music, talk","country":"NC","community":"Nouméa","clicks":8,"check":{"status":"ok","at":"2026-12-01T22:47:41Z"}},
+{"url":"https://radio.nia.nc/radio/8020/lofi-hq-stream.aac","name":"NIA Radio Lo-Fi","codec":"AAC","bitrate":128,"genre":"chillout, lofi, lofi hip hop","country":"NC","clicks":6,"check":{"status":"ok","at":"2026-12-01T23:47:25Z"}},
+{"url":"https://radio.nia.nc/radio/8000/pacific-hq-stream.aac","name":"NIA Radio - Pacifique","codec":"AAC","bitrate":128,"genre":"electronica, house, techno","country":"NC","clicks":2,"check":{"status":"ok","at":"2026-12-02T04:32:07Z"}},
+{"url":"http://radiodjiido.nc:8002/","name":"Radio Djiido","codec":"MP3","bitrate":96,"genre":"chroniques, info, musique","country":"NC","clicks":2,"check":{"status":"ok","at":"2026-12-02T07:12:26Z"}},
+{"url":"https://webradio.lagoon.nc/rrb","name":"Radio Rythme Bleu","codec":"MP3","bitrate":256,"country":"NC","clicks":2,"check":{"status":"ok","at":"2026-12-02T07:58:49Z"}},
+{"url":"https://radio.nia.nc/radio/8020/lofi-hq-stream.aac?1734100301","name":"NIA Lo-Fi","codec":"AAC","bitrate":128,"country":"NC","clicks":1,"check":{"status":"ok","at":"2026-12-02T02:05:52Z"}},
+{"url":"https://radio.nia.nc/radio/8000/pacific-hq-stream.aac?1734100041","name":"NIA Pacifique","codec":"AAC","bitrate":128,"country":"NC","clicks":1,"check":{"status":"ok","at":"2026-12-02T09:50:27Z"}}
+]}

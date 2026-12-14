@@ -1,0 +1,5 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://studio.webradio.solutions:7001/stream","name":"Radio Bonne Nouvelle","codec":"AAC+","bitrate":96,"genre":"africa, ga, gabon","country":"GA","community":"Gabon","clicks":8,"check":{"status":"ok","at":"2026-12-02T08:43:21Z"}},
+{"url":"http://s8.voscast.com:7558/;stream.ogg","name":"EBEN RADIO","codec":"MP3","bitrate":128,"country":"GA","clicks":5,"check":{"status":"ok","at":"2026-12-02T06:08:46Z"}},
+{"url":"https://tinyurl.com/AntennaWebLibreville","name":"Antenna Web Libreville","codec":"MP3","bitrate":320,"genre":"africa, ga, gabon","country":"GA","community":"Gabon","clicks":2,"check":{"status":"ok","at":"2026-12-02T08:23:09Z"}}
+]}

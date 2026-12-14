@@ -1,0 +1,10 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://c2.radioboss.fm:8961/stream","name":"Gaza Radio 106.3 FM","codec":"MP3","bitrate":128,"genre":"arabic, news, talk","country":"PS","community":"Gaza","clicks":25,"check":{"status":"ok","at":"2026-11-29T15:30:48Z"}},
+{"url":"https://sawtelghad.org:7007/;","name":"Sawt El Ghad - Tarab","codec":"MP3","bitrate":128,"genre":"oldies, tarab","country":"PS","clicks":25,"check":{"status":"ok","at":"2026-12-02T06:14:30Z"}},
+{"url":"http://www.quran-radio.org:8002/","name":"Quran Radio Station-Nablus","codec":"MP3","bitrate":48,"genre":"arabic, islamic, nablus, quran, القرآن الكريم","country":"PS","community":"West Bank","clicks":24,"check":{"status":"ok","at":"2026-12-02T14:10:06Z"}},
+{"url":"https://stream.radioalhara.net/ra","name":"Radio alHara","codec":"MP3","bitrate":128,"genre":"community radio, culture, independent, music","country":"PS","community":"Bethlehem","clicks":17,"check":{"status":"ok","at":"2026-12-02T09:09:45Z"}},
+{"url":"https://rstream.hadara.ps/proxy/raya/stream","name":"Raya FM","codec":"MP3","bitrate":128,"genre":"news","country":"PS","clicks":14,"check":{"status":"ok","at":"2026-12-02T07:03:55Z"}},
+{"url":"https://streamer.mada.ps:8208/ajyal","name":"Ajyal - Palestine","codec":"MP3","bitrate":128,"country":"PS","clicks":11,"check":{"status":"ok","at":"2026-12-02T06:49:27Z"}},
+{"url":"http://213.6.93.254:8000/sebafm","name":"seba","codec":"MP3","bitrate":128,"genre":"classical","country":"PS","clicks":9,"check":{"status":"ok","at":"2026-12-02T02:56:44Z"}},
+{"url":"https://listen.camp:9000/campradio.ogg","name":"CAMP Radio","codec":"OGG","country":"PS","clicks":6,"check":{"status":"ok","at":"2026-12-02T01:56:59Z"}}
+]}

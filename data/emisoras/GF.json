@@ -1,0 +1,6 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"http://2stream.dyndns.org:8000/nostalgieguy","name":"Nostalgie","codec":"MP3","bitrate":128,"genre":"kompa, retro, zouk","country":"GF","clicks":7,"check":{"status":"ok","at":"2026-12-02T11:09:55Z"}},
+{"url":"http://cheriefmguyane.ice.infomaniak.ch/cheriefmguyane-64.aac","name":"Chérie FM","codec":"AAC","bitrate":128,"genre":"pop, rock","country":"GF","clicks":3,"check":{"status":"ok","at":"2026-12-02T00:36:33Z"}},
+{"url":"https://guyane.ice.infomaniak.ch/guyane-128.mp3","name":"Guyane 1ère","codec":"MP3","bitrate":128,"country":"GF","clicks":3,"check":{"status":"ok","at":"2026-12-02T08:40:27Z"}},
+{"url":"https://str0.creacast.com/metisfm.mp3","name":"Métis FM","codec":"MP3","bitrate":128,"country":"GF","clicks":1,"check":{"status":"ok","at":"2026-12-02T03:52:19Z"}}
+]}

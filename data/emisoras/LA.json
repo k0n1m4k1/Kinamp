@@ -1,0 +1,6 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://radio.lnr.org.la/fm103","name":"Lao National Radio 103.7","codec":"MP3","bitrate":96,"country":"LA","clicks":6,"check":{"status":"ok","at":"2026-12-02T04:33:06Z"}},
+{"url":"https://radio.lnr.org.la/fm94","name":"Lao National Radio 94.3","codec":"MP3","bitrate":128,"country":"LA","clicks":6,"check":{"status":"ok","at":"2026-12-01T23:41:17Z"}},
+{"url":"https://stream.tvasean.com/live/test/hls.m3u8","name":"东盟电视台","genre":"tv","country":"LA","clicks":5,"check":{"status":"ok","at":"2026-11-29T21:32:01Z"}},
+{"url":"https://stream2.svrdedicado.org/8266/stream","name":"ວິທະຍຸວຽງຈັນ","codec":"MP3","bitrate":128,"genre":"la, laos, rest-asia","country":"LA","community":"Laos","clicks":4,"check":{"status":"ok","at":"2026-12-02T06:53:00Z"}}
+]}

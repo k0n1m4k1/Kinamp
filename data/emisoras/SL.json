@@ -1,0 +1,5 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"http://45.79.181.148:8004/;","name":"Sierra Network Radio","codec":"MP3","bitrate":128,"genre":"african music","country":"SL","clicks":7,"check":{"status":"ok","at":"2026-12-02T05:50:30Z"}},
+{"url":"https://stream.fopradios.top/main","name":"FOP Radio","codec":"MP3","bitrate":128,"genre":"culture, general, gospel music, news, traditional","country":"SL","community":"Moyamba","clicks":6,"check":{"status":"ok","at":"2026-11-28T21:36:29Z"}},
+{"url":"http://stream.zeno.fm/ct0gvk9149puv","name":"Choice FM 93.3","codec":"MP3","bitrate":128,"country":"SL","clicks":4,"check":{"status":"ok","at":"2026-12-02T04:59:06Z"}}
+]}

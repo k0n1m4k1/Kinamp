@@ -1,0 +1,6 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"http://178.32.4.127:8358/;","name":"Alaşehir Damar FM","codec":"MP3","bitrate":128,"country":"TM","clicks":6,"check":{"status":"ok","at":"2026-12-02T01:21:46Z"}},
+{"url":"http://hayatmix.net/;yayin.mp3/;","name":"Hayatmix","codec":"MP3","bitrate":192,"country":"TM","community":"Istanbul","clicks":5,"check":{"status":"ok","at":"2026-12-02T00:41:49Z"}},
+{"url":"https://eu8.fastcast4u.com/proxy/ugur4129?mp=/1","name":"Uğur Öztürk","codec":"MP3","bitrate":96,"genre":"greek folk music, türk halk müziği","country":"TM","community":"kocaeli","clicks":5,"check":{"status":"ok","at":"2026-12-02T00:10:43Z"}},
+{"url":"https://turkmedya-live.ercdn.net/tv24/tv24_720p.m3u8","name":"Tv24","country":"TM","clicks":4,"check":{"status":"ok","at":"2026-12-02T01:28:49Z"}}
+]}

@@ -1,0 +1,4 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://stream2.svrdedicado.org/8056/stream","name":"Radio south sudan","codec":"MP3","bitrate":192,"genre":"information, music, news","country":"SS","clicks":3,"check":{"status":"ok","at":"2026-12-01T23:18:17Z"}},
+{"url":"https://us5new.listen2myradio.com:2199/listen.php?port=8106&type=ice&mount=live","name":"96.3 Favour FM Juba","codec":"MP3","country":"SS","clicks":2,"check":{"status":"ok","at":"2026-12-02T00:16:29Z"}}
+]}

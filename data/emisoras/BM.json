@@ -1,0 +1,9 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://or.mysonicserver.com/8042/stream","name":"CRCB Internet Radio","codec":"MP3","bitrate":320,"genre":"bermuda, bm, rest-world","country":"BM","community":"Bermuda","clicks":11,"check":{"status":"ok","at":"2026-12-02T14:00:25Z"}},
+{"url":"http://streamer.radio.co/s0635c8b0d/listen.m3u","name":"Dr Dick's Dub Shack","codec":"MP3","bitrate":192,"country":"BM","community":"Hamilton","clicks":10,"check":{"status":"ok","at":"2026-12-02T06:59:23Z"},"genre":"dub, roots reggae","alt":["http://streamer.radio.co/s0635c8b0d/listen?fbclid=IwAR16t5mC5UFT9Fp8pbWe0dvYn9VEI3FYJTogE5AJtUF3G1dJi38lwLgD9as"]},
+{"url":"https://cp11.serverse.com/proxy/fwincknq/stream","name":"Vibe 103 FM","codec":"MP3","bitrate":80,"genre":"bermuda, bm, rest-world","country":"BM","community":"Bermuda","clicks":5,"check":{"status":"ok","at":"2026-12-02T14:00:22Z"}},
+{"url":"https://iic.streamguys1.com/HOTT?starttime=1586769753","name":"Hott FM","codec":"MP3","bitrate":80,"genre":"bermuda, bm, rest-world","country":"BM","community":"Bermuda","clicks":4,"check":{"status":"ok","at":"2026-12-02T14:00:25Z"}},
+{"url":"https://iic.streamguys1.com/MAGIC","name":"Magic 102.7 FM","codec":"MP3","bitrate":80,"genre":"bermuda, bm, rest-world","country":"BM","community":"Bermuda","clicks":4,"check":{"status":"ok","at":"2026-12-02T14:00:24Z"}},
+{"url":"https://stream.zeno.fm/gtvdg7xqc18uv","name":"Vogue Play | Bermuda","codec":"MP3","bitrate":128,"genre":"bermuda, bm, rest-world","country":"BM","community":"Bermuda","clicks":3,"check":{"status":"ok","at":"2026-12-02T14:00:25Z"}},
+{"url":"https://usa19.fastcast4u.com:7430/;?type=http&nocache=1711133099","name":"Irie 98 FM","codec":"MP3","bitrate":320,"country":"BM","clicks":1,"check":{"status":"ok","at":"2026-12-02T07:49:55Z"}}
+]}

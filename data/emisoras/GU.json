@@ -1,0 +1,12 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://ice25.securenetsystems.net/PWIPWI","name":"KICH 630 AM \"Pwipwi Soulang Radio\" Hagatna, Guam","codec":"AAC","bitrate":64,"genre":"adventist, christian preaching, christian teaching","country":"GU","community":"Hagatna","clicks":6,"check":{"status":"ok","at":"2026-12-01T17:53:50Z"}},
+{"url":"https://ice10.securenetsystems.net/KIJI.m3u","name":"KIJI 104.3 FM Hagatna, Guam","codec":"AAC","bitrate":32,"genre":"classic hits","country":"GU","community":"Hagatna","clicks":5,"check":{"status":"ok","at":"2026-12-02T00:11:36Z"}},
+{"url":"https://ice10.securenetsystems.net/KUSG","name":"KUSG","codec":"AAC","bitrate":32,"genre":"news, talk","country":"GU","clicks":4,"check":{"status":"ok","at":"2026-12-02T05:42:23Z"}},
+{"url":"https://www.ophanim.net:8444/s/9010","name":"Isla 63 - KUAM","codec":"MP3","bitrate":128,"genre":"gu, guam, oceania","country":"GU","community":"Guam","clicks":2,"check":{"status":"ok","at":"2026-12-02T07:25:25Z"}},
+{"url":"https://ice3.securenetsystems.net/KZGZ","name":"Power 98","codec":"AAC","bitrate":64,"genre":"gu, guam, oceania","country":"GU","community":"Guam","clicks":2,"check":{"status":"ok","at":"2026-12-02T07:28:21Z"}},
+{"url":"https://tinyurl.com/Antenna-Web-Guam","name":"Antenna Web Guam","codec":"MP3","bitrate":320,"genre":"gu, guam, oceania","country":"GU","community":"Guam","clicks":1,"check":{"status":"ok","at":"2026-12-02T07:22:15Z"}},
+{"url":"https://tfcguam-abscbn-ono.amagi.tv/index.m3u8","name":"TFC Guam","codec":"AAC","bitrate":1872,"genre":"filipino","country":"GU","clicks":1,"check":{"status":"ok","at":"2026-12-02T14:42:03Z"}},
+{"url":"https://www.ophanim.net:8444/s/8370","name":"The Breeze 93.9 FM","codec":"MP3","bitrate":128,"genre":"gu, guam, oceania","country":"GU","community":"Guam","clicks":1,"check":{"status":"ok","at":"2026-12-02T07:28:48Z"}},
+{"url":"https://ice2.securenetsystems.net/KGUMFM?ver=274640","name":"The Kat - KGUM-FM","codec":"AAC","bitrate":64,"genre":"gu, guam, oceania","country":"GU","community":"Guam","clicks":1,"check":{"status":"ok","at":"2026-12-02T07:28:49Z"}},
+{"url":"https://streaming.live365.com/a11295","name":"Harvest Family Radio Guam","codec":"MP3","bitrate":128,"country":"GU","clicks":0,"check":{"status":"ok","at":"2026-12-02T08:46:18Z"}}
+]}

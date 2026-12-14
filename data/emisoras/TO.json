@@ -1,0 +1,5 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://stream.zeno.fm/wnd22q3485quv","name":"Letio Tonga","codec":"MP3","bitrate":64,"genre":"mrcrosby, news, talks","country":"TO","community":"Nuku'alofa","clicks":9,"check":{"status":"ok","at":"2026-12-02T12:16:28Z"}},
+{"url":"https://stream.zeno.fm/v4kaet5ab1ntv","name":"Kalofiama 'O E 'Amanaki","codec":"MP3","bitrate":128,"genre":"christian, mrcrosby","country":"TO","community":"Nuku'alofa","clicks":3,"check":{"status":"ok","at":"2026-12-02T08:42:28Z"}},
+{"url":"https://halo.streamerr.co/listen/italiavera/stream.mp3","name":"Antenna Web Tonga","codec":"MP3","bitrate":320,"genre":"mrcrosby, music, pop, variety","country":"TO","community":"Nuku'alofa","clicks":1,"check":{"status":"ok","at":"2026-12-02T06:55:04Z"}}
+]}

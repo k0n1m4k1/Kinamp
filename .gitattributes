@@ -1,0 +1,20 @@
+# El repositorio guarda cada fichero byte a byte, sin convertir finales de línea: hay .rs y
+# .toml en CRLF y otros en LF, y i18n.rs incrusta lang/en.toml con include_str!.
+# Sin esto, con core.autocrlf=true (el valor por defecto de Git for Windows) git pasaría a LF
+# lo que se sube y a CRLF lo que se descarga en Windows.
+* -text
+
+# Deben ser LF en cualquier equipo: los ejecuta bash o Python en los runners de Linux y macOS.
+*.yml text eol=lf
+*.yaml text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+
+# Binarios: sin diff de texto.
+*.spv binary
+*.wsz binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.flac binary
+*.gz binary

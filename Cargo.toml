@@ -1,0 +1,75 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/kinamp-core",
+    "crates/kinamp-stations",
+    "crates/kinamp-dsp",
+    "crates/kinamp-engine",
+    "crates/kinamp-app",
+    "crates/kinamp-skin",
+    "crates/kinamp-winres",
+    "crates/plugins/in_symphonia_common",
+    "crates/plugins/in_mp3",
+    "crates/plugins/in_flac",
+    "crates/plugins/in_ogg",
+    "crates/plugins/in_wav",
+    "crates/plugins/in_mid",
+    "crates/plugins/in_mod",
+    "crates/plugins/in_m4a",
+    "crates/plugins/in_wma",
+    "crates/plugins/in_http",
+    "crates/plugins/mf_common",
+    "crates/plugins/in_net",
+    "crates/plugins/in_spotify",
+    "crates/plugins/in_sdr",
+    "crates/plugins/in_cdaudio",
+    "crates/plugins/out_wasapi",
+    "crates/plugins/out_alsa",
+    "crates/plugins/ext_tone",
+    "crates/plugins/out_cpal",
+    "crates/plugins/out_disk",
+    "crates/plugins/out_null",
+    "crates/plugins/dsp_koni",
+    "crates/plugins/misc_audd",
+    "crates/plugins/misc_scrobble",
+    "crates/plugins/vis_avs",
+    "crates/vis_avs_proto",
+    "crates/vis_avs_render",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+
+[workspace.dependencies]
+kinamp-core = { path = "crates/kinamp-core" }
+kinamp-stations = { path = "crates/kinamp-stations" }
+kinamp-dsp = { path = "crates/kinamp-dsp" }
+kinamp-engine = { path = "crates/kinamp-engine" }
+kinamp-skin = { path = "crates/kinamp-skin" }
+in_symphonia_common = { path = "crates/plugins/in_symphonia_common" }
+
+# opus-decoder 0.1.1 parcheado (MDCT/FFT, overflow en vq.rs): ver third_party/opus-decoder/KINAMP_PATCHES.md.
+[patch.crates-io]
+opus-decoder = { path = "third_party/opus-decoder" }
+# librespot-core 0.8.0 sin el `exit(1)` con cuentas no Premium: ver third_party/librespot-core/KINAMP_PATCHES.md.
+librespot-core = { path = "third_party/librespot-core" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+debug = 1
+
+# DSP en debug también optimizado: sin esto los tests de EQ tardan ×20.
+[profile.dev.package."*"]
+opt-level = 2
+[profile.test]
+opt-level = 2
+
+# Distribución: como release, sin información de depuración y con símbolos eliminados.
+[profile.dist]
+inherits = "release"
+debug = false
+strip = "symbols"

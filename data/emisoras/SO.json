@@ -1,0 +1,5 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://stream-175.surfernetwork.com/yxsfn746kg8uv?zt=eyJhbGciOiJIUzI1NiJ9.eyJzdHJlYW0iOiJ5eHNmbjc0NmtnOHV2IiwiaG9zdCI6InN0cmVhbS0xNzUuc3VyZmVybmV0d29yay5jb20iLCJydHRsIjo1LCJqdGkiOiJQeWZaeGFwR1FWR0FDX0hxbFJLaWVRIiwiaWF0IjoxNzg4MTAyOTYwLCJleHAiOjE3ODgxMDMwMjB9._YM_xfAQTKIpG857boiVsWdUI1II_jUevptsGOnJXYY","name":"Radio Baidoa 89.5 FM","codec":"MP3","bitrate":128,"country":"SO","community":"Ba","clicks":11,"check":{"status":"ok","at":"2026-12-02T14:40:11Z"}},
+{"url":"https://av.voanews.com/clips/VSO/2021/04/29/20210429-033000-VSO065-program_48k.mp3","name":"Idaacadda Subaxnimo VOA","codec":"MP3","genre":"news","country":"SO","clicks":10,"check":{"status":"ok","at":"2026-12-02T13:09:17Z"}},
+{"url":"https://tinyurl.com/AntennaWebSomalia","name":"Antenna Web Mogadiscio","codec":"MP3","bitrate":320,"genre":"africa, so, somalia","country":"SO","community":"Somalia","clicks":8,"check":{"status":"ok","at":"2026-12-02T08:23:05Z"}}
+]}

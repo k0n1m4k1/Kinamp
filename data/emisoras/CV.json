@@ -1,0 +1,18 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://a8.my-control-panel.com:8670/radio.mp3","name":"RCV+ Radio Cabo Verde Jovem","codec":"MP3","bitrate":320,"country":"CV","clicks":10,"check":{"status":"ok","at":"2026-12-02T10:52:50Z"}},
+{"url":"https://listen.radioking.com/radio/281506/stream/327253","name":"Caboradio","codec":"MP3","bitrate":128,"country":"CV","clicks":9,"check":{"status":"ok","at":"2026-12-02T05:13:36Z"}},
+{"url":"https://hts02.brascast.com:9288/stream","name":"Cidade FM Cabo Verde","codec":"AAC","bitrate":128,"country":"CV","clicks":6,"check":{"status":"ok","at":"2026-12-02T03:56:07Z"}},
+{"url":"https://nl.digitalrm.pt:8098/stream","name":"Crioula FM","codec":"MP3","bitrate":128,"genre":"music, religious","country":"CV","clicks":6,"check":{"status":"ok","at":"2026-12-02T02:33:23Z"}},
+{"url":"https://sp0.redeaudio.com:10988/9798/stream","name":"Radio Morabeza","codec":"MP3","bitrate":128,"country":"CV","clicks":6,"check":{"status":"ok","at":"2026-12-02T02:46:27Z"}},
+{"url":"https://mpc1.mediacp.eu:8030/stream","name":"Praia FM","codec":"MP3","bitrate":128,"country":"CV","clicks":5,"check":{"status":"ok","at":"2026-12-01T22:29:23Z"}},
+{"url":"https://sunaer-stream.com:7007/LA_MUEVE_CADENA_CV_SD","name":"Radio La Mueve","codec":"MP3","bitrate":128,"country":"CV","clicks":5,"check":{"status":"ok","at":"2026-12-02T11:32:42Z"}},
+{"url":"https://stream.zeno.fm/c2sm9z24muhvv","name":"RCE Radio Comunitaria dos Espargos","codec":"MP3","bitrate":128,"country":"CV","clicks":5,"check":{"status":"ok","at":"2026-12-01T22:20:57Z"}},
+{"url":"https://stream.cvhosting.uk/listen/radio_santo_antao/radio.mp3?refresh=1781085695418","name":"Radio de Santo Antao - RSA","codec":"MP3","bitrate":128,"country":"CV","clicks":4,"check":{"status":"ok","at":"2026-12-02T07:18:07Z"}},
+{"url":"https://a3.asurahosting.com:6980/radio.mp3","name":"RCV Radio Cabo Verde","codec":"MP3","bitrate":320,"country":"CV","clicks":4,"check":{"status":"ok","at":"2026-12-02T08:22:42Z"}},
+{"url":"https://sc1.xdevel.com/ribeirabrava","name":"Ribeira Brava FM - Ilha de Sao Nicolau","codec":"MP3","bitrate":128,"country":"CV","clicks":4,"check":{"status":"ok","at":"2026-12-02T01:29:39Z"}},
+{"url":"http://uk6freenew.listen2myradio.com:10110/stream","name":"RADIO ALFA - CV","codec":"MP3","bitrate":192,"country":"CV","clicks":3,"check":{"status":"ok","at":"2026-12-02T06:25:19Z"}},
+{"url":"https://stream-175.zeno.fm/loombkxpekavv?zt=eyJhbGciOiJIUzI1NiJ9.eyJzdHJlYW0iOiJsb29tYmt4cGVrYXZ2IiwiaG9zdCI6InN0cmVhbS0xNzUuemVuby5mbSIsInJ0dGwiOjUsImp0aSI6ImlBZGFIMXN6U2wtTm9NcXpsS21nTVEiLCJpYXQiOjE3ODAyMjUwMTEsImV4cCI6MTc4MDIyNTA3MX0.uRzV1zuJQ28KAdi6l9JGZ8hhp5gIbltCUWgFAgDF3Pw","name":"Radio Comercial","codec":"MP3","bitrate":128,"country":"CV","clicks":3,"check":{"status":"ok","at":"2026-12-02T06:26:23Z"}},
+{"url":"https://stream.cvhosting.uk/listen/radio_atlantico/radio.mp3","name":"Radio Atlantico","codec":"MP3","bitrate":128,"country":"CV","clicks":2,"check":{"status":"ok","at":"2026-12-02T02:34:16Z"}},
+{"url":"https://dreamsiteradiocp4.com/proxy/rmcapover?mp=/stream","name":"Radio Maria - Cabo Verde","codec":"MP3","bitrate":128,"country":"CV","clicks":2,"check":{"status":"ok","at":"2026-12-02T03:30:35Z"}},
+{"url":"https://a3.asurahosting.com/listen/rcv/radio.mp3","name":"RCV Radio Cabo Verde direct","codec":"MP3","bitrate":320,"country":"CV","clicks":2,"check":{"status":"ok","at":"2026-12-02T00:34:26Z"}}
+]}

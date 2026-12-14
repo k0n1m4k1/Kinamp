@@ -1,0 +1,15 @@
+[package]
+name = "ext_tone"
+description = "Plugin externo de ejemplo (cdylib): ficheros .tone «Hz segundos» → seno"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+kinamp-core.workspace = true
+
+[build-dependencies]
+kinamp-winres = { path = "../../kinamp-winres" }

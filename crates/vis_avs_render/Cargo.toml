@@ -1,0 +1,27 @@
+[package]
+name = "vis_avs_render"
+description = "Renderizador de vis_avs (Vulkan con ash), proceso aparte de Kinamp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "vis_avs-render"
+path = "src/main.rs"
+
+[dependencies]
+vis_avs_proto = { path = "../vis_avs_proto" }
+# Vulkan: enlaces finos (MIT OR Apache-2.0), sin código C; `loaded` abre vulkan-1.dll /
+# libvulkan.so.1 en tiempo de ejecución con libloading (ya en el árbol). Sin `debug` (Debug
+# de todos los tipos: solo tiempo de compilación).
+ash = { version = "0.38", default-features = false, features = ["loaded", "std"] }
+# Ya en el árbol (kinamp-app): ventana de pantalla completa.
+winit = "0.30"
+# Ya en el árbol (kinamp-app): rasterizar el título de lo que suena para los efectos.
+fontdue = "0.9"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[build-dependencies]
+kinamp-winres = { path = "../kinamp-winres" }

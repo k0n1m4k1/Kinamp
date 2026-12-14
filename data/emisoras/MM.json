@@ -1,0 +1,9 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://cherry.akiyaresearch.com:444/stream/89/","name":"Cherry FM","codec":"MP3","bitrate":48,"country":"MM","community":"Ayeyarwady","clicks":27,"check":{"status":"ok","at":"2026-12-02T02:34:12Z"}},
+{"url":"https://stream.zeno.fm/og9btsnj00tuv","name":"Padamyar FM","codec":"MP3","bitrate":128,"country":"MM","clicks":18,"check":{"status":"ok","at":"2026-12-02T06:04:23Z"}},
+{"url":"https://tinyurl.com/Antenna-Web-Birmania","name":"Antenna Web Birmania","codec":"MP3","bitrate":320,"genre":"mm, myanmar, rest-asia","country":"MM","community":"Myanmar","clicks":16,"check":{"status":"ok","at":"2026-12-02T06:08:01Z"}},
+{"url":"https://edge.mixlr.com/channel/nmtev","name":"MandalayFM","codec":"MP3","country":"MM","clicks":12,"check":{"status":"ok","at":"2026-12-02T01:17:13Z"}},
+{"url":"https://listen.radioking.com/radio/681745/stream/746185","name":"Bluegrass Radio","codec":"MP3","bitrate":128,"genre":"mm, myanmar, rest-asia","country":"MM","community":"Myanmar","clicks":11,"check":{"status":"ok","at":"2026-12-02T06:09:59Z"}},
+{"url":"https://server32349.streamplus.de/?type=http&nocache=227","name":"DWG Radio Burmese","codec":"MP3","bitrate":96,"genre":"mm, myanmar, rest-asia","country":"MM","community":"Myanmar","clicks":8,"check":{"status":"ok","at":"2026-12-02T06:13:08Z"}},
+{"url":"http://server32349.streamplus.de/;?type=http&#038;nocache=227","name":"DWG Radio Bumese","codec":"MP3","bitrate":96,"genre":"christian, gospel","country":"MM","clicks":6,"check":{"status":"ok","at":"2026-12-02T11:06:48Z"}}
+]}

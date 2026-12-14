@@ -1,0 +1,8 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://live.offshoreradio.net/listen/offshore_radio/radio.mp3","name":"Offshore Radio","codec":"MP3","bitrate":192,"genre":"classic rock, hard rock, rock, seychelles, soft rock","country":"SC","clicks":8,"check":{"status":"ok","at":"2026-12-02T01:52:27Z"}},
+{"url":"https://streaming.fabrik.fm/radyo-sesel/echocast/audio/index.m3u8","name":"SBC Radyo Sesel","genre":"creole, news, seychelles, talk","country":"SC","community":"Mahé","clicks":5,"check":{"status":"ok","at":"2026-12-02T09:53:35Z"}},
+{"url":"https://cc6.beheerstream.com/proxy/radio078?mp=%2Fstream","name":"Radio 078","codec":"MP3","bitrate":320,"genre":"africa, sc, seychelles","country":"SC","community":"Seychelles","clicks":3,"check":{"status":"ok","at":"2026-12-02T08:43:23Z"}},
+{"url":"https://tinyurl.com/AntennaWebVictoria","name":"Antenna Web Victoria","codec":"MP3","bitrate":320,"genre":"africa, sc, seychelles","country":"SC","community":"Seychelles","clicks":2,"check":{"status":"ok","at":"2026-12-02T08:23:09Z"}},
+{"url":"https://stream.radio.co/sb947e1883/listen","name":"Inside Seychelles","codec":"MP3","bitrate":128,"genre":"africa, sc, seychelles","country":"SC","community":"Seychelles","clicks":1,"check":{"status":"ok","at":"2026-12-02T08:38:08Z"}},
+{"url":"https://streaming.fabrik.fm/paradise-fm/echocast/audio/index.m3u8","name":"SBC Paradise FM - Seychelles Best Mix","genre":"contemporary, creole","country":"SC","clicks":0,"check":{"status":"ok","at":"2026-12-01T23:54:34Z"}}
+]}

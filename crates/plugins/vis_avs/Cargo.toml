@@ -1,0 +1,25 @@
+[package]
+name = "vis_avs"
+description = "Visualización AVS (fase 0): lanza y vigila el renderizador Vulkan vis_avs-render en otro proceso"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# cdylib → plugins/<nombre>.dll|lib<nombre>.so (carga en tiempo de ejecución); rlib → tests.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kinamp-core.workspace = true
+vis_avs_proto = { path = "../../vis_avs_proto" }
+
+[target.'cfg(unix)'.dependencies]
+# Ya en el árbol: prctl(PR_SET_PDEATHSIG) en el hijo.
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# Misma versión que winit 0.30 (ya en el árbol): Job Object con KILL_ON_JOB_CLOSE.
+windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+[build-dependencies]
+kinamp-winres = { path = "../../kinamp-winres" }

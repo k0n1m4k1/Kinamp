@@ -1,0 +1,12 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://usa7.fastcast4u.com/proxy/hot97svg?mp=/1","name":"Hot 97.1 FM SVG","codec":"MP3","bitrate":320,"genre":"hits, soca","country":"VC","community":"Kingstown","clicks":8,"check":{"status":"ok","at":"2026-12-02T09:51:20Z"}},
+{"url":"https://us1.carihost.com:2020/stream/NBCSVG/","name":"NBC Radio SVG","codec":"MP3","bitrate":128,"genre":"calypso, carnival, current affairs, hip-hop, international news","country":"VC","community":"Richmond Hill, Kingstown","clicks":6,"check":{"status":"ok","at":"2026-12-02T03:29:15Z"}},
+{"url":"http://hestia2.cdnstream.com/1301_128","name":"Reggae141","codec":"MP3","bitrate":128,"genre":"reggae","country":"VC","clicks":4,"check":{"status":"ok","at":"2026-12-02T05:57:08Z"}},
+{"url":"http://us1.carihost.com:8380/stream","name":"BDS NICE RADIO SVG","codec":"MP3","bitrate":128,"country":"VC","clicks":3,"check":{"status":"ok","at":"2026-12-02T00:22:00Z"}},
+{"url":"https://ec3.yesstreaming.net:4245/stream","name":"Old School 94.1 FM","codec":"AAC","bitrate":128,"genre":"80s, 90s, dance, disco, gospel","country":"VC","community":"Kingstown","clicks":3,"check":{"status":"ok","at":"2026-12-02T02:42:33Z"}},
+{"url":"https://stream.zeno.fm/5ugy5k31qf9uv","name":"SVG West Radio","codec":"MP3","bitrate":96,"genre":"vincy","country":"VC","clicks":2,"check":{"status":"ok","at":"2026-12-02T03:42:48Z"}},
+{"url":"https://streaming.radio.co/sdf4651481/listen","name":"Sweet Radio SVG","codec":"MP3","genre":"calypso, country, dancehall, jazz, r&b","country":"VC","clicks":2,"check":{"status":"ok","at":"2026-12-02T08:51:19Z"}},
+{"url":"https://radio.sttreams.cc/listen/cariloveradio/radio.mp3","name":"Caribbean Love Radio","codec":"MP3","bitrate":128,"genre":"love songs","country":"VC","clicks":1,"check":{"status":"ok","at":"2026-12-02T08:07:26Z"}},
+{"url":"https://video1.getstreamhosting.com:2000/stream/8260","name":"WE FM 99.9 SVG","codec":"MP3","bitrate":128,"genre":"community radio, entertainment, information, national development, news","country":"VC","community":"Lower Questelles","clicks":1,"check":{"status":"ok","at":"2026-12-02T03:33:43Z"}},
+{"url":"https://video1.getstreamhosting.com:8388/stream","name":"Magic 103.7 FM SVG","codec":"MP3","bitrate":100,"genre":"hip-hop, oldies, pop, reggae, today's hits","country":"VC","community":"Dorsetshire Hill Road, Kingstown","clicks":0,"check":{"status":"ok","at":"2026-12-02T01:17:09Z"}}
+]}

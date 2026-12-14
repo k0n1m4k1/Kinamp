@@ -1,0 +1,11 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://radiostreamcast.com/listen/paradise_radio/radio.mp3","name":"Paradise Radio","codec":"MP3","bitrate":320,"genre":"24/7, dance, disco","country":"KY","community":"grand cayman island","clicks":7,"check":{"status":"ok","at":"2026-12-02T13:09:11Z"},"alt":["https://www.radiostreamcast.com/listen/paradise_radio/radio.mp3"]},
+{"url":"https://rooster101-hurleysmedia.radioca.st/stream","name":"Rooster 101","codec":"MP3","bitrate":192,"genre":"country","country":"KY","community":"319 Shedden Rd, George Town","clicks":7,"check":{"status":"ok","at":"2026-12-02T16:27:12Z"}},
+{"url":"https://ice23.securenetsystems.net/BOBO891","name":"Bobo 103.1 FM","codec":"AAC","bitrate":64,"genre":"bbc world service, community radio, local news, news, talk","country":"KY","community":"Grand Cayman","clicks":5,"check":{"status":"ok","at":"2026-12-02T01:22:50Z"}},
+{"url":"https://stream.aiir.com/u1txyphty98uv","name":"Rewind 94.9","codec":"AAC","bitrate":64,"genre":"2000s, 70s, 80s, 90s, classic hits","country":"KY","community":"Grand Cayman","clicks":4,"check":{"status":"ok","at":"2026-12-02T00:49:48Z"}},
+{"url":"https://iriefm-hurleysmedia.radioca.st/stream?_=912521","name":"Island FM - The Rhythm Of Cayman","codec":"MP3","bitrate":192,"country":"KY","clicks":2,"check":{"status":"ok","at":"2026-12-02T09:09:49Z"}},
+{"url":"https://ice41.securenetsystems.net/BIGFISH","name":"Big Fish 95.5FM","codec":"AAC+","bitrate":128,"country":"KY","clicks":1,"check":{"status":"ok","at":"2026-12-02T10:08:06Z"}},
+{"url":"https://streaming.live365.com/a95088","name":"NRG Radio345","codec":"MP3","bitrate":192,"genre":"afrobeats, dancehall, latin urban, reggaeton, soca","country":"KY","community":"Grand Cayman","clicks":1,"check":{"status":"ok","at":"2026-12-02T08:59:03Z"}},
+{"url":"https://ice23.securenetsystems.net/X1071?playSessionID=C8803655-9BCC-E3A9-EB64CD924FCD83A6","name":"X107.1","codec":"AAC","bitrate":64,"genre":"pop","country":"KY","clicks":1,"check":{"status":"ok","at":"2026-12-01T22:07:06Z"}},
+{"url":"https://z99-hurleysmedia.radioca.st/stream","name":"Z99 Grand Cayman","codec":"MP3","bitrate":192,"country":"KY","clicks":1,"check":{"status":"ok","at":"2026-12-02T09:28:38Z"}}
+]}

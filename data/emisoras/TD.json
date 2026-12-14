@@ -1,0 +1,5 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://listen.radioking.com/radio/716657/stream/782342","name":"Manara FM","codec":"MP3","bitrate":128,"genre":"africa, chad, td","country":"TD","community":"Chad","clicks":16,"check":{"status":"ok","at":"2026-12-02T08:38:07Z"}},
+{"url":"https://strhls.streamakaci.tv/str_tchad_radio/str_tchad_radio/icecast.audio?fbclid=IwAR32Ir_eHaV-HSrh46OVT_VeTZt5KoNggoq8qzeSiAeZTJNBKKUtsSNUtcY","name":"Radio Tchad","codec":"MP3","bitrate":125,"genre":"african music","country":"TD","clicks":11,"check":{"status":"ok","at":"2026-12-02T06:25:19Z"}},
+{"url":"https://tinyurl.com/AntennaWebCiad","name":"Antenna Web N'Djamena","codec":"MP3","bitrate":320,"genre":"africa, chad, td","country":"TD","community":"Chad","clicks":2,"check":{"status":"ok","at":"2026-12-02T08:23:10Z"}}
+]}

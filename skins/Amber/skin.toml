@@ -1,0 +1,32 @@
+# Skin de ejemplo: LCD ámbar sobre negro. Solo redefine lo que cambia;
+# el resto se hereda del skin integrado (Graphite).
+[meta]
+name = "Amber"
+author = "Kinamp"
+version = "1"
+description = "LCD ámbar, paneles negros"
+
+[colors]
+window_bg = "#0c0b09"
+panel_bg = "#1a1814"
+panel_border = "#3a342a"
+title_bg = "#26221b"
+title_text = "#d9b26a"
+lcd_bg = "#0a0702"
+lcd_text = "#ffb000"
+lcd_dim = "#6b4a00"
+lcd_accent = "#ffd27a"
+button_bg = "#3a352c"
+button_hover = "#4a4438"
+button_active = "#6b4a00"
+slider_fill = "#c88a00"
+spectrum_low = "#ffb000"
+spectrum_high = "#ff4a1a"
+eq_curve = "#ffb000"
+eq_grid = "#2a2010"
+playlist_bg = "#0a0702"
+playlist_text = "#ffb000"
+playlist_selected_bg = "#4a3300"
+
+[metrics]
+corner_radius = 1.0

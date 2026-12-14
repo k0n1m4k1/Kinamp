@@ -1,0 +1,23 @@
+[package]
+name = "out_disk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# cdylib → plugins/<nombre>.dll|lib<nombre>.so (carga en tiempo de ejecución); rlib → tests.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Ya en el árbol (in_spotify): hora local para el sufijo de nombres repetidos.
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+flacenc = "0.5.1"
+kinamp-core.workspace = true
+kinamp-dsp = { path = "../../kinamp-dsp" }
+
+[dev-dependencies]
+# Ida y vuelta: lo escrito debe abrirlo el lector de Kinamp (symphonia).
+in_flac = { path = "../in_flac" }
+
+[build-dependencies]
+kinamp-winres = { path = "../../kinamp-winres" }

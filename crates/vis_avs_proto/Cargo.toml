@@ -1,0 +1,16 @@
+[package]
+name = "vis_avs_proto"
+description = "Protocolo de memoria compartida entre el plugin vis_avs (Kinamp) y su renderizador"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+
+[target.'cfg(unix)'.dependencies]
+# Ya en el árbol (kinamp-app, cpal/alsa): shm_open + mmap.
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# Misma versión que winit 0.30 (ya en el árbol): CreateFileMappingW / MapViewOfFile.
+windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Memory"] }

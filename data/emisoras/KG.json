@@ -1,0 +1,10 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://ice.coldstar.online/low.mp3","name":"Coldstar Radio (low quality)","codec":"MP3","genre":"deep, house, progressive, techno, trance","country":"KG","clicks":14,"check":{"status":"ok","at":"2026-12-02T08:49:35Z"}},
+{"url":"https://cdn.radioplayer.kg:8443/hitfm64","name":"Hit FM","codec":"AAC","bitrate":56,"genre":"kg, kyrgyzstan, rest-asia","country":"KG","community":"Kyrgyzstan","clicks":10,"check":{"status":"ok","at":"2026-12-02T06:16:24Z"}},
+{"url":"https://cdn.radioplayer.kg:8443/obondoru64","name":"Кыргызстан Обондору (Kyrgyzstan Obondoru)","codec":"AAC","bitrate":56,"country":"KG","clicks":7,"check":{"status":"ok","at":"2026-12-01T23:59:37Z"}},
+{"url":"https://ice.coldstar.online/high.mp3","name":"Coldstar Radio (high quality)","codec":"MP3","genre":"deep, house, progressive, techno, trance","country":"KG","clicks":4,"check":{"status":"ok","at":"2026-12-02T03:50:04Z"}},
+{"url":"https://radio.tumar.fm:8005/stream","name":"Радио Тумар FM (Radio Tumar FM)","codec":"MP3","bitrate":128,"country":"KG","clicks":4,"check":{"status":"ok","at":"2026-12-02T06:37:06Z"}},
+{"url":"https://cdn.radioplayer.kg:8443/europa64","name":"Europa Plus Kyrgyzstan","codec":"AAC","bitrate":56,"genre":"hits, music, pop","country":"KG","community":"Bishkek","clicks":3,"check":{"status":"ok","at":"2026-12-01T23:56:36Z"}},
+{"url":"https://liveradio.utrk.kg/1radio","name":"Биринчи Radio","codec":"MP3","country":"KG","clicks":3,"check":{"status":"ok","at":"2026-12-01T23:39:50Z"}},
+{"url":"https://cdn.radioplayer.kg:8443/suiunchu64","name":"Сүйүнчү FM (Suiunchu FM)","codec":"AAC","bitrate":56,"country":"KG","clicks":3,"check":{"status":"ok","at":"2026-12-02T02:26:59Z"}}
+]}

@@ -1,0 +1,6 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://sonic.mediacp.eu/8040/;","name":"Radio Biwi Inter","codec":"MP3","bitrate":128,"country":"BF","community":"Groupe BZ","clicks":8,"check":{"status":"ok","at":"2026-12-01T22:23:04Z"}},
+{"url":"https://stream.zeno.fm/s2ypmeg0cf9uv","name":"Horizon FM Koudougou","codec":"MP3","bitrate":128,"genre":"african music","country":"BF","clicks":5,"check":{"status":"ok","at":"2026-12-02T03:48:25Z"}},
+{"url":"https://stream.zeno.fm/v3ddfda0cf9uv","name":"Radio Balafon 102.7 Bobo-Dioulasso","codec":"MP3","bitrate":128,"genre":"african music","country":"BF","clicks":5,"check":{"status":"ok","at":"2026-12-02T00:24:08Z"}},
+{"url":"https://stream.zeno.fm/0945crn4bf9uv","name":"Horizon FM 104.4 Ouagadougou","codec":"MP3","bitrate":128,"genre":"african music","country":"BF","clicks":4,"check":{"status":"ok","at":"2026-12-02T00:40:46Z"}}
+]}

@@ -1,0 +1,64 @@
+[package]
+name = "kinamp-app"
+description = "Kinamp: reproductor de audio (GUI + CLI)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "kinamp"
+path = "src/main.rs"
+
+[[bin]]
+name = "kinamp-cli"
+path = "src/cli.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+kinamp-core.workspace = true
+kinamp-stations.workspace = true
+kinamp-dsp.workspace = true
+kinamp-engine.workspace = true
+# Todos los plugins son cdylib de plugins/ (carga en tiempo de ejecución, extplug.rs).
+rfd = "0.18.0"
+
+serde = { version = "1.0.229", features = ["derive"] }
+toml = "1.2.3"
+kinamp-skin.workspace = true
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+# Editor de etiquetas (ID3v2, Vorbis comments, MP4, APE, RIFF INFO; portadas). MIT OR Apache-2.0.
+lofty = "0.22"
+
+fontdue = "0.9"
+# Ya en el árbol (out_disk): fecha local del historial de «¿Qué suena?».
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+winit = "0.30"
+softbuffer = "0.4"
+
+# Controles multimedia del sistema: SMTC (Windows: panel de volumen, pantalla de bloqueo,
+# teclas multimedia), MPRIS (Linux, por D-Bus con zbus: sin libdbus) y Now Playing (macOS). MIT.
+souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
+
+# Ya en el árbol (in_http, misc_audd): HTTPS a LRCLIB (letras) con rustls + graviola (sin
+# compilador C) y lectura de su JSON.
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls-graviola = "0.4"
+webpki-roots = "1"
+serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+# Ya en el árbol (cpal/alsa): dlopen para plugins externos.
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# Ya en el árbol por winit 0.30 (misma versión): bandeja del sistema. Gdi y Dwm (área de
+# trabajo, esquinas y opacidad del aviso de pista) ya los activa winit: 0 código nuevo compilado.
+windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Console", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm"] }
+# Ya en el árbol (mf_common, out_wasapi, souvlaki): ITaskbarList3 (botones de la miniatura y
+# progreso en la barra de tareas).
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_System_Com", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading"] }
+
+[build-dependencies]
+kinamp-winres = { path = "../kinamp-winres" }

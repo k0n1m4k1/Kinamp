@@ -1,0 +1,5 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://a12.asurahosting.com/listen/mapholi_fm/radio.mp3?1756077409753=","name":"Mapholi Fm","codec":"MP3","bitrate":96,"genre":"africa, lesotho, ls","country":"LS","community":"Lesotho","clicks":6,"check":{"status":"ok","at":"2026-12-02T08:38:04Z"}},
+{"url":"https://tinyurl.com/AntennaWebMaseru","name":"Antenna Web Maseru","codec":"MP3","bitrate":320,"genre":"africa, lesotho, ls","country":"LS","community":"Lesotho","clicks":4,"check":{"status":"ok","at":"2026-12-02T08:23:01Z"}},
+{"url":"https://dreamsiteradioplayer.it/wf/wflesotho/?pl=winamp&c=Radio%20Maria%20Lesotho","name":"Radio Maria Lesotho","codec":"AAC+","bitrate":52,"country":"LS","clicks":3,"check":{"status":"ok","at":"2026-12-02T07:06:05Z"}}
+]}

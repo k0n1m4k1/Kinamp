@@ -1,0 +1,21 @@
+[package]
+name = "misc_audd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# cdylib → plugins/<nombre>.dll|lib<nombre>.so (carga en tiempo de ejecución); rlib → tests.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kinamp-core.workspace = true
+# Ya en el árbol (in_http, kinamp-stations): HTTPS con rustls + graviola (sin compilador C) y
+# lectura de la respuesta JSON de AudD.
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls-graviola = "0.4"
+webpki-roots = "1"
+serde_json = "1"
+
+[build-dependencies]
+kinamp-winres = { path = "../../kinamp-winres" }

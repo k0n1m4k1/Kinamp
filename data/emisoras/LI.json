@@ -1,0 +1,8 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://tinyurl.com/AntennaWebLiechtenstein","name":"Antenna Web Liechtenstein","codec":"MP3","bitrate":320,"genre":"li, liechtenstein, rest-world","country":"LI","community":"Liechtenstein","clicks":3,"check":{"status":"ok","at":"2026-12-02T14:00:21Z"}},
+{"url":"https://stream.laut.fm/firsthits","name":"FirstHits","codec":"MP3","bitrate":128,"genre":"li, liechtenstein, rest-world","country":"LI","community":"Liechtenstein","clicks":3,"check":{"status":"ok","at":"2026-12-02T14:00:23Z"}},
+{"url":"https://tinyurl.com/Antenna-Web-Vaduz","name":"Antenna Web Vaduz","codec":"MP3","bitrate":320,"genre":"li, liechtenstein, rest-world","country":"LI","community":"Liechtenstein","clicks":2,"check":{"status":"ok","at":"2026-12-02T14:00:23Z"}},
+{"url":"https://campusradioli.out.airtime.pro/campusradioli_a","name":"Campus Radio","codec":"MP3","bitrate":64,"genre":"li, liechtenstein, rest-world","country":"LI","community":"Liechtenstein","clicks":2,"check":{"status":"ok","at":"2026-12-02T14:00:24Z"}},
+{"url":"https://radiostream.radiobutler.com/7e9d5eb6-9249-4c7a-9f1c-6d4b9c7a48a8","name":"Radio Vaterland","codec":"MP3","country":"LI","clicks":2,"check":{"status":"ok","at":"2026-12-02T01:55:19Z"}},
+{"url":"https://stream.radio2go.li/","name":"Radio 2Go","codec":"AAC","genre":"eclectic programming","country":"LI","clicks":1,"check":{"status":"ok","at":"2026-12-03T00:36:33Z"}}
+]}

@@ -1,0 +1,13 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"http://netvarp.kringvarp.fo:443/uvhm","name":"Kringvarp Føroya (KVF)","codec":"MP3","bitrate":192,"genre":"faroe islands, national, news, public service","country":"FO","clicks":14,"check":{"status":"ok","at":"2026-12-02T02:06:41Z"}},
+{"url":"https://liveradio.stream.fo/listen/nordlysid/web","name":"Norðlýsið","codec":"MP3","bitrate":128,"genre":"klaksvík, local radio, nordlysid","country":"FO","clicks":4,"check":{"status":"ok","at":"2026-12-02T09:19:46Z"}},
+{"url":"https://stream-secure.midlar.fo/fm1-128","name":"FM1 88,7","codec":"MP3","bitrate":128,"country":"FO","clicks":3,"check":{"status":"ok","at":"2026-12-02T02:05:05Z"}},
+{"url":"https://high.lindin.fo/","name":"Lindin: Kristiligt Kringvarp","codec":"AAC+","bitrate":64,"country":"FO","clicks":3,"check":{"status":"ok","at":"2026-12-02T16:21:02Z"}},
+{"url":"http://lindinlow.stream.fo:8000/high","name":"FM98,7","codec":"AAC","bitrate":128,"country":"FO","clicks":2,"check":{"status":"ok","at":"2026-12-02T03:54:04Z"}},
+{"url":"https://stream-secure.midlar.fo/voxpop-128","name":"VoxPop","codec":"MP3","bitrate":128,"genre":"dance, electronic, electronic dance music, pop, pop dance","country":"FO","clicks":2,"check":{"status":"ok","at":"2026-12-02T04:39:15Z"}},
+{"url":"https://streaming.radio.co/s4d14b9fcc/listen","name":"Aldan: Hitt Radio","codec":"MP3","bitrate":320,"country":"FO","clicks":1,"check":{"status":"ok","at":"2026-12-02T07:08:38Z"}},
+{"url":"http://stream.midlar.fo/fm1-128","name":"FM 1","codec":"MP3","bitrate":128,"country":"FO","clicks":1,"check":{"status":"ok","at":"2026-12-02T05:43:35Z"}},
+{"url":"http://netvarp.kringvarp.fo:4443/kvf2_2","name":"KVF2","codec":"MP3","bitrate":192,"country":"FO","clicks":1,"check":{"status":"ok","at":"2026-12-02T14:29:25Z"}},
+{"url":"https://lurta.sjey.fo/high_aac","name":"Sjey: Kristiligt Radio","codec":"AAC+","bitrate":128,"genre":"christian, faroe islands, religious","country":"FO","clicks":1,"check":{"status":"ok","at":"2026-12-02T00:42:48Z"}},
+{"url":"http://netvarp.kringvarp.fo:4443/tingvarp","name":"KVF - Tingvarp","codec":"MP3","bitrate":96,"country":"FO","clicks":0,"check":{"status":"ok","at":"2026-12-02T04:31:02Z"}}
+]}

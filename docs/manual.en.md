@@ -1,0 +1,564 @@
+# Kinamp manual
+
+[Castellano](manual.md) · **English**
+
+Kinamp is an audio player written in Rust, with the look and the skins of classic Winamp, a
+precision parametric equalizer, GPU visualizations, Internet radio and a plugin system. This
+manual covers version 1.0 for Windows and Linux; the macOS build is experimental. Kinamp is
+native, with its own audio engine, and it collects no data: see
+[Privacy and connections](#privacy-and-connections).
+
+![Kinamp with the main window, the equalizer, the playlist and the AVS visualization](img/hero.png)
+
+## Installation
+
+Kinamp is **portable**: there is no installer and it needs no administrator rights, and
+[uninstalling it](#uninstalling) is deleting its folder. Download the zip for your system from
+[Releases](https://github.com/k0n1m4k1/Kinamp/releases/latest), unpack it anywhere (a USB stick
+works too) and run `kinamp`.
+
+| System | File | Executable |
+|---|---|---|
+| Windows 10/11 x64 | `Kinamp-<version>-win-x64.zip` | `Kinamp\kinamp.exe` |
+| Linux x64 (Ubuntu 24.04 or similar) | `Kinamp-<version>-linux-x64.zip` | `Kinamp/kinamp` |
+| macOS, Apple Silicon (experimental) | `Kinamp-<version>-macos-arm64.zip` | `Kinamp/kinamp` |
+| macOS, Intel (experimental) | `Kinamp-<version>-macos-x64.zip` | `Kinamp/kinamp` |
+
+The folder contains:
+
+| Item | Contents |
+|---|---|
+| `kinamp` / `kinamp.exe` | the player |
+| `kinamp-cli` | the command line (see [Command line](#command-line)) |
+| `plugins/` | formats, outputs, effects, visualization and services |
+| `skins/` | classic `.wsz` skins |
+| `data/emisoras/` | the station catalog, one JSON file per country |
+| `intro.mp3` | the first-run intro |
+| `LEEME.txt` | release notes (in Spanish) |
+| `LICENSE.txt`, `NOTICE.md`, `THIRD-PARTY-LICENSES.txt` | Kinamp's license (AGPL-3.0), third-party and trademark notices, and library licenses |
+
+### Windows
+
+Nothing else is needed. The executable is not code-signed yet: the first time, SmartScreen may
+warn you ("Windows protected your PC"). See [Troubleshooting](#troubleshooting).
+
+### Linux
+
+System libraries it uses (Ubuntu 24.04 ships most of them):
+
+```
+sudo apt install libasound2t64 libssl3t64          # audio (ALSA/PipeWire) and Spotify
+sudo apt install mesa-vulkan-drivers               # AVS visualization (or your GPU driver)
+sudo apt install wl-clipboard xclip                # clipboard (Wayland / X11)
+sudo apt install ffmpeg fluid-soundfont-gm         # optional: mms/rtsp and a SoundFont for MIDI
+```
+
+Kinamp uses X11 (through XWayland on Wayland), because docked windows need to be positioned on
+screen. For the RTL-SDR dongle, see [FM radio](#fm-radio-with-rtl-sdr).
+
+### macOS (experimental)
+
+The macOS build is compiled on GitHub Actions and **has not been tested on a real Mac**. It is
+ad hoc signed, not developer-signed: if macOS refuses to open it, remove the quarantine flag
+from Terminal:
+
+```
+xattr -dr com.apple.quarantine /path/to/Kinamp
+```
+
+There is one zip for Apple Silicon and one for Intel. They do not include the AVS visualization
+(it draws with Vulkan, which macOS does not ship) or the audio CD, WMA, WASAPI and ALSA plugins;
+the rest of the program is the same.
+
+### Uninstalling
+
+Kinamp installs nothing in the system: it has no services and no scheduled tasks, and it never
+asks for administrator rights. To remove it:
+
+1. If you pressed "Register file types", press "Unregister" first, in Preferences → General.
+   It is the only thing Kinamp writes outside its own folders, and only if you ask: a few keys
+   in your user's registry on Windows (`HKEY_CURRENT_USER`), or `kinamp.desktop` and the icon in
+   `~/.local/share` on Linux.
+2. Delete the Kinamp folder. The settings go with it, because they are stored next to the
+   executable.
+3. Only if that folder was not writable (for example, inside "Program Files"), the settings are
+   in `%APPDATA%\Kinamp` on Windows or `~/.config/kinamp` on Linux and macOS: delete that too.
+   Preferences → General shows which one is in use.
+
+Any recordings you made stay where you saved them (by default, `Music/Kinamp`).
+
+## First run
+
+- **Intro.** The first time (while `config.toml` does not exist yet), if you open no file,
+  `intro.mp3` plays, like the Winamp demo. It never plays again.
+- **Language.** Chosen from the system language: Spanish on a Spanish system, English otherwise.
+  Change it in Preferences → General → "Language".
+- **Single instance.** If Kinamp is already open, opening another file ("Open with",
+  double-click) sends it to the existing window.
+- **File associations.** Kinamp does not register itself. Preferences → General → "Register file
+  types" adds it to "Open with" and to the system's default apps list, without making itself the
+  default. If you move the folder, register again.
+- **Adding music.** Drag files or folders onto any window, press <kbd>L</kbd> or use the eject button.
+
+## Windows
+
+Kinamp has three main windows that dock to each other as in classic Winamp:
+
+| Window | What it shows | Show or hide |
+|---|---|---|
+| Main | transport, time, title, spectrum, volume, balance, kbps, kHz, BPM | always |
+| Equalizer | 10 sliders, the real filter curve, ON, AUTO and PRESETS | <kbd>Alt</kbd>+<kbd>G</kbd> |
+| Playlist | the tracks and their length | <kbd>Alt</kbd>+<kbd>E</kbd> |
+
+There are also: Radio (<kbd>Alt</kbd>+<kbd>R</kbd>), AVS visualization
+(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>), Preferences (<kbd>Ctrl</kbd>+<kbd>P</kbd>), the
+parametric equalizer editor, the tag editor (<kbd>Alt</kbd>+<kbd>3</kbd>) and "About".
+
+- **Moving and docking.** Dragging the main window moves the whole docked group. Windows snap
+  together when brought close.
+- **Compact mode.** Double-click the title bar of the main window, the equalizer or the playlist
+  to collapse it to a single bar.
+- **Size.** The playlist, the radio and the visualization resize from the bottom-right corner.
+  The overall zoom (1× to 4×, or automatic) is in Preferences → Skins.
+- **Main menu.** The ☰ button, the "O" button or a right-click on the main window.
+- **Main window.** The wheel changes the volume. Clicking the time toggles elapsed and remaining.
+  Clicking the spectrum cycles spectrum, oscilloscope and off. The O-A-I-D-V side buttons open
+  the menu, toggle "always on top", show the file info, and change the zoom and the visualizer mode.
+- **Track change notification.** A notification with the cover, title and artist appears when the
+  track changes while Kinamp is not in the foreground. Configure it in Preferences → General.
+- **Windows (the OS).** Previous, pause and next buttons on the taskbar thumbnail, progress on the
+  taskbar button and, with "Close to the system tray" enabled, a tray icon with its own menu.
+- **System media controls.** Media keys and the system panel (SMTC on Windows, MPRIS on Linux,
+  Now Playing on macOS) control Kinamp.
+
+## Keyboard shortcuts
+
+Shortcuts work in every Kinamp window, except while you are typing in a text field.
+
+### Playback
+
+| Key | Action |
+|---|---|
+| <kbd>Z</kbd> | Previous track |
+| <kbd>X</kbd> | Play |
+| <kbd>C</kbd> or <kbd>Space</kbd> | Pause |
+| <kbd>V</kbd> | Stop |
+| <kbd>B</kbd> | Next track |
+| <kbd>←</kbd> / <kbd>→</kbd> | Seek 5 s back or forward |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | Volume ±2 % (in the playlist they move the selection) |
+| <kbd>S</kbd> | Shuffle on/off |
+| <kbd>R</kbd> | Repeat: off → list → track |
+
+### Opening and windows
+
+| Key | Action |
+|---|---|
+| <kbd>L</kbd> | Open files (replaces the playlist) |
+| <kbd>Alt</kbd>+<kbd>L</kbd> | Open folder |
+| <kbd>Ctrl</kbd>+<kbd>L</kbd> | Open the URL on the clipboard |
+| <kbd>Alt</kbd>+<kbd>R</kbd> | Internet radio (the RadioCast window) |
+| <kbd>Alt</kbd>+<kbd>G</kbd> | Show or hide the equalizer |
+| <kbd>Alt</kbd>+<kbd>E</kbd> | Show or hide the playlist |
+| <kbd>Alt</kbd>+<kbd>3</kbd> | Edit tags |
+| <kbd>Ctrl</kbd>+<kbd>P</kbd> | Preferences |
+| <kbd>Ctrl</kbd>+<kbd>R</kbd> | Record while playing |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | What's playing? (AudD) |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> | Show or hide the AVS visualization |
+| <kbd>Esc</kbd> | Close the open menu, dialog or editor |
+| <kbd>Ctrl</kbd>+<kbd>Q</kbd> | Exit |
+
+### Playlist
+
+| Key | Action |
+|---|---|
+| <kbd>↑</kbd> / <kbd>↓</kbd>, <kbd>PgUp</kbd> / <kbd>PgDn</kbd>, <kbd>Home</kbd> / <kbd>End</kbd> | Move the selection |
+| <kbd>Enter</kbd> | Play the selected track |
+| <kbd>Del</kbd> | Remove the selected tracks |
+| <kbd>Ctrl</kbd>+<kbd>A</kbd> | Select all |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd> | Copy the URL or path |
+
+### AVS visualization (window and full screen)
+
+| Key | Action |
+|---|---|
+| <kbd>Space</kbd> or <kbd>N</kbd> | Next effect (also <kbd>→</kbd> in full screen) |
+| <kbd>Backspace</kbd> or <kbd>P</kbd> | Previous effect (also <kbd>←</kbd> in full screen) |
+| <kbd>R</kbd> | Random effect |
+| <kbd>F</kbd> | Mark or unmark the effect as a favorite |
+| <kbd>[</kbd> / <kbd>]</kbd> | Shift the lyrics 0.5 s earlier or later |
+| <kbd>F11</kbd> or double-click | Full screen (<kbd>Esc</kbd> also leaves it) |
+
+### Other windows
+
+| Where | Key | Action |
+|---|---|---|
+| Radio | <kbd>Enter</kbd> | Search (or tune, in the FM view) |
+| Radio | <kbd>Ctrl</kbd>+<kbd>C</kbd> | Copy the station URL |
+| Tags | <kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> | Next or previous field |
+| Tags | <kbd>Enter</kbd> | Next field; on the last one, save |
+| Text fields | <kbd>Ctrl</kbd>+<kbd>V</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd> | Paste, select all |
+
+## Playlist
+
+- **Adding.** Drag files, folders or `.m3u`/`.m3u8` playlists; or use the ADD button (URL, folder,
+  files). Dropping them on the playlist itself adds them without interrupting playback.
+- **Selecting.** Click, <kbd>Ctrl</kbd>+click to toggle and <kbd>Shift</kbd>+click for a range.
+  Dragging the selected rows reorders them.
+- **Playing.** Double-click or <kbd>Enter</kbd>.
+- **Context menu** (right-click): file info, edit tags, copy URL or path, remove or crop the
+  selection, select all, invert selection, sort by title or by path, reverse or shuffle the list,
+  add files, a folder or a URL, and save or load the playlist (M3U/M3U8).
+- **Buttons.** ADD, REM (including removing entries whose file no longer exists), SEL, MISC
+  (sort, info, options) and LIST (new, save, load).
+- **On startup.** Kinamp remembers the playlist and, with "Resume" enabled (Preferences →
+  Playback), Play continues the last track where it stopped.
+
+**Track transitions** (Preferences → Playback): gapless (the default) or a crossfade of 0.5 to
+12 s. **Volume normalization**: ReplayGain 2.0 (EBU R128) per track or per album, off by default;
+it measures tracks that carry no value.
+
+## Equalizer
+
+The equalizer is an FIR filter computed from parametric bands, with linear or minimum phase. The
+10 sliders in the window are a quick way to reach those bands.
+
+- **Sliders.** Drag to change the gain; double-click returns it to 0 dB; the wheel adjusts
+  ±0.5 dB (±0.1 dB with <kbd>Shift</kbd>).
+- **ON** enables the equalizer. **AUTO** lowers the preamp by the peak of the curve, to avoid clipping.
+- **PRESETS.** Flat, Bass boost, Treble boost, Loudness, Rock, Pop, Classical, Vocal and Small
+  speakers; you can save the current curve as a user preset.
+
+### Parametric editor
+
+![Parametric equalizer editor](img/eq-editor.png)
+
+Open it by clicking the curve, right-clicking a slider or from the main menu.
+
+- Drag a point to change its frequency and gain (finer with <kbd>Shift</kbd>).
+- The wheel over the graph changes the band's Q.
+- Double-click an empty spot to create a band; right-click a point to delete it.
+- Band types: peak, shelves, low-pass, high-pass, notch and band-pass.
+- Linear or minimum **phase**, and **taps** (filter length): more taps give more precision in
+  the bass at the cost of more latency.
+
+**Loudness** (Preferences → Equalizer): compensates bass and treble at low volume following the
+ISO 226:2003 contours; it can follow the volume control.
+
+## Effects (DSP)
+
+Preferences → Effects (DSP). The modules of the `dsp_koni` plugin form a chain that runs after
+the equalizer. All are off by default; reorder them with "Up" and "Down" and hear changes at once.
+
+| Module | What it is for |
+|---|---|
+| Crossfeed (bs2b) | mixes part of each channel into the other, for headphones |
+| Spatial (headphones) | speaker virtualizer for headphones |
+| Stereo width | narrows or widens the stereo image |
+| Compressor | reduces dynamic range, with lookahead |
+| Reverb (Freeverb) | adds a room |
+| Bass enhancer | reinforces the bass |
+| Exciter | adds treble harmonics |
+
+## AVS visualization
+
+![Four effects of the AVS visualization](img/avs-effects.jpg)
+
+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> opens a dockable window with 28 effects that react
+to bass, mids, treble, beats and the tempo (BPM) of what is playing. They are drawn on the GPU
+with Vulkan, in a separate process (`vis_avs-render`): if that process or the driver fails, the
+music keeps playing and the window says so.
+
+- **Effects.** Spectrum and oscilloscope, Trails, Radial spectrum, Tunnel, Starfield, Bass plasma,
+  Kaleidoscope, Fire, Neon marquee, Water ripples, Hypnotic spiral, Spectrum landscape,
+  Superscope, Glass marble, Spiral tower, Garden, Seabed and Highway; and ten in the MilkDrop
+  style (feedback of the previous frame with zoom, rotation and warp): Whirlpool, Liquid mirror,
+  Nebula, Hypertunnel, Ink, Starburst, Julia fractal, Electric wave, Echo mosaic and Aurora.
+- **Title.** Shows the artist and title: never, on song change or always.
+- **Full screen.** <kbd>F11</kbd> or double-click; the pointer hides by itself.
+
+### Visualization menu
+
+Right-click the visualization (also in full screen):
+
+- Next, previous or random effect, and **Favorite (♥)**.
+- The list of the 28 effects.
+- **Favorites only**, **New effect on every song** and **Auto change every N s**.
+- Lyrics: show lyrics, look them up on LRCLIB and adjust the offset.
+- Title, full screen, **Always on top** and **FXAA smoothing**.
+- **Visualization settings…**: frames per second (30 by default), internal resolution, monitor
+  for full screen, bar and peak fall, trail persistence, motion blur and animation speed.
+
+## Synced lyrics
+
+With the visualization open, Kinamp shows the song's lyrics over it, line by line and in time.
+It looks for the lyrics, in this order, in:
+
+1. an `.lrc` file with the same name next to the track;
+2. lyrics embedded in the file's tags;
+3. its cache (`letras/` in the settings folder);
+4. [LRCLIB](https://lrclib.net), an open service with no sign-up, only if you turn on "Look up
+   lyrics on LRCLIB (Internet)". It is off by default; when on, the title, artist, album and
+   length are sent.
+
+Local lyrics (`.lrc` and tags) always work, offline.
+
+Only lyrics with timestamps are shown. If they run early or late, fix it with <kbd>[</kbd> and
+<kbd>]</kbd> (0.5 s per press); the offset is remembered for that song. Lyrics are not looked up
+for live stations. Both options are in the visualization menu.
+
+## Internet radio
+
+![The RadioCast window with the station directory](img/radio.png)
+
+<kbd>Alt</kbd>+<kbd>R</kbd> opens the radio window, **RadioCast**. The **Directory** searches a catalog shipped
+with the program: more than 62,000 stations from 234 countries, taken from
+[Radio Browser](https://www.radio-browser.info) and, for Spain, also from emisora.org.es.
+Searching makes no Internet queries.
+
+- **Search.** Type a name or a genre and press <kbd>Enter</kbd>. The "Country/region" field takes
+  codes ("ES", "US/Texas", "UK") and names. Empty shows the whole catalog.
+- **Filters.** Codec, minimum bitrate, sort order (popularity, name, bitrate, status) and "Hide dead".
+- **Play.** Double-click, or "Play". "Add to list" puts it on the playlist.
+- **Favorites.** The star marks a station; you can group them in your own categories.
+- **Check.** Connects to the marked stations (or the first 300) and shows which ones answer.
+  "Remove dead" cleans up your favorites.
+- **Your own stations.** To add, fix or hide stations, edit `emisoras.json` in the settings folder
+  (same format as the catalog; `"hidden": true` hides one).
+
+Kinamp plays Icecast and SHOUTcast (with the live song title), HLS (`.m3u8`), `.pls`/`.m3u`
+playlists and remote files over HTTP(S); also `mms://` and `rtsp://` (these need FFmpeg on Linux
+and macOS). Open any address by copying it and pressing <kbd>Ctrl</kbd>+<kbd>L</kbd>.
+
+## Spotify
+
+In the RadioCast window, **Spotify: my playlists**. The first time, the browser opens for you to sign
+in; after that, double-click a playlist to load its tracks. You can also paste an
+open.spotify.com link or a `spotify:…` URI with <kbd>Ctrl</kbd>+<kbd>L</kbd>. The audio goes
+through Kinamp's equalizer and effects.
+
+- A **Premium** account is required.
+- Kinamp uses librespot, an **unofficial** client: Spotify does not endorse it and it may stop working.
+- There is no catalog search and no Spotify Connect.
+- Quality (Preferences → Input plugins → Spotify): automatic or Vorbis 320. "Sign out" deletes
+  the stored credentials.
+
+## FM radio with RTL-SDR
+
+With an RTL-SDR dongle (R820T, R820T2 or R828D tuners; the E4000 is not supported), the **FM
+radio (SDR)** view of the RadioCast window tunes broadcast FM, in stereo and with RDS.
+
+- **Scan band** sweeps 87.5–108 MHz and lists the stations found with their RDS name.
+- Type a frequency (`98.4`) and press <kbd>Enter</kbd> to tune; "−0.1" and "+0.1" move to the
+  neighbouring channel.
+- Settings in Preferences → Input plugins → FM radio: gain, ppm correction, de-emphasis (50 µs in
+  Europe, 75 µs in the Americas), filter width.
+
+**Windows:** install the WinUSB driver with [Zadig](https://zadig.akeo.ie) on "Bulk-In, Interface
+(Interface 0)". **Linux:** copy `rtl-sdr.rules` (included in the zip) to `/etc/udev/rules.d/` and
+blacklist the `dvb_usb_rtl28xxu` module (see `LEEME.txt`).
+
+## Audio CD, MIDI and modules
+
+- **Audio CD** (Windows and Linux): open `cdda://` with <kbd>Ctrl</kbd>+<kbd>L</kbd> to load the
+  whole disc, or `cdda://D/3` (Windows) or `cdda://sr0/3` (Linux) for one track. Titles come
+  from CD-Text (on Windows) or stay as "Track N"; to request them from gnudb (CDDB), turn on "Query CDDB (gnudb)" in the plugin
+  settings (it is off by default).
+- **MIDI** (`.mid`, `.kar`): three engines, in Preferences → Input plugins → MIDI: a `.sf2`
+  SoundFont (pick the file right there), the Windows GS Wavetable or a system MIDI port.
+- **Modules** `.mod`, `.xm`, `.s3m`, `.it`.
+
+File formats: MP3, FLAC, Ogg Vorbis, Opus, WAV, M4A/MP4 (AAC, ALAC), AAC and, on Windows, WMA.
+
+## Recording and converting to disk
+
+- **Record while playing** (<kbd>Ctrl</kbd>+<kbd>R</kbd>): playback continues and a copy of each
+  track is saved. The main window shows "REC". It always starts switched off.
+- **Convert without playing:** enable "Disk writer" in Preferences → Output plugins. Kinamp
+  writes the files faster than real time and shows the percentage.
+
+Formats: 16- or 24-bit FLAC and 16-, 24- or 32-bit (float) WAV. Each track goes to its own
+"Artist - Title" file, with its tags and cover; radio, one file per stream. The default folder is
+`Music/Kinamp` inside your home folder; change it in the "Disk writer" settings.
+
+## What's playing? (AudD)
+
+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> identifies the song that is playing, for example on
+a station that does not announce the title. It uses the [AudD](https://audd.io) service: create
+your account, copy your key and paste it in Preferences → Miscellaneous → AudD → "Configure…".
+
+Kinamp keeps the last few seconds of audio in memory (10 by default) and **only sends them when
+you ask**. The result appears in a notification and is logged in `identificadas.txt` ("View history").
+
+## Scrobbling: Last.fm and ListenBrainz
+
+The `misc_scrobble` plugin (Preferences → Miscellaneous) logs what you listen to.
+
+- **Last.fm.** Create your own API key at last.fm/api/account/create, enter the key and the secret
+  in the plugin settings and press "Authorize…": the browser opens for you to grant access.
+- **ListenBrainz.** Paste your user token.
+- A song is scrobbled when it is longer than 30 s and you have heard half of it or 4 minutes.
+  Radio is only scrobbled if you enable "Scrobble radio".
+- With no connection, scrobbles are stored and sent later.
+
+## Tag editor
+
+<kbd>Alt</kbd>+<kbd>3</kbd> or the playlist menu. It edits title, artist, album artist, album,
+year, track, disc, genre, composer, comment and cover (JPEG or PNG) in MP3, FLAC, Ogg, Opus, M4A
+and WAV files. It only changes the tags, never the audio. It will not save over the track that is playing.
+
+## Plugins
+
+![Preferences: input plugins](img/preferences.png)
+
+Everything Kinamp can do with audio lives in plugins, loaded at startup from the `plugins/`
+folder. In Preferences you can **disable** the ones you do not use: a disabled plugin is not
+loaded and uses no memory or CPU. The menus and shortcuts that depend on it disappear.
+
+| Kind | Plugins | Where to configure |
+|---|---|---|
+| Input | MP3, FLAC, Ogg/Opus, WAV, M4A, WMA, MIDI, modules, HTTP and radio, MMS, RTSP, Spotify, FM radio, audio CD | Preferences → Input plugins |
+| Output | sound device, WASAPI exclusive (Windows), ALSA direct (Linux), Disk writer, null output | Preferences → Output plugins |
+| Effects | Koni effects | Preferences → Effects (DSP) |
+| Visualization | AVS | Preferences → Visualization |
+| Miscellaneous | AudD, Scrobbling | Preferences → Miscellaneous |
+
+**Outputs.** "Sound device" uses the system device (shared WASAPI, ALSA/PipeWire or CoreAudio).
+The **bit-perfect** outputs deliver the samples without mixing or resampling: "WASAPI exclusive"
+on Windows and "ALSA direct hw" on Linux. One output must always stay enabled.
+
+## Language
+
+Preferences → General → "Language": Automatic, Español or English; the change is immediate. More
+languages can be added without recompiling, with a `lang/<code>.toml` file next to the executable
+or in the settings folder; the format is described in
+[crates/kinamp-app/lang/README.md](../crates/kinamp-app/lang/README.md).
+
+## Skins
+
+![Kinamp with the classic Ember skin](img/skin-ember.png)
+
+Kinamp ships its own vector skin, sharp at any scale, and accepts **classic Winamp 2 skins**
+(`.wsz`): copy them to the `skins/` folder (next to the executable or in the settings folder) and
+pick them in Preferences → Skins. There are thousands more at the
+[Winamp Skin Museum](https://skins.webamp.org/), linked from that same page; skins belong to
+their authors (see [NOTICE.md](../NOTICE.md)).
+
+- **Zoom:** automatic, 1×, 2×, 3× or 4×.
+- **Smooth classic skins:** Scale2x/3x scaling for high-resolution screens.
+- **Skin colour:** hue, saturation and lightness of a classic skin, like the Winamp 5 colour themes.
+
+## Command line
+
+`kinamp-cli` plays and converts without a graphical interface:
+
+```
+kinamp-cli devices
+kinamp-cli info <file>...
+kinamp-cli play [--device NAME] [--seconds S] [--eq] [--dsp K,K] [--rec] <file>...
+kinamp-cli render [--format flac16|flac24|wav16|wav24|wavf32] [--dir D] [--eq] [--dsp K,K] <file>...
+```
+
+`render` converts to disk as fast as it decodes. `--dsp` takes modules such as
+`dsp_koni/reverb,dsp_koni/compressor`. `kinamp` (the graphical player) accepts files, folders and
+playlists as arguments.
+
+## Settings and files
+
+Kinamp stores its settings in the first of these folders that exists or works:
+
+1. the one given in the `KINAMP_CONFIG_DIR` variable;
+2. the executable's folder, if it is writable (**portable** mode);
+3. `%APPDATA%\Kinamp` on Windows; `~/.config/kinamp` on Linux and macOS.
+
+Preferences → General shows the path and has a button to open it.
+
+| File or folder | Contents |
+|---|---|
+| `config.toml` | all settings, including the playlist |
+| `radio.toml` | favorite stations and categories |
+| `emisoras.json` | your stations, fixes and "Check" results |
+| `identificadas.txt` | "What's playing?" history |
+| `letras/` | lyrics cache and offsets |
+| `skins/`, `lang/` | your skins and language packs |
+| `spotify/`, `scrobble/` | Spotify and Last.fm sessions |
+| `sdr/`, `cdaudio/` | FM stations found and CD titles |
+| `logs/` | debug log, if enabled |
+
+To start from scratch, close Kinamp and delete `config.toml`.
+
+## Privacy and connections
+
+Kinamp collects no data. It has no telemetry, no metrics and no cookies, no accounts or server
+of its own, and it does not update itself: new versions are downloaded by hand from
+[Releases](https://github.com/k0n1m4k1/Kinamp/releases).
+
+**With the factory settings, Kinamp makes no request you have not asked for.** Everything that
+queries an online service is off by default. These are all the connections that exist and when
+they happen:
+
+| When | With whom | What is sent | Out of the box |
+|---|---|---|---|
+| When you play a URL, a station or a remote playlist | only the server at that address | the stream request | only if you open it |
+| When you press "Check" in RadioCast | the marked stations (or the first 300) | one request to each | only if you press it |
+| When a track plays with the visualization open, if you turned on the online lookup and there is no `.lrc`, no lyrics in the tags and no cached copy | [LRCLIB](https://lrclib.net) | title, artist, album and length | **off**; turn it on in the visualization menu → "Look up lyrics on LRCLIB (Internet)" |
+| When you open an audio CD that is not cached yet, if you turned on the query | [gnudb](https://gnudb.org) (CDDB) | the disc identifier | **off**; turn it on in Preferences → Input plugins → Audio CD → "Query CDDB (gnudb)" |
+| When you press "What's playing?" | [AudD](https://audd.io), with your key | the last seconds of audio (10 by default) | **inactive** until you enter your key |
+| When you listen to a track, if you set up scrobbling | Last.fm or ListenBrainz, with your account | artist, title, album, length and time | **inactive** until you set it up |
+| When you use Spotify | Spotify, with your Premium account | what its service requires | **inactive** until you sign in |
+| When you click a link (the repository in "About", more skins in Preferences → Skins) | your browser opens | nothing from Kinamp | only if you click it |
+
+- **Searching for stations does not use the Internet:** the RadioCast directory searches the
+  built-in catalog.
+- Lyrics and CD titles are stored in the settings folder and are not requested again.
+- Every request identifies itself as `Kinamp/<version>`, a generic name, with no identifier of
+  you or your computer. The server sees your IP address, as in any connection.
+- A disabled plugin is not loaded, so it cannot connect to anything.
+- The single-instance check uses a local port (`127.0.0.1`), which never leaves the computer.
+- The debug log, if you enable it, stays in `logs/`; nobody receives it unless you send it.
+
+## Environment variables
+
+| Variable | Effect |
+|---|---|
+| `KINAMP_CONFIG_DIR` | alternative settings folder |
+| `KINAMP_PLUGIN_DIR` | plugin folder |
+| `KINAMP_DATA_DIR` | the `data/` folder of the station catalog |
+| `KINAMP_LANG` | forces the language (`es`, `en` or a pack) without saving it |
+| `KINAMP_SOUNDFONT` | `.sf2` SoundFont for MIDI |
+| `KINAMP_FFMPEG` | path to FFmpeg for `mms://` and `rtsp://` |
+| `KINAMP_NO_INTRO` | does not play the first-run intro |
+
+## Troubleshooting
+
+**Windows warns that the program is not trusted.** The executables are not code-signed yet, so
+SmartScreen shows "Windows protected your PC" (click "More info" → "Run anyway") and Microsoft
+Defender may raise a false positive. Download Kinamp only from
+[Releases](https://github.com/k0n1m4k1/Kinamp/releases) and, to check it, compare the zip with
+`SHA256SUMS.txt` or verify its provenance with `gh attestation verify <zip> --repo k0n1m4k1/Kinamp`.
+
+**"Plugin rejected", or a format is missing.** Kinamp only loads plugins built with its own
+version and the same compiler (an ABI check). Always use the ones in the `plugins/` folder of the
+same zip; do not mix plugins from different versions.
+
+**There is no sound.** Check the active output and the device in Preferences → Output plugins. If
+the active output is "Disk writer", Kinamp converts to disk and stays silent. A shortcut that
+answers "PLUGIN DISABLED" means its plugin is disabled in Preferences.
+
+**The visualization says it is not available.** It needs Vulkan: update the GPU driver (on Linux,
+`mesa-vulkan-drivers` or the vendor driver). Audio is not affected. The macOS build does not include it.
+
+**HTTPS stations fail on an old computer.** The encryption needs an x86-64 CPU with AVX2, ADX and
+BMI2 (roughly 2014 onwards) or 64-bit ARM. HTTP stations work.
+
+**Linux: the URL does not paste, `mms://`/`rtsp://` do not open, or MIDI is silent.** Install
+`wl-clipboard` or `xclip`, `ffmpeg` and a SoundFont (`fluid-soundfont-gm`), respectively.
+
+**The RTL-SDR does not open.** Windows: the WinUSB driver is missing (Zadig). Linux: the udev rule
+is missing or the `dvb_usb_rtl28xxu` module holds the device. Close it in other programs.
+
+**Spotify does not sign in or does not play.** It only works with Premium accounts, and Spotify
+may deny access to unofficial clients.
+
+**Reporting a bug.** Enable Preferences → General → "Debug log", reproduce the problem and attach
+the file from `logs/` (your home folder path is replaced by `~`) to an issue on
+[GitHub](https://github.com/k0n1m4k1/Kinamp/issues).

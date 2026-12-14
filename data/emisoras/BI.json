@@ -1,0 +1,8 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"http://dreamsiteradiocp.com:8058/stream","name":"RADIO MARIA BURUNDI","codec":"AAC+","bitrate":64,"genre":"catholic, catholic radio, christian, religion, religious","country":"BI","clicks":74,"check":{"status":"ok","at":"2026-12-02T03:00:05Z"},"alt":["http://dreamsiteradiocp2.com:2199/tunein/rmburundi2-stream.pls"]},
+{"url":"https://dreamsiteradiocp2.com/proxy/rmburundi2?mp=%2Fstream","name":"Radio Maria","codec":"AAC+","bitrate":32,"genre":"africa, bi, burundi","country":"BI","community":"Burundi","clicks":7,"check":{"status":"ok","at":"2026-12-02T08:46:51Z"}},
+{"url":"https://stream.zeno.fm/s0244utefg8uv","name":"Radio Peace FM","codec":"AAC","bitrate":128,"genre":"africa, bi, burundi","country":"BI","community":"Burundi","clicks":5,"check":{"status":"ok","at":"2026-12-02T08:47:00Z"}},
+{"url":"https://stream.zeno.fm/nsmhaykzqf9uv","name":"Iteka FM","codec":"AAC","bitrate":128,"genre":"africa, bi, burundi","country":"BI","community":"Burundi","clicks":4,"check":{"status":"ok","at":"2026-12-02T08:38:05Z"}},
+{"url":"https://tinyurl.com/AntennaWebGitega","name":"Antenna Web Gitega","codec":"MP3","bitrate":320,"genre":"africa, bi, burundi","country":"BI","community":"Burundi","clicks":3,"check":{"status":"ok","at":"2026-12-02T08:20:38Z"}},
+{"url":"http://stream.zeno.fm/eequgfw72hhvv","name":"Heaven FM Radio (Burundi)","codec":"MP3","bitrate":128,"genre":"gospel","country":"BI","community":"Bujumbula","clicks":3,"check":{"status":"ok","at":"2026-12-01T22:37:05Z"}}
+]}

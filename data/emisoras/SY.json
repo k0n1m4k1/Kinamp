@@ -1,0 +1,22 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"http://radioshamfm.grtvstream.com:2199/tunein/shamfm.pls","name":"sham fm","codec":"MP3","bitrate":128,"country":"SY","clicks":72,"check":{"status":"ok","at":"2026-12-02T04:22:49Z"},"alt":["https://radioshamfm.grtvstream.com:8400/;"]},
+{"url":"http://usa6.fastcast4u.com:5109/live","name":"قديم FM","codec":"MP3","bitrate":96,"genre":"classical","country":"SY","clicks":71,"check":{"status":"ok","at":"2026-12-02T02:30:52Z"}},
+{"url":"https://stream.zeno.fm/u1wbm3k7gxquv","name":"Radio Nasaem راديو نسائم","codec":"MP3","bitrate":96,"country":"SY","clicks":62,"check":{"status":"ok","at":"2026-12-02T03:53:00Z"}},
+{"url":"https://broadcast.shoutstream.co.uk:8078/stream","name":"Rayan FM","codec":"AAC+","bitrate":128,"country":"SY","clicks":50,"check":{"status":"ok","at":"2026-12-02T06:14:25Z"}},
+{"url":"https://stream.zeno.fm/xbohf8qf5uauv","name":"Tayf Fm - راديو طيف - صدى السوريين","codec":"MP3","bitrate":128,"country":"SY","clicks":44,"check":{"status":"ok","at":"2026-12-02T02:49:43Z"}},
+{"url":"https://radiohelmna.com/stream/;","name":"Radio Helmna","codec":"AAC+","bitrate":32,"country":"SY","clicks":36,"check":{"status":"ok","at":"2026-12-02T04:47:17Z"}},
+{"url":"https://broadcast.shoutstream.co.uk/stream/8112","name":"Al Karma FM","codec":"AAC","bitrate":128,"country":"SY","community":"Suwayda","clicks":34,"check":{"status":"ok","at":"2026-12-02T02:40:48Z"}},
+{"url":"https://stream-149.zeno.fm/4luag56o066uv","name":"Emaar FM Radio","codec":"MP3","bitrate":128,"country":"SY","clicks":32,"check":{"status":"ok","at":"2026-12-02T05:17:28Z"}},
+{"url":"https://stream2.syria.fm/syriatv1live/syriatv_audio/icecast.audio","name":"Syria TV - راديو تلفزيون سوريا","codec":"AAC+","bitrate":56,"country":"SY","clicks":19,"check":{"status":"ok","at":"2026-12-02T04:58:08Z"}},
+{"url":"https://live.kwikmotion.com/syriatvlive/syriatv_audio/playlist.m3u8","name":"Althania TV","codec":"AAC","bitrate":128,"country":"SY","clicks":18,"check":{"status":"ok","at":"2026-12-02T08:26:02Z"}},
+{"url":"http://edge.mixlr.com/channel/qtgru","name":"Arta Radio","codec":"MP3","country":"SY","community":"Damascus","clicks":18,"check":{"status":"ok","at":"2026-12-02T07:58:53Z"}},
+{"url":"http://asima.out.airtime.pro:8000/asima_a","name":"Asima Online Radio","codec":"MP3","bitrate":128,"country":"SY","clicks":14,"check":{"status":"ok","at":"2026-12-02T02:05:05Z"}},
+{"url":"https://stream.radiojar.com/x80daa284bkvv","name":"Djinni Radio","codec":"MP3","genre":"middle-east, sy, syria","country":"SY","community":"Syria","clicks":11,"check":{"status":"ok","at":"2026-12-02T05:11:17Z"}},
+{"url":"https://radio.farah.fm/","name":"Farah FM","codec":"MP3","bitrate":96,"country":"SY","community":"Damascus","clicks":11,"check":{"status":"ok","at":"2026-12-02T05:54:04Z"}},
+{"url":"http://149.255.60.194:8008/stream","name":"Radio Yeraz","codec":"MP3","bitrate":128,"genre":"armenian","country":"SY","clicks":11,"check":{"status":"ok","at":"2026-12-01T23:41:22Z"}},
+{"url":"https://stream.zeno.fm/sb6wmu58938uv","name":"Middle East Agape Radio - صوت المحبة الشرق الأوسط","codec":"MP3","bitrate":128,"genre":"middle-east, sy, syria","country":"SY","community":"Syria","clicks":10,"check":{"status":"ok","at":"2026-12-02T05:11:35Z"}},
+{"url":"https://asima.out.airtime.pro/asima_a","name":"AlAsemeh Radio","codec":"MP3","bitrate":128,"country":"SY","clicks":9,"check":{"status":"ok","at":"2026-12-02T03:06:44Z"}},
+{"url":"https://denge-cudi.stream.laut.fm/denge-cudi?pl=m3u","name":"denge cudi","codec":"MP3","bitrate":128,"country":"SY","clicks":9,"check":{"status":"ok","at":"2026-12-01T23:57:37Z"}},
+{"url":"http://ormanland.no-ip.info:8200/mp3","name":"Orman Radio Jabal Alarab","codec":"MP3","bitrate":128,"country":"SY","clicks":8,"check":{"status":"ok","at":"2026-12-02T07:42:17Z"}},
+{"url":"https://stream.zeno.fm/sq7ntk6zlaquv","name":"عبد الله سراج الدين","codec":"MP3","bitrate":128,"country":"SY","community":"aleppo","clicks":8,"check":{"status":"ok","at":"2026-11-28T17:10:59Z"}}
+]}

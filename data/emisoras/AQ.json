@@ -1,0 +1,10 @@
+{"format": 1, "source": "Radio Browser, /json/stations?hidebroken=true (de1.api.radio-browser.info)", "generated": "2026-12-05T20:56:20Z", "stations": [
+{"url":"https://stream.zeno.fm/y513614qvzzuv","name":"Gachi Station #1","codec":"MP3","bitrate":128,"genre":"chinese, gachibass, gachimuchi, gachiremix, jazz","country":"AQ","clicks":31,"check":{"status":"ok","at":"2026-12-02T07:20:00Z"}},
+{"url":"https://stream.zeno.fm/cucqe20mixktv","name":"Gachi Station #3","codec":"MP3","bitrate":128,"genre":"community, gachi, gachibass, gachimuchi, gachiremix","country":"AQ","clicks":21,"check":{"status":"ok","at":"2026-12-02T04:40:07Z"}},
+{"url":"https://stream.zeno.fm/p7ume1dmbd0uv","name":"Gachi Station #2","codec":"MP3","bitrate":128,"genre":"chinese, gachi, gachibass, gachimuchi, gachiremix","country":"AQ","clicks":19,"check":{"status":"ok","at":"2026-12-02T04:34:06Z"}},
+{"url":"https://stream.radiox.sk:8443/mood.mp3","name":"Radio X","codec":"MP3","bitrate":128,"genre":"mood","country":"AQ","community":"Uniza","clicks":18,"check":{"status":"ok","at":"2026-12-02T04:44:01Z"}},
+{"url":"https://stream.radiumfm.com/world","name":"RadiumFM World","codec":"MP3","bitrate":128,"genre":"ai generated, jazz, news, retro, rhythm and blues","country":"AQ","clicks":15,"check":{"status":"ok","at":"2026-12-02T04:52:30Z"}},
+{"url":"http://uknr.org:8000/","name":"UKNova","codec":"MP3","genre":"misc","country":"AQ","clicks":12,"check":{"status":"ok","at":"2026-12-01T23:41:16Z"}},
+{"url":"https://stream.zeno.fm/bmb6ihzfbpdtv","name":"Gachi Station (Ukrainian playlist) #1","codec":"MP3","bitrate":128,"genre":"gachi, gachibass, gachimuchi, gachiremix, local music","country":"AQ","clicks":8,"check":{"status":"ok","at":"2026-12-02T00:37:25Z"}},
+{"url":"http://radio.lassul.us/radio.mp3","name":"lassulus radio","codec":"MP3","country":"AQ","clicks":8,"check":{"status":"ok","at":"2026-12-02T06:59:21Z"}}
+]}
