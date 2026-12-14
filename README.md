@@ -33,7 +33,7 @@ se actualiza solo. Tal como viene, no hace ninguna petición que usted no haya p
 conecta cuando reproduce una dirección o una emisora, pulsa un enlace o activa una función en
 línea. Las que consultan un servicio —letras en LRCLIB, títulos de CD en gnudb, identificar una
 canción, scrobbling— vienen desactivadas, y ninguna petición lleva identificadores suyos ni de
-su equipo. El manual enumera
+su equipo. Funciona sin conexión a Internet: los ficheros locales, el ecualizador, los efectos, las visualizaciones, los skins, las letras `.lrc` y la búsqueda en el catálogo de más de 62 000 emisoras no necesitan red. El manual enumera
 [todas las conexiones, qué envían y cómo se activan](docs/manual.md#privacidad-y-conexiones).
 
 **Sin instalación.** Kinamp es portable: se descomprime el zip y se ejecuta, también desde un

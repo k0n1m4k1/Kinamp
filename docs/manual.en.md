@@ -492,6 +492,8 @@ Kinamp collects no data. It has no telemetry, no metrics and no cookies, no acco
 of its own, and it does not update itself: new versions are downloaded by hand from
 [Releases](https://github.com/k0n1m4k1/Kinamp/releases).
 
+It works offline: local files, the equalizer, effects, visualizations, skins, `.lrc` lyrics and searching the bundled catalogue of over 62,000 stations need no network.
+
 **With the factory settings, Kinamp makes no request you have not asked for.** Everything that
 queries an online service is off by default. These are all the connections that exist and when
 they happen:

@@ -500,6 +500,8 @@ Kinamp no recopila datos. No lleva telemetría, métricas ni cookies, no tiene c
 servidor propio, y no se actualiza solo: las versiones nuevas se descargan a mano desde
 [Releases](https://github.com/k0n1m4k1/Kinamp/releases).
 
+Funciona sin conexión a Internet: los ficheros locales, el ecualizador, los efectos, las visualizaciones, los skins, las letras `.lrc` y la búsqueda en el catálogo de más de 62 000 emisoras no necesitan red.
+
 **Con la configuración de fábrica, Kinamp no hace ninguna petición que usted no haya pedido.**
 Todo lo que consulta un servicio en línea viene desactivado. Estas son todas las conexiones que
 existen y cuándo se producen:

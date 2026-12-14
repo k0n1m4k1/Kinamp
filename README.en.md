@@ -31,7 +31,7 @@ about **53 MB of memory** and less than **4 % of one core** ([measured figures](
 and it does not update itself. Out of the box it makes no request you have not asked for: it only
 connects when you play an address or a station, click a link or turn on an online feature. The
 ones that query a service (lyrics on LRCLIB, CD titles on gnudb, identifying a song, scrobbling)
-are off by default, and no request carries an identifier of you or your computer. The manual
+are off by default, and no request carries an identifier of you or your computer. It works offline: local files, the equalizer, effects, visualizations, skins, `.lrc` lyrics and searching the bundled catalogue of over 62,000 stations need no network. The manual
 lists [every connection, what it sends and how it is enabled](docs/manual.en.md#privacy-and-connections).
 
 **No installation.** Kinamp is portable: unzip it and run it, from a USB stick too, with no
