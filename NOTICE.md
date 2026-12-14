@@ -39,6 +39,13 @@ Hay miles más en el [Winamp Skin Museum](https://skins.webamp.org/). Si es auto
 skins incluidos y prefiere que se retire, abra una incidencia en
 <https://github.com/k0n1m4k1/Kinamp/issues>.
 
+## Música de la intro
+
+`assets/intro.mp3`, que suena en el primer arranque, es del autor de Kinamp, que tiene sus
+derechos, y se distribuye junto al programa con su permiso. *The intro music
+(`assets/intro.mp3`) belongs to Kinamp's author, who holds its rights, and ships with Kinamp
+with their permission.*
+
 ## Datos
 
 | Qué | Origen |
