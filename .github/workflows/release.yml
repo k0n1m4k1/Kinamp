@@ -6,7 +6,7 @@
 # como artefactos del run, sin publicar nada.
 # - dist.py compila con el perfil `dist`, quita del binario las rutas del equipo y comprueba que el zip no lleve la
 #   carpeta personal del runner.
-# - macOS es experimental (continue-on-error): si falla, la Release sale con Windows y Linux. Sus zips no llevan la
+# - macOS es experimental, en jobs aparte (dist-macos, publish-macos): la Release sale con Windows y Linux sin esperarlo. Sus zips no llevan la
 #   visualización AVS ni el CD de audio (ver EXCLUDE en tools/dist.py).
 # - Los binarios van sin firma de código (Authenticode / Developer ID); el manual explica el aviso de SmartScreen.
 name: Release
@@ -40,11 +40,11 @@ jobs:
           # Aviso, no error: las versiones salen de main.
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main 2>/dev/null || echo "::warning::La etiqueta $GITHUB_REF_NAME no está en la rama main"
 
+  # Windows y Linux: lo que se publica siempre. No depende de macOS en nada.
   dist:
     name: ${{ matrix.name }}
     needs: check
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.experimental }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -53,19 +53,9 @@ jobs:
           - name: Windows x64
             os: windows-latest
             id: windows
-            experimental: false
           - name: Linux x64
             os: ubuntu-24.04
             id: linux
-            experimental: false
-          - name: macOS arm64 (experimental)
-            os: macos-latest
-            id: macos-arm64
-            experimental: true
-          - name: macOS x64 (experimental)
-            os: macos-15-intel
-            id: macos-x64
-            experimental: true
     defaults:
       run:
         shell: bash
@@ -96,6 +86,45 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
 
+  # macOS (experimental): job aparte. Si falla, se cancela o no hay Mac libre (los arm64 de GitHub a veces no se
+  # asignan), la Release ya está publicada con Windows y Linux; sus zips se añaden después solo si salen.
+  dist-macos:
+    name: ${{ matrix.name }}
+    needs: check
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64 (experimental)
+            os: macos-latest
+            id: macos-arm64
+          - name: macOS x64 (experimental)
+            os: macos-15-intel
+            id: macos-x64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Rust ${{ env.RUST_VERSION }}
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustup default "$RUST_VERSION"
+          rustc -vV && cargo -V
+      - name: Build and package
+        run: python tools/dist.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zip-${{ matrix.id }}
+          path: dist/*.zip
+          if-no-files-found: error
+
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: dist
@@ -107,9 +136,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: zip-*
+          pattern: zip-[wl]*   # windows y linux; los de macOS los sube publish-macos
           merge-multiple: true
           path: dist
+      - name: Windows and Linux present
+        run: ls dist/*win-x64.zip dist/*linux-x64.zip
       - name: Checksums
         run: cd dist && sha256sum *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Attach to the release
@@ -125,5 +156,39 @@ jobs:
       # Atestación de procedencia (gh attestation verify <zip> --repo k0n1m4k1/Kinamp). Solo en repositorios públicos
       # (o de pago): va la última para que, si falla, la Release ya tenga sus zips.
       - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.zip
+
+  # Añade los zips de macOS que hayan salido a la Release ya publicada. Nunca retrasa ni bloquea a Windows y Linux.
+  publish-macos:
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.publish.result == 'success'
+    needs: [publish, dist-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: zip-macos-*
+          merge-multiple: true
+          path: dist
+      - name: Attach to the release
+        id: up
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          zips=(dist/*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then echo "::notice::Sin zips de macOS: la Release queda con Windows y Linux"; exit 0; fi
+          gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS.txt --dir sums --repo "$GITHUB_REPOSITORY"
+          (cd dist && sha256sum *.zip) >> sums/SHA256SUMS.txt
+          cat sums/SHA256SUMS.txt
+          gh release upload "$GITHUB_REF_NAME" "${zips[@]}" sums/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          echo "any=1" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@v4
+        if: steps.up.outputs.any == '1'
         with:
           subject-path: dist/*.zip
