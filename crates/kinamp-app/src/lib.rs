@@ -13,6 +13,8 @@ pub mod icon;
 pub mod instance;
 pub mod loudness;
 pub mod lyrics;
+pub mod musicbrainz;
+pub mod net;
 pub mod playlist;
 pub mod presets;
 pub mod sysreg;

@@ -144,6 +144,7 @@ pub enum Ctl {
     // RadioCast: esquina de redimensionado
     RadioResize,
     BandResize,
+    TagResize,
 }
 
 /// Acciones (botones, teclado y menús pasan por aquí).
@@ -639,7 +640,7 @@ impl App {
             Kind::Prefs => prefs::PREFS_SIZE,
             Kind::PlugDlg => self.dlg_size(),
             Kind::Radio => self.radio_size(),
-            Kind::TagEd => tags::TAGS_SIZE,
+            Kind::TagEd => self.tags_size(),
             Kind::About => about::ABOUT_SIZE,
             _ => self.band_size(),
         };
@@ -1102,6 +1103,7 @@ impl App {
             Kind::Menu => self.menu_hit(x, y),
             Kind::Band => self.band_hit(x, y),
             Kind::Radio if self.radio_grip(x, y) => Ctl::RadioResize,
+            Kind::TagEd if self.tags_grip(x, y) => Ctl::TagResize,
             Kind::Prefs | Kind::PlugDlg | Kind::Radio | Kind::TagEd | Kind::About => self.ui_hit(k, x, y),
             Kind::Toast => Ctl::None,
             Kind::Vis => self.vis_hit(x, y),
@@ -1233,8 +1235,9 @@ impl App {
             Kind::Band => self.band_press(ctl, x, y, dbl),
             Kind::Vis => self.vis_press(ctl, x, y, dbl),
             Kind::Radio => self.radio_press(ctl, x, y),
+            Kind::TagEd => self.tags_press(ctl, x, y),
             Kind::Prefs => self.prefs_pointer(ctl, x, y, false),
-            Kind::Menu | Kind::PlugDlg | Kind::TagEd | Kind::About | Kind::Toast => {}
+            Kind::Menu | Kind::PlugDlg | Kind::About | Kind::Toast => {}
         }
     }
 
@@ -1249,8 +1252,9 @@ impl App {
             Kind::Band => self.band_drag(ctl, x, y),
             Kind::Vis => self.vis_drag(ctl, x, y),
             Kind::Radio => self.radio_drag(ctl, x, y),
+            Kind::TagEd => self.tags_drag(ctl, x, y),
             Kind::Prefs => self.prefs_pointer(ctl, x, y, false),
-            Kind::Menu | Kind::PlugDlg | Kind::TagEd | Kind::About | Kind::Toast => {}
+            Kind::Menu | Kind::PlugDlg | Kind::About | Kind::Toast => {}
         }
     }
 
@@ -1953,6 +1957,9 @@ impl App {
         if self.band_tick(dt) {
             self.mark(Kind::Band);
         }
+        if self.tags_tick() {
+            self.mark(Kind::TagEd);
+        }
         let hidden = self.player_hidden();
         let st = &mut self.st;
         let vis = !hidden && st.update_vis(dt);
@@ -2130,8 +2137,11 @@ impl ApplicationHandler<UserEv> for App {
             self.open_radio();
             self.radio_hit(prefs::Hit::RNav(n));
         }
-        if std::env::var_os("KINAMP_DEBUG_TAGS").is_some() {
-            if let Some(e) = self.st.pl.lock().unwrap().items.last_mut() {
+        // KINAMP_DEBUG_TAGS: editor de etiquetas con la última pista; `all`: con todas.
+        if let Ok(v) = std::env::var("KINAMP_DEBUG_TAGS") {
+            if v == "all" {
+                self.st.pl.lock().unwrap().items.iter_mut().for_each(|e| e.selected = true);
+            } else if let Some(e) = self.st.pl.lock().unwrap().items.last_mut() {
 
                 e.selected = true;
             }

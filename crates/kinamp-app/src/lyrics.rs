@@ -13,11 +13,10 @@
 //! `<config>/letras/desfases.tsv`.
 
 use std::collections::HashMap;
-use std::io::{self, Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Días que se recuerda «sin letra» antes de volver a preguntar a LRCLIB.
@@ -307,16 +306,7 @@ fn embedded(p: &Path) -> Option<Lyrics> {
 
 // ---------------------------------------------------------------- LRCLIB
 
-fn enc(s: &str) -> String {
-    let mut o = String::new();
-    for b in s.bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => o.push(b as char),
-            _ => o.push_str(&format!("%{b:02X}")),
-        }
-    }
-    o
-}
+use crate::net::enc;
 
 /// Letra de LRCLIB: la sincronizada si la hay, si no la plana. `Ok(None)` = no la tienen.
 fn lrclib(q: &Query) -> io::Result<Option<String>> {
@@ -356,66 +346,10 @@ fn pick(v: &serde_json::Value) -> Option<String> {
     ["syncedLyrics", "plainLyrics"].iter().find_map(|k| v[*k].as_str().filter(|s| !s.trim().is_empty()).map(String::from))
 }
 
-fn tls_config() -> io::Result<Arc<rustls::ClientConfig>> {
-    static C: OnceLock<Option<Arc<rustls::ClientConfig>>> = OnceLock::new();
-    C.get_or_init(|| {
-        if !crate::cpu_ok_for_tls() {
-            return None;
-        }
-        let mut roots = rustls::RootCertStore::empty();
-        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        let provider = Arc::new(rustls_graviola::default_provider());
-        let cfg = rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().ok()?.with_root_certificates(roots).with_no_client_auth();
-        Some(Arc::new(cfg))
-    })
-    .clone()
-    .ok_or_else(|| io::Error::other("HTTPS no disponible en esta CPU (requisito de graviola)"))
-}
-
 /// GET HTTPS a LRCLIB: (código, cuerpo).
 fn get(path: &str) -> io::Result<(u16, String)> {
-    let addr = (HOST, 443).to_socket_addrs()?.next().ok_or_else(|| io::Error::other("no se resuelve lrclib.net"))?;
-    let tcp = TcpStream::connect_timeout(&addr, Duration::from_secs(8))?;
-    tcp.set_read_timeout(Some(Duration::from_secs(15)))?;
-    tcp.set_write_timeout(Some(Duration::from_secs(15)))?;
-    let name = rustls::pki_types::ServerName::try_from(HOST).map_err(io::Error::other)?;
-    let conn = rustls::ClientConnection::new(tls_config()?, name).map_err(io::Error::other)?;
-    let mut s = rustls::StreamOwned::new(conn, tcp);
-    // User-Agent genérico (sin datos personales), como el resto de Kinamp.
-    let head = format!("GET {path} HTTP/1.1\r\nHost: {HOST}\r\nUser-Agent: Kinamp/{}\r\nAccept: application/json\r\nConnection: close\r\n\r\n", env!("CARGO_PKG_VERSION"));
-    s.write_all(head.as_bytes())?;
-    s.flush()?;
-    let mut resp = Vec::new();
-    match s.read_to_end(&mut resp) {
-        Ok(_) => {}
-        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof && !resp.is_empty() => {}
-        Err(e) => return Err(e),
-    }
-    let i = resp.windows(4).position(|w| w == b"\r\n\r\n").ok_or_else(|| io::Error::other("respuesta HTTP incompleta"))?;
-    let head = String::from_utf8_lossy(&resp[..i]).to_string();
-    let code: u16 = head.lines().next().and_then(|l| l.split_whitespace().nth(1)).and_then(|c| c.parse().ok()).unwrap_or(0);
-    let mut body = resp[i + 4..].to_vec();
-    if head.lines().any(|l| {
-        let l = l.to_ascii_lowercase();
-        l.starts_with("transfer-encoding:") && l.contains("chunked")
-    }) {
-        body = dechunk(&body);
-    }
-    Ok((code, String::from_utf8_lossy(&body).into_owned()))
-}
-
-fn dechunk(mut b: &[u8]) -> Vec<u8> {
-    let mut out = Vec::new();
-    while let Some(i) = b.windows(2).position(|w| w == b"\r\n") {
-        let size = usize::from_str_radix(String::from_utf8_lossy(&b[..i]).split(';').next().unwrap_or("").trim(), 16).unwrap_or(0);
-        b = &b[i + 2..];
-        if size == 0 || size > b.len() {
-            break;
-        }
-        out.extend_from_slice(&b[..size]);
-        b = b.get(size + 2..).unwrap_or(&[]);
-    }
-    out
+    let r = crate::net::get_once(HOST, path, "application/json")?;
+    Ok((r.code, String::from_utf8_lossy(&r.body).into_owned()))
 }
 
 #[cfg(test)]
@@ -450,8 +384,4 @@ mod tests {
         assert_eq!(l.display_at(40.0), "Tres");
     }
 
-    #[test]
-    fn url_encoding() {
-        assert_eq!(enc("Mañana & día"), "Ma%C3%B1ana%20%26%20d%C3%ADa");
-    }
 }

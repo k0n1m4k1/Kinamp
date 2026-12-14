@@ -86,7 +86,8 @@ impl App {
         rt.draw(cv, "MAIN_CLUTTER_BAR_BACKGROUND", L::CLUTTER.0, L::CLUTTER.1);
         // Estado: A (siempre encima) y D (tamaño doble) fijos; O, I, V mientras se pulsan.
         // D alterna entre zoom automático (0) y el doble del actual: activo = zoom fijado.
-        let doubled = self.st.cfg.zoom != 0.0;
+        // «D» encendida = tamaño grande (3×); apagada = 2×.
+        let doubled = self.z >= 3.0;
         for (i, letter, dy, on) in [
             (0u8, "O", 3, false),
             (1, "A", 11, self.st.cfg.always_on_top),
@@ -459,7 +460,8 @@ impl App {
                 0 => Action::OptionsMenu,
                 1 => Action::AlwaysOnTop,
                 2 => Action::PlFileInfo,
-                3 => Action::Zoom(if self.st.cfg.zoom == 0.0 { self.z * 2.0 } else { 0.0 }),
+                // «D» conmuta entre 2× y 3× (decisión del usuario, 15-12-2026).
+                3 => Action::Zoom(if self.z >= 3.0 { 2.0 } else { 3.0 }),
                 _ => Action::VisMode,
             },
             _ => return,

@@ -203,6 +203,12 @@ pub enum Command {
     SetOutput { plugin: String, device: Option<String> },
     SetRecord(bool),
     SetInputConfig(InputConfig),
+    /// Soltar el fichero (p. ej. para reescribir sus etiquetas) sin cortar el sonido: el
+    /// decoder de esa ruta se cierra y lo ya procesado sigue sonando. Responde `true` si el
+    /// motor ya no lo tiene abierto. Hay que mandar después [`Command::Reacquire`].
+    Release(PathBuf, Sender<bool>),
+    /// Reabrir el fichero soltado con `Release` y seguir decodificando desde donde iba.
+    Reacquire(PathBuf),
     Quit,
 }
 
@@ -285,6 +291,10 @@ impl Engine {
     pub fn send(&self, c: Command) {
         let _ = self.tx.send(c);
     }
+    /// Canal de órdenes para otro hilo (p. ej. el que reescribe etiquetas: `Release`/`Reacquire`).
+    pub fn sender(&self) -> Sender<Command> {
+        self.tx.clone()
+    }
     pub fn status(&self) -> Status {
         self.status.lock().unwrap().clone()
     }
@@ -324,6 +334,8 @@ struct Fade {
     buf: VecDeque<f64>,
     /// Frames de B producidos (posición de B en frames de salida).
     produced: u64,
+    /// Frames de la fuente leídos del decoder de B.
+    read: u64,
     /// Ganancia lineal de normalización de B.
     gain: f64,
     /// Frames de A que aún suenan solos antes de empezar el fundido (el disparo se
@@ -388,6 +400,11 @@ struct Worker {
 
     /// Frames de salida producidos por la pista que se decodifica (para el disparo del fundido).
     a_out: u64,
+    /// Posición del decoder actual en la fuente: segundos base (último seek) + frames leídos.
+    dec_base: f64,
+    dec_frames: u64,
+    /// Fichero soltado con `Command::Release`: ruta y segundo de la fuente por el que iba.
+    held: Option<(PathBuf, f64)>,
     fade: Option<Fade>,
     /// Rampa de entrada pendiente tras terminar A a mitad de fundido: (hechos, longitud).
     ramp: Option<(u64, u64)>,
@@ -493,6 +510,9 @@ impl Worker {
             mix: Vec::new(),
             gain: 1.0,
             a_out: 0,
+            dec_base: 0.0,
+            dec_frames: 0,
+            held: None,
             fade: None,
             ramp: None,
             fade_tried: false,
@@ -671,8 +691,53 @@ impl Worker {
                 }
             }
             Command::SetInputConfig(c) => self.cfg.input = c,
+            Command::Release(p, reply) => {
+                let _ = reply.send(self.release(&p));
+            }
+            Command::Reacquire(p) => {
+                if let Err(e) = self.reacquire(&p) {
+                    (self.events)(Event::Error(e));
+                    self.stop();
+                }
+            }
             Command::Quit => {}
         }
+    }
+
+    /// Cierra lo que el motor tenga abierto de `p`. `false` si no se puede soltar sin cortar
+    /// (la pista entra en un fundido cruzado en este momento).
+    fn release(&mut self, p: &Path) -> bool {
+        if self.fade.as_ref().is_some_and(|f| f.path == p) {
+            return false;
+        }
+        if self.ended.as_ref().is_some_and(|e| e.0 == p) {
+            self.ended = None;
+        }
+        if self.cur.as_ref().is_some_and(|c| c.0 == p) && self.dec.is_some() {
+            if let Some(src) = self.src {
+                let secs = self.dec_base + self.dec_frames as f64 / src.sample_rate.max(1) as f64;
+                self.dec = None;
+                self.held = Some((p.to_path_buf(), secs));
+            }
+        }
+        true
+    }
+
+    /// Vuelve a abrir el fichero soltado y sigue donde iba, sin vaciar la cadena.
+    fn reacquire(&mut self, p: &Path) -> Result<(), String> {
+        let Some((hp, secs)) = self.held.take() else { return Ok(()) };
+        if hp != p {
+            self.held = Some((hp, secs));
+            return Ok(());
+        }
+        let mut dec = self.open_decoder(p)?;
+        if dec.spec() != self.src.ok_or("sin formato")? {
+            return Err(format!("{}: el formato cambió al reabrir", p.display()));
+        }
+        let actual = if secs > 0.0 { dec.seek(secs).map_err(|e| e.to_string())? } else { 0.0 };
+        (self.dec_base, self.dec_frames) = (actual, 0);
+        self.dec = Some(dec);
+        Ok(())
     }
 
     fn position(&self) -> f64 {
@@ -795,6 +860,7 @@ impl Worker {
         self.marks.push_back(Pending { id: self.mark_seq, boundary: self.queued + pend_out, base_secs: 0.0, path: path.clone(), info: info.clone(), resampling, gain });
         self.src = Some(spec);
         self.dec = Some(dec);
+        (self.dec_base, self.dec_frames) = (0.0, 0);
         self.a_out = 0;
         self.fade_tried = false;
         self.close_rec();
@@ -836,6 +902,7 @@ impl Worker {
         self.fade = None;
         self.ramp = None;
         self.dec = None;
+        self.held = None;
         self.ended = None;
         self.cur = None;
         self.close_rec(); // el hilo escritor termina y finaliza el fichero
@@ -873,6 +940,7 @@ impl Worker {
         }
         let Some(dec) = self.dec.as_mut() else { return Ok(()) };
         let actual = dec.seek(t).map_err(|e| e.to_string())?;
+        (self.dec_base, self.dec_frames) = (actual, 0);
         if let Some(f) = self.fade.take() {
             // Fundido cancelado: B no se pierde, será la siguiente.
             self.next_path = Some(f.path);
@@ -1058,7 +1126,7 @@ impl Worker {
             info: info.clone(),
             resampling,
         });
-        self.fade = Some(Fade { dec: Some(dec), src, rs, path, info, buf: VecDeque::new(), produced: 0, gain: g.map(|x| x.0).unwrap_or(1.0), delay, len, done: 0 });
+        self.fade = Some(Fade { dec: Some(dec), src, rs, path, info, buf: VecDeque::new(), produced: 0, read: 0, gain: g.map(|x| x.0).unwrap_or(1.0), delay, len, done: 0 });
         Ok(())
     }
 
@@ -1081,6 +1149,7 @@ impl Worker {
                 }
                 break;
             }
+            f.read += got as u64;
             map_channels(&raw, f.src.channels as usize, ch, &mut mapped);
             if f.gain != 1.0 {
                 mapped.iter_mut().for_each(|v| *v *= f.gain);
@@ -1158,6 +1227,7 @@ impl Worker {
         self.update_dither();
         self.cur = Some((f.path, f.info));
         self.dec = f.dec;
+        (self.dec_base, self.dec_frames) = (0.0, f.read);
         Ok(true)
     }
 
@@ -1175,6 +1245,7 @@ impl Worker {
                 break;
             }
             frames += n;
+            self.dec_frames += n as u64;
         }
         if let Some(t) = self.dec.as_mut().and_then(|d| d.live_title())
             && let Some(c) = &self.cur

@@ -406,7 +406,17 @@ The `misc_scrobble` plugin (Preferences → Miscellaneous) logs what you listen 
 
 <kbd>Alt</kbd>+<kbd>3</kbd> or the playlist menu. It edits title, artist, album artist, album,
 year, track, disc, genre, composer, comment and cover (JPEG or PNG) in MP3, FLAC, Ogg, Opus, M4A
-and WAV files. It only changes the tags, never the audio. It will not save over the track that is playing.
+and WAV files. It only changes the tags, never the audio.
+
+- **Several tracks at once**: select several in the playlist before opening it. Fields that are
+  the same in all of them are shown; different ones appear empty with "(multiple values)". Saving
+  writes only the fields you changed, to every track.
+- **The track that is playing** can be edited too: Kinamp lets go of the file, rewrites it and
+  reopens it at the same point, without interrupting the sound.
+- **Search MusicBrainz**: lists matches; picking one fills in the fields and downloads the cover
+  from Cover Art Archive. With several tracks only the album data is filled in. It only connects
+  when you press the button.
+- Drag the bottom-right corner to enlarge the window (more room for matches and a larger cover).
 
 ## Plugins
 
@@ -504,6 +514,7 @@ they happen:
 |---|---|---|---|
 | When you play a URL, a station or a remote playlist | only the server at that address | the stream request | only if you open it |
 | When you press "Check" in RadioCast | the marked stations (or the first 300) | one request to each | only if you press it |
+| When you press "Search MusicBrainz" in the tag editor, and when you pick a match | [MusicBrainz](https://musicbrainz.org) and [Cover Art Archive](https://coverartarchive.org) | title, artist and album typed in the editor (with several tracks, only artist and album); on picking, the release ID | only when you press it |
 | When a track plays with the visualization open, if you turned on the online lookup and there is no `.lrc`, no lyrics in the tags and no cached copy | [LRCLIB](https://lrclib.net) | title, artist, album and length | **off**; turn it on in the visualization menu → "Look up lyrics on LRCLIB (Internet)" |
 | When you open an audio CD that is not cached yet, if you turned on the query | [gnudb](https://gnudb.org) (CDDB) | the disc identifier | **off**; turn it on in Preferences → Input plugins → Audio CD → "Query CDDB (gnudb)" |
 | When you press "What's playing?" | [AudD](https://audd.io), with your key | the last seconds of audio (10 by default) | **inactive** until you enter your key |

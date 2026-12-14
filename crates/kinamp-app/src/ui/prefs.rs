@@ -186,6 +186,8 @@ pub enum Hit {
     TNext,
     TCoverSet,
     TCoverDel,
+    TSearch,
+    TResult(u8),
 }
 
 #[derive(Default)]

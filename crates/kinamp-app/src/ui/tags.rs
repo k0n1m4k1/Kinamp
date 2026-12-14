@@ -3,9 +3,21 @@
 //! portada. Lectura/escritura con `lofty` (ID3v2 en MP3/WAV/AIFF, Vorbis comments en
 //! FLAC/Ogg/Opus, MP4 en M4A, APE…). Formatos sin soporte (WMA, MIDI, MOD) se muestran
 //! como no editables.
+//!
+//! - Varias pistas seleccionadas: los campos iguales en todas se muestran; los distintos,
+//!   vacíos con «(varios valores)». Al guardar solo se escriben los campos cambiados, en
+//!   todas las pistas.
+//! - Pista que suena: el motor suelta el fichero (`Command::Release`), se reescribe y lo
+//!   vuelve a abrir en el mismo punto (`Command::Reacquire`), sin cortar el sonido.
+//! - «Buscar en MusicBrainz»: coincidencias por título, artista y álbum; al elegir una se
+//!   rellenan los campos y se descarga la portada de Cover Art Archive. Solo al pulsar.
+//! - La ventana se agranda desde la esquina inferior derecha (tamaño en `tags_size`).
 
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
 
+use kinamp_engine::Command;
 use kinamp_skin::Img;
 use lofty::config::WriteOptions;
 use lofty::picture::{MimeType, Picture, PictureType};
@@ -14,15 +26,20 @@ use lofty::tag::Tag;
 
 use super::prefs::Hit;
 use super::text::TextField;
-use super::{App, Kind};
+use super::{App, Ctl, Kind};
 use crate::gfx::{Canvas, Rect, with_alpha};
 use crate::i18n::{n_, tr};
+use crate::musicbrainz;
 use crate::trf;
 
-pub const TAGS_SIZE: (i32, i32) = (600, 430);
-const COVER: i32 = 160;
+/// Tamaño mínimo (y por defecto) en unidades.
+pub const TAGS_SIZE: (i32, i32) = (680, 560);
+/// Esquina de redimensionado (unidades).
+const GRIP: i32 = 12;
 /// Tope de una portada nueva (bytes).
 const MAX_COVER: u64 = 16 << 20;
+const ROW: i32 = 25;
+const RES_ROW: i32 = 20;
 
 pub const FIELDS: [(&str, ItemKey); 10] = [
     (n_("Título"), ItemKey::TrackTitle),
@@ -37,26 +54,44 @@ pub const FIELDS: [(&str, ItemKey); 10] = [
     (n_("Comentario"), ItemKey::Comment),
 ];
 
+/// Carátula: bytes de la imagen y su tipo MIME.
+pub type Cover = (Vec<u8>, Option<MimeType>);
+
+/// Resultado de un trabajo en segundo plano.
+pub enum Job {
+    Search(Result<Vec<musicbrainz::Hit>, String>),
+    Cover(Result<Option<Vec<u8>>, String>),
+    Saved(PathBuf, Option<String>),
+    SaveDone(Duration),
+}
+
 #[derive(Default)]
 pub struct TagUi {
-    pub path: Option<PathBuf>,
+    /// Pistas en edición (una o varias).
+    pub paths: Vec<PathBuf>,
     pub fields: Vec<TextField>,
-    /// Valores leídos (para saber si hay cambios).
+    /// Valores leídos (para saber qué ha cambiado). En un campo con valores distintos: "".
     pub orig: Vec<String>,
-    /// Portada: datos y tipo MIME.
-    pub cover: Option<(Vec<u8>, Option<MimeType>)>,
+    /// Campo con valores distintos entre las pistas.
+    pub mixed: Vec<bool>,
+    pub cover: Option<Cover>,
+    pub cover_mixed: bool,
     pub cover_changed: bool,
     pub cover_img: Option<Img>,
     pub editable: bool,
     pub info: String,
     /// Aviso de cambios sin guardar ya mostrado (una segunda pulsación descarta).
     pub warned: bool,
+    /// Coincidencias de MusicBrainz y la elegida.
+    pub hits: Vec<musicbrainz::Hit>,
+    pub hit_sel: Option<usize>,
+    pub searching: bool,
+    /// Guardado en curso: (hechas, total, errores).
+    pub saving: Option<(usize, usize, Vec<String>)>,
+    jobs: Vec<Receiver<Job>>,
 }
 
 /// Lee las etiquetas: (valores de FIELDS, portada, descripción del formato).
-/// Carátula: bytes de la imagen y su tipo MIME.
-pub type Cover = (Vec<u8>, Option<MimeType>);
-
 pub fn read_tags(path: &Path) -> Result<(Vec<String>, Option<Cover>, String), String> {
     let f = lofty::read_from_path(path).map_err(|e| e.to_string())?;
     let kind = format!("{:?} · {} {:?}", f.file_type(), tr("etiqueta"), f.primary_tag_type());
@@ -69,16 +104,18 @@ pub fn read_tags(path: &Path) -> Result<(Vec<String>, Option<Cover>, String), St
     Ok((vals, cover, kind))
 }
 
-/// Escribe las etiquetas en la etiqueta principal del formato (la crea si no existe).
-/// Campos vacíos = se borran. `cover`: `Some(None)` = quitar portada; `None` = no tocar.
-pub fn write_tags(path: &Path, vals: &[String], cover: Option<Option<(Vec<u8>, Option<MimeType>)>>) -> Result<(), String> {
+/// Escribe en la etiqueta principal del formato (la crea si no existe) solo los campos de
+/// `changes` (índice de FIELDS, valor; vacío = se borra). `cover`: `Some(None)` = quitar
+/// portada; `None` = no tocar.
+pub fn write_tags(path: &Path, changes: &[(usize, String)], cover: Option<Option<Cover>>) -> Result<(), String> {
     let mut f = lofty::read_from_path(path).map_err(|e| e.to_string())?;
     let tt = f.primary_tag_type();
     if f.primary_tag().is_none() {
         f.insert_tag(Tag::new(tt));
     }
     let tag = f.primary_tag_mut().ok_or(tr("sin etiqueta principal"))?;
-    for ((_, k), v) in FIELDS.iter().zip(vals) {
+    for (i, v) in changes {
+        let Some((_, k)) = FIELDS.get(*i) else { continue };
         let v = v.trim();
         if v.is_empty() {
             tag.remove_key(k);
@@ -93,6 +130,17 @@ pub fn write_tags(path: &Path, vals: &[String], cover: Option<Option<(Vec<u8>, O
         }
     }
     tag.save_to_path(path, WriteOptions::default()).map_err(|e| e.to_string())
+}
+
+/// Tipo MIME por la cabecera de la imagen (portadas descargadas).
+fn mime_sniff(d: &[u8]) -> Option<MimeType> {
+    if d.starts_with(&[0xFF, 0xD8]) {
+        Some(MimeType::Jpeg)
+    } else if d.starts_with(b"\x89PNG") {
+        Some(MimeType::Png)
+    } else {
+        None
+    }
 }
 
 /// Portada → miniatura `px`×`px` (ARGB, encajada conservando proporción).
@@ -118,22 +166,32 @@ fn mime_of(p: &Path) -> Option<MimeType> {
 
 impl TagUi {
     pub fn dirty(&self) -> bool {
-        self.cover_changed || self.fields.iter().zip(&self.orig).any(|(f, o)| f.text.trim() != o.trim())
+        self.cover_changed || !self.changes().is_empty()
+    }
+
+    /// Campos cambiados (índice, valor nuevo).
+    pub fn changes(&self) -> Vec<(usize, String)> {
+        self.fields.iter().zip(&self.orig).enumerate().filter(|(_, (f, o))| f.text.trim() != o.trim()).map(|(i, (f, _))| (i, f.text.trim().to_string())).collect()
+    }
+
+    fn multi(&self) -> bool {
+        self.paths.len() > 1
     }
 }
 
 impl App {
-    /// Abre el editor con la primera pista seleccionada (o la actual) de la playlist.
+    /// Abre el editor con las pistas seleccionadas de la playlist (o la actual).
     pub fn open_tags(&mut self) {
-        let p = {
+        let ps: Vec<PathBuf> = {
             let pl = self.st.pl.lock().unwrap();
-            pl.items.iter().find(|e| e.selected).or_else(|| pl.current.and_then(|i| pl.items.get(i))).map(|e| e.path.clone())
+            let sel: Vec<PathBuf> = pl.items.iter().filter(|e| e.selected).map(|e| e.path.clone()).collect();
+            if sel.is_empty() { pl.current.and_then(|i| pl.items.get(i)).map(|e| vec![e.path.clone()]).unwrap_or_default() } else { sel }
         };
-        let Some(p) = p else {
+        if ps.is_empty() {
             self.st.msg(tr("SELECCIONE UNA PISTA"));
             return;
-        };
-        self.tags_load(p);
+        }
+        self.tags_load(ps);
         if let Some(w) = self.win(Kind::TagEd) {
             w.window.focus_window();
             self.mark(Kind::TagEd);
@@ -142,55 +200,260 @@ impl App {
         }
     }
 
-    fn tags_load(&mut self, p: PathBuf) {
-        let mut t = TagUi { path: Some(p.clone()), ..Default::default() };
-        if kinamp_core::is_url(&p) {
-            t.info = tr("Las URLs no tienen etiquetas editables").into();
-        } else {
+    fn tags_load(&mut self, ps: Vec<PathBuf>) {
+        let mut t = TagUi::default();
+        let n = FIELDS.len();
+        let mut vals: Vec<Vec<String>> = Vec::new();
+        let mut covers: Vec<Option<Cover>> = Vec::new();
+        let mut kind = String::new();
+        let mut bad = Vec::new();
+        for p in ps {
+            if kinamp_core::is_url(&p) {
+                bad.push(tr("Las URLs no tienen etiquetas editables").to_string());
+                continue;
+            }
             match read_tags(&p) {
-                Ok((vals, cover, kind)) => {
-                    t.fields = vals.iter().map(|v| TextField::new(v)).collect();
-                    t.orig = vals;
-                    t.cover = cover;
-                    t.editable = true;
-                    t.info = kind;
+                Ok((v, c, k)) => {
+                    vals.push(v);
+                    covers.push(c);
+                    kind = k;
+                    t.paths.push(p);
                 }
-                Err(e) => t.info = trf!("No editable: {}", e),
+                Err(e) => bad.push(trf!("No editable: {}", e)),
             }
         }
-        if t.fields.is_empty() {
-            t.fields = vec![TextField::default(); FIELDS.len()];
-            t.orig = vec![String::new(); FIELDS.len()];
+        t.editable = !t.paths.is_empty();
+        for i in 0..n {
+            let first = vals.first().map(|v| v[i].clone()).unwrap_or_default();
+            let same = vals.iter().all(|v| v[i] == first);
+            t.fields.push(TextField::new(if same { &first } else { "" }));
+            t.orig.push(if same { first } else { String::new() });
+            t.mixed.push(!same);
         }
-        let z = self.menu_scale();
-        t.cover_img = t.cover.as_ref().and_then(|(d, _)| thumb(d, (COVER as f32 * z) as u32));
+        let c0 = covers.first().cloned().flatten();
+        if covers.iter().all(|c| c.as_ref().map(|x| &x.0) == c0.as_ref().map(|x| &x.0)) {
+            t.cover = c0;
+        } else {
+            t.cover_mixed = true;
+        }
+        t.info = match (t.paths.len(), bad.len()) {
+            (0, _) => bad.first().cloned().unwrap_or_default(),
+            (1, 0) => kind,
+            (k, 0) => trf!("{} pistas: lo que escriba se aplica a todas; «varios valores» vacío = no se toca", k),
+            (k, b) => trf!("{} pistas editables; {} sin etiquetas editables", k, b),
+        };
         self.tags = t;
+        self.tags_thumb();
         self.focus = None;
     }
 
+    /// Lado de la portada (unidades) para el ancho de ventana dado.
+    fn cover_side(w: i32) -> i32 {
+        (w - 520).clamp(160, 300)
+    }
+
+    fn tags_thumb(&mut self) {
+        let z = self.menu_scale();
+        let side = Self::cover_side(self.tags_size().0);
+        self.tags.cover_img = self.tags.cover.as_ref().and_then(|(d, _)| thumb(d, (side as f32 * z) as u32));
+    }
+
+    pub(super) fn tags_size(&self) -> (i32, i32) {
+        let [w, h] = self.st.cfg.tags_size;
+        (w.max(TAGS_SIZE.0), h.max(TAGS_SIZE.1))
+    }
+
+    pub(super) fn tags_grip(&self, x: f32, y: f32) -> bool {
+        self.win(Kind::TagEd).is_some_and(|w| x >= (w.lw - GRIP) as f32 && y >= (w.lh - GRIP) as f32)
+    }
+
+    pub(super) fn tags_press(&mut self, ctl: Ctl, x: f32, y: f32) {
+        if ctl == Ctl::TagResize
+            && let Some(w) = self.win(Kind::TagEd)
+        {
+            let (lw, lh) = (w.lw as f32, w.lh as f32);
+            self.set_press_vals((lw - x) as f64, (lh - y) as f64);
+        }
+    }
+
+    pub(super) fn tags_drag(&mut self, ctl: Ctl, x: f32, y: f32) {
+        if ctl != Ctl::TagResize {
+            return;
+        }
+        let (_, _, ox, oy) = self.press_vals();
+        let lw = ((x + ox as f32).round() as i32).max(TAGS_SIZE.0);
+        let lh = ((y + oy as f32).round() as i32).max(TAGS_SIZE.1);
+        let old = Self::cover_side(self.tags_size().0);
+        self.resize_win(Kind::TagEd, lw, lh);
+        self.st.cfg.tags_size = [lw, lh];
+        self.st.dirty_cfg = true;
+        if Self::cover_side(lw) != old {
+            self.tags_thumb();
+        }
+        self.mark(Kind::TagEd);
+    }
+
     fn tags_save(&mut self) {
-        let Some(p) = self.tags.path.clone() else { return };
-        if !self.tags.editable {
+        if !self.tags.editable || self.tags.saving.is_some() {
             return;
         }
-        if self.st.status.path.as_deref() == Some(p.as_path()) && self.st.playing() {
-            self.tags.info = tr("Detenga la reproducción de esta pista para guardar (se reescribe el fichero)").into();
-            return;
-        }
-        let vals: Vec<String> = self.tags.fields.iter().map(|f| f.text.clone()).collect();
+        let changes = self.tags.changes();
         let cover = self.tags.cover_changed.then(|| self.tags.cover.clone());
-        let t = std::time::Instant::now();
-        match write_tags(&p, &vals, cover) {
-            Ok(()) => {
-                self.tags.orig = vals.iter().map(|v| v.trim().to_string()).collect();
-                self.tags.cover_changed = false;
-                self.tags.info = trf!("Guardado en {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
+        if changes.is_empty() && cover.is_none() {
+            return;
+        }
+        let paths = self.tags.paths.clone();
+        let eng = self.st.engine.sender();
+        let (tx, rx) = channel();
+        self.tags.jobs.push(rx);
+        self.tags.saving = Some((0, paths.len(), Vec::new()));
+        self.tags.info = trf!("Guardando {} pistas…", paths.len());
+        let (busy, unresponsive) = (tr("está entrando en un fundido; vuelva a intentarlo en unos segundos").to_string(), tr("el motor no responde").to_string());
+        std::thread::spawn(move || {
+            let t0 = Instant::now();
+            for p in paths {
+                // Si el motor lo tiene abierto (pista que suena, o la anterior aún sonando), lo
+                // suelta sin cortar el sonido y lo reabre en el mismo punto tras escribir.
+                let (rt, rr) = channel();
+                let _ = eng.send(Command::Release(p.clone(), rt));
+                let err = match rr.recv_timeout(Duration::from_secs(3)) {
+                    Ok(true) => write_tags(&p, &changes, cover.clone()).err(),
+                    Ok(false) => Some(busy.clone()),
+                    Err(_) => Some(unresponsive.clone()),
+                };
+                let _ = eng.send(Command::Reacquire(p.clone()));
+                let _ = tx.send(Job::Saved(p, err));
+            }
+            let _ = tx.send(Job::SaveDone(t0.elapsed()));
+        });
+    }
+
+    fn tags_search(&mut self) {
+        if self.tags.searching || !self.tags.editable {
+            return;
+        }
+        let f = |i: usize| self.tags.fields[i].text.trim().to_string();
+        let multi = self.tags.multi();
+        let mut title = if multi { String::new() } else { f(0) };
+        if title.is_empty() && !multi {
+            title = self.tags.paths.first().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        }
+        let (artist, album) = (f(1), f(3));
+        let (tx, rx) = channel();
+        self.tags.jobs.push(rx);
+        self.tags.searching = true;
+        self.tags.hits.clear();
+        self.tags.hit_sel = None;
+        self.tags.info = tr("Buscando en MusicBrainz…").into();
+        std::thread::spawn(move || {
+            let _ = tx.send(Job::Search(musicbrainz::search(&title, &artist, &album)));
+        });
+    }
+
+    /// Rellena los campos con la coincidencia `i` y pide su portada. Con varias pistas solo
+    /// los datos del álbum (título y número de pista son de cada una).
+    fn tags_apply(&mut self, i: usize) {
+        let Some(h) = self.tags.hits.get(i).cloned() else { return };
+        self.tags.hit_sel = Some(i);
+        let multi = self.tags.multi();
+        let set = [
+            (0, h.title.as_str(), !multi),
+            (1, h.artist.as_str(), !multi || !self.tags.mixed[1]),
+            (2, h.album_artist.as_str(), true),
+            (3, h.album.as_str(), true),
+            (4, h.year.as_str(), true),
+            (5, h.track.as_str(), !multi),
+            (6, h.disc.as_str(), true),
+        ];
+        for (k, v, ok) in set {
+            if ok && !v.is_empty() {
+                self.tags.fields[k] = TextField::new(v);
+            }
+        }
+        self.tags.warned = false;
+        if h.release.is_empty() {
+            self.tags.info = tr("Datos aplicados (pulse Guardar)").into();
+            return;
+        }
+        let (tx, rx) = channel();
+        self.tags.jobs.push(rx);
+        let rel = h.release.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(Job::Cover(musicbrainz::cover(&rel)));
+        });
+        self.tags.info = tr("Datos aplicados (pulse Guardar). Descargando portada…").into();
+    }
+
+    /// Resultados de búsquedas, portadas y guardado. `true` = redibujar.
+    pub(super) fn tags_tick(&mut self) -> bool {
+        if self.tags.jobs.is_empty() {
+            return false;
+        }
+        let mut got = Vec::new();
+        self.tags.jobs.retain(|rx| loop {
+            match rx.try_recv() {
+                Ok(j) => got.push(j),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break true,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => break false,
+            }
+        });
+        let any = !got.is_empty();
+        for j in got {
+            self.tags_job(j);
+        }
+        any
+    }
+
+    fn tags_job(&mut self, j: Job) {
+        match j {
+            Job::Search(Ok(h)) => {
+                self.tags.searching = false;
+                self.tags.info = if h.is_empty() { tr("MusicBrainz: sin coincidencias").into() } else { trf!("MusicBrainz: {} coincidencias; elija una", h.len()) };
+                self.tags.hits = h;
+            }
+            Job::Search(Err(e)) => {
+                self.tags.searching = false;
+                self.tags.info = e;
+            }
+            Job::Cover(Ok(Some(d))) => {
+                let z = self.menu_scale();
+                let side = Self::cover_side(self.tags_size().0);
+                if let Some(img) = thumb(&d, (side as f32 * z) as u32) {
+                    self.tags.cover_img = Some(img);
+                    let m = mime_sniff(&d);
+                    self.tags.cover = Some((d, m));
+                    self.tags.cover_changed = true;
+                    self.tags.cover_mixed = false;
+                    self.tags.info = tr("Datos y portada aplicados (pulse Guardar)").into();
+                }
+            }
+            Job::Cover(Ok(None)) => self.tags.info = tr("Datos aplicados (pulse Guardar); ese lanzamiento no tiene portada").into(),
+            Job::Cover(Err(e)) => self.tags.info = trf!("Datos aplicados; portada: {}", e),
+            Job::Saved(p, err) => {
+                if let Some((done, n, errs)) = self.tags.saving.as_mut() {
+                    *done += 1;
+                    if let Some(e) = err {
+                        errs.push(format!("{}: {e}", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+                    }
+                    self.tags.info = trf!("Guardando… {} de {}", *done, *n);
+                }
                 // La playlist vuelve a leer los metadatos.
                 self.st.info.cache.remove(&p);
                 self.st.info.request(p);
-                self.st.msg(tr("ETIQUETAS GUARDADAS"));
             }
-            Err(e) => self.tags.info = trf!("Error al guardar: {}", e),
+            Job::SaveDone(t) => {
+                let Some((_, n, errs)) = self.tags.saving.take() else { return };
+                if errs.is_empty() {
+                    for (o, f) in self.tags.orig.iter_mut().zip(&self.tags.fields) {
+                        *o = f.text.trim().to_string();
+                    }
+                    self.tags.cover_changed = false;
+                    self.tags.info = if n == 1 { trf!("Guardado en {} ms", t.as_millis()) } else { trf!("{} pistas guardadas en {} ms", n, t.as_millis()) };
+                    self.st.msg(tr("ETIQUETAS GUARDADAS"));
+                } else {
+                    self.tags.info = trf!("{} de {} con error: {}", errs.len(), n, errs.join(" · "));
+                }
+            }
         }
     }
 
@@ -203,12 +466,12 @@ impl App {
         }
         let next = {
             let pl = self.st.pl.lock().unwrap();
-            let cur = self.tags.path.as_ref().and_then(|p| pl.items.iter().position(|e| &e.path == p)).unwrap_or(0) as i32;
+            let cur = self.tags.paths.first().and_then(|p| pl.items.iter().position(|e| &e.path == p)).unwrap_or(0) as i32;
             let n = pl.items.len() as i32;
             (n > 0).then(|| pl.items[(cur + d).rem_euclid(n) as usize].path.clone())
         };
         if let Some(p) = next {
-            self.tags_load(p);
+            self.tags_load(vec![p]);
         }
     }
 
@@ -234,6 +497,8 @@ impl App {
             }
             Hit::TPrev => self.tags_step(-1),
             Hit::TNext => self.tags_step(1),
+            Hit::TSearch => self.tags_search(),
+            Hit::TResult(i) => self.tags_apply(i as usize),
             Hit::TCoverSet => {
                 if let Some(f) = rfd::FileDialog::new().add_filter(tr("Imagen"), &["jpg", "jpeg", "png", "bmp", "gif"]).pick_file() {
                     match std::fs::metadata(&f) {
@@ -241,12 +506,14 @@ impl App {
                         _ => match std::fs::read(&f) {
                             Ok(d) => {
                                 let z = self.menu_scale();
-                                self.tags.cover_img = thumb(&d, (COVER as f32 * z) as u32);
+                                let side = Self::cover_side(self.tags_size().0);
+                                self.tags.cover_img = thumb(&d, (side as f32 * z) as u32);
                                 if self.tags.cover_img.is_none() {
                                     self.tags.info = tr("Formato de imagen no reconocido").into();
                                 } else {
                                     self.tags.cover = Some((d, mime_of(&f)));
                                     self.tags.cover_changed = true;
+                                    self.tags.cover_mixed = false;
                                 }
                             }
                             Err(e) => self.tags.info = format!("{}: {e}", f.display()),
@@ -258,6 +525,7 @@ impl App {
                 self.tags.cover = None;
                 self.tags.cover_img = None;
                 self.tags.cover_changed = true;
+                self.tags.cover_mixed = false;
             }
             _ => {}
         }
@@ -267,30 +535,40 @@ impl App {
     pub(super) fn draw_tags(&mut self, cv: &mut Canvas) {
         let z = self.win(Kind::TagEd).map(|w| w.zs).unwrap_or(1.0);
         self.prefs.hits.retain(|h| h.0 != Kind::TagEd);
-        let (w, h) = TAGS_SIZE;
+        let (w, h) = self.win(Kind::TagEd).map(|w| (w.lw, w.lh)).unwrap_or_else(|| self.tags_size());
         let c = self.gen_frame(cv, Kind::TagEd, tr("Etiquetas"), z, w, h);
         let st = self.gen_style();
         let k = Kind::TagEd;
-        let name = self.tags.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+        let multi = self.tags.multi();
+        let name = if multi {
+            let names: Vec<String> = self.tags.paths.iter().take(6).filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).collect();
+            trf!("{} pistas: {}", self.tags.paths.len(), names.join(", "))
+        } else {
+            self.tags.paths.first().map(|p| p.display().to_string()).unwrap_or_default()
+        };
         let name = self.ellipsize_left(&name, (c.w - 16) as f32, z);
         self.label_sz(cv, &name, c.x + 8, c.y + 4, 18, z, st.win_fg, 12.0);
+        let cov = Self::cover_side(w);
         let lw = 150;
         let fx = c.x + 8 + lw;
-        let fw = c.w - 16 - lw - COVER - 16;
+        let fw = c.w - 16 - lw - cov - 16;
         let mut y = c.y + 28;
         let editable = self.tags.editable;
+        let varios = tr("(varios valores)");
         for (i, (label, _)) in FIELDS.iter().enumerate() {
             self.label_sz(cv, tr(label), c.x + 8, y, 20, z, st.win_fg, 12.0);
             let f = self.tags.fields[i].clone();
             if editable {
-                self.gen_field(cv, k, Rect::new(fx, y, fw, 20), i as u8, &f, "", z);
+                let ph = if self.tags.mixed[i] { varios } else { "" };
+                self.gen_field(cv, k, Rect::new(fx, y, fw, 20), i as u8, &f, ph, z);
             } else {
                 self.label_sz(cv, &f.text, fx, y, 20, z, with_alpha(st.win_fg, 140), 12.0);
             }
-            y += 25;
+            y += ROW;
         }
+        let fields_end = y;
         // Portada.
-        let cr = Rect::new(c.x + c.w - 8 - COVER, c.y + 28, COVER, COVER);
+        let cr = Rect::new(c.x + c.w - 8 - cov, c.y + 28, cov, cov);
         cv.fill(cr.scale(z), st.divider);
         cv.fill(cr.shrink(1).scale(z), st.list_bg);
         match &self.tags.cover_img {
@@ -300,18 +578,59 @@ impl App {
                 cv.blit(img, Rect::new(0, 0, img.w as i32, img.h as i32), dx, dy, 255);
             }
             None => {
-                let t = tr("Sin portada");
+                let t = if self.tags.cover_mixed { tr("Portadas distintas") } else { tr("Sin portada") };
                 let tw = self.text_w(t, z, 12.0);
-                self.label_sz(cv, t, cr.x + (COVER - tw) / 2, cr.y, COVER, z, with_alpha(st.list_fg, 130), 12.0);
+                self.label_sz(cv, t, cr.x + (cov - tw) / 2, cr.y, cov, z, with_alpha(st.list_fg, 130), 12.0);
             }
         }
-        let by = cr.y + COVER + 6;
+        let by = cr.y + cov + 6;
         let has_cover = self.tags.cover.is_some();
-        self.gen_button(cv, k, Rect::new(cr.x, by, (COVER - 6) / 2, 20), tr("Cambiar…"), z, editable, Hit::TCoverSet);
-        self.gen_button(cv, k, Rect::new(cr.x + (COVER + 6) / 2, by, (COVER - 6) / 2, 20), tr("Quitar"), z, editable && has_cover, Hit::TCoverDel);
+        self.gen_button(cv, k, Rect::new(cr.x, by, (cov - 6) / 2, 20), tr("Cambiar…"), z, editable, Hit::TCoverSet);
+        self.gen_button(cv, k, Rect::new(cr.x + (cov + 6) / 2, by, (cov - 6) / 2, 20), tr("Quitar"), z, editable && (has_cover || self.tags.cover_mixed), Hit::TCoverDel);
         if let Some((d, m)) = &self.tags.cover {
             let t = format!("{} · {} KB", m.as_ref().map(|m| m.as_str()).unwrap_or("?"), d.len().div_ceil(1024));
             self.label_sz(cv, &t, cr.x, by + 24, 16, z, with_alpha(st.win_fg, 160), 11.0);
+        }
+        // Búsqueda en línea y coincidencias.
+        let sy = fields_end.max(by + 44) + 6;
+        let label = if self.tags.searching { tr("Buscando…") } else { tr("Buscar en MusicBrainz") };
+        self.gen_button(cv, k, Rect::new(c.x + 8, sy, 190, 20), label, z, editable && !self.tags.searching, Hit::TSearch);
+        let hint = if multi { tr("datos del álbum y portada; se envían artista y álbum") } else { tr("datos y portada; se envían título, artista y álbum") };
+        self.label_sz(cv, hint, c.x + 206, sy, 20, z, with_alpha(st.win_fg, 150), 11.0);
+        let ly = sy + 26;
+        let lh = (c.y + c.h - 58) - ly;
+        if lh > RES_ROW {
+            let lr = Rect::new(c.x + 8, ly, c.w - 16, lh);
+            cv.fill(lr.scale(z), st.divider);
+            cv.fill(lr.shrink(1).scale(z), st.list_bg);
+            let rows = (lh / RES_ROW) as usize;
+            let hits = self.tags.hits.clone();
+            for (i, hm) in hits.iter().enumerate().take(rows) {
+                let r = Rect::new(lr.x + 1, ly + 1 + i as i32 * RES_ROW, lr.w - 2, RES_ROW - 1);
+                if self.tags.hit_sel == Some(i) {
+                    cv.fill(r.scale(z), st.sel_bg);
+                }
+                let mut t = format!("{} — {}", hm.title, hm.artist);
+                if !hm.album.is_empty() {
+                    t.push_str(&format!(" · {}", hm.album));
+                }
+                if !hm.year.is_empty() {
+                    t.push_str(&format!(" ({})", hm.year));
+                }
+                if !hm.track.is_empty() {
+                    t.push_str(&format!(" · {} {}", tr("pista"), hm.track));
+                }
+                if !hm.detail.is_empty() {
+                    t.push_str(&format!(" · {}", hm.detail));
+                }
+                let t = self.ellipsize_left(&t, (r.w - 12) as f32, z);
+                self.label_sz(cv, &t, r.x + 6, r.y, RES_ROW, z, st.list_fg, 12.0);
+                self.push_hit(k, r, Hit::TResult(i as u8));
+            }
+            if hits.is_empty() {
+                let t = tr("Pulse «Buscar» para ver coincidencias; al elegir una se rellenan los campos.");
+                self.label_sz(cv, t, lr.x + 8, ly + 4, RES_ROW, z, with_alpha(st.list_fg, 120), 11.5);
+            }
         }
         // Pie: estado y botones.
         let fy = c.y + c.h - 52;
@@ -321,10 +640,15 @@ impl App {
         let by = c.y + c.h - 28;
         let dirty = self.tags.dirty();
         self.gen_button(cv, k, Rect::new(c.x + 8, by, 90, 20), tr("« Anterior"), z, true, Hit::TPrev);
-        self.gen_button(cv, k, Rect::new(c.x + 104, by, 90, 20), tr("Siguiente »")
-, z, true, Hit::TNext);
-        self.gen_button(cv, k, Rect::new(c.x + c.w - 8 - 196, by, 90, 20), tr("Guardar"), z, editable && dirty, Hit::TSave);
+        self.gen_button(cv, k, Rect::new(c.x + 104, by, 90, 20), tr("Siguiente »"), z, true, Hit::TNext);
+        self.gen_button(cv, k, Rect::new(c.x + c.w - 8 - 196, by, 90, 20), tr("Guardar"), z, editable && dirty && self.tags.saving.is_none(), Hit::TSave);
         self.gen_button(cv, k, Rect::new(c.x + c.w - 8 - 100, by, 100, 20), tr("Cerrar"), z, true, Hit::TClose);
+        // Esquina de redimensionado.
+        let (gx1, gy1) = (w as f32 * z, h as f32 * z);
+        for i in 1..=3 {
+            let d = (i as f32 * 3.5 + 1.0) * z;
+            cv.line(gx1 - d, gy1 - 2.0 * z, gx1 - 2.0 * z, gy1 - d, with_alpha(st.win_fg, 120));
+        }
     }
 }
 
@@ -351,7 +675,8 @@ mod tests {
                 6 => "1".into(),
                 _ => format!("{l} ñ€"),
             }).collect();
-            write_tags(&p, &vals, Some(Some((png.clone(), Some(MimeType::Png))))).unwrap();
+            let all: Vec<(usize, String)> = vals.iter().cloned().enumerate().collect();
+            write_tags(&p, &all, Some(Some((png.clone(), Some(MimeType::Png))))).unwrap();
             let (got, cover, kind) = read_tags(&p).unwrap();
             assert!(!before.is_empty() || audio_bytes(&p).is_empty());
             println!("{f}: {kind}; audio {before}; {} campos con valor; portada {:?} B", got.iter().filter(|v| !v.is_empty()).count(), cover.as_ref().map(|c| c.0.len()));
@@ -360,9 +685,7 @@ mod tests {
             assert_eq!(got[4], "1999", "{f}");
             assert_eq!(cover.map(|c| c.0), Some(png.clone()), "{f}");
             // Borrar un campo y la portada.
-            let mut v2 = vals.clone();
-            v2[9].clear();
-            write_tags(&p, &v2, Some(None)).unwrap();
+            write_tags(&p, &[(9, String::new())], Some(None)).unwrap();
             let (got, cover, _) = read_tags(&p).unwrap();
             assert!(got[9].is_empty() && cover.is_none(), "{f}");
             assert_eq!(audio_bytes(&p), before, "{f}: el audio cambió");

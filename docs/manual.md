@@ -415,7 +415,18 @@ El plugin `misc_scrobble` (Preferencias → Miscelánea) registra lo que escucha
 
 <kbd>Alt</kbd>+<kbd>3</kbd> o el menú de la lista. Edita título, artista, artista del álbum, álbum,
 año, pista, disco, género, compositor, comentario y portada (JPEG o PNG) de ficheros MP3, FLAC, Ogg,
-Opus, M4A y WAV. Solo cambia las etiquetas, nunca el audio. No guarda sobre la pista que está sonando.
+Opus, M4A y WAV. Solo cambia las etiquetas, nunca el audio.
+
+- **Varias pistas a la vez**: seleccione varias en la lista antes de abrirlo. Los campos iguales en
+  todas se muestran; los distintos aparecen vacíos con «(varios valores)». Al guardar solo se
+  escriben los campos que haya cambiado, en todas las pistas.
+- **La pista que suena** también se puede editar: Kinamp suelta el fichero, lo reescribe y lo
+  vuelve a abrir en el mismo punto, sin cortar el sonido.
+- **Buscar en MusicBrainz**: muestra coincidencias; al elegir una se rellenan los campos y se
+  descarga la portada de Cover Art Archive. Con varias pistas solo se rellenan los datos del
+  álbum. Solo se conecta al pulsar el botón.
+- La ventana se agranda desde la esquina inferior derecha (más sitio para la lista de
+  coincidencias y una portada mayor).
 
 ## Plugins
 
@@ -513,6 +524,7 @@ existen y cuándo se producen:
 |---|---|---|---|
 | Al reproducir una URL, una emisora o una lista remota | solo el servidor de esa dirección | la petición del flujo | solo si usted la abre |
 | Al pulsar «Comprobar» en RadioCast | las emisoras marcadas (o las 300 primeras) | una petición a cada una | solo si lo pulsa |
+| Al pulsar «Buscar en MusicBrainz» en el editor de etiquetas, y al elegir una coincidencia | [MusicBrainz](https://musicbrainz.org) y [Cover Art Archive](https://coverartarchive.org) | título, artista y álbum escritos en el editor (con varias pistas, solo artista y álbum); al elegir, el identificador del lanzamiento | solo al pulsar |
 | Al sonar un tema con la visualización abierta, si activó la búsqueda en línea y no hay `.lrc`, letra en las etiquetas ni copia en caché | [LRCLIB](https://lrclib.net) | título, artista, álbum y duración | **desactivado**; se activa en el menú de la visualización → «Buscar letras en LRCLIB (Internet)» |
 | Al abrir un CD de audio que no esté ya en caché, si activó la consulta | [gnudb](https://gnudb.org) (CDDB) | el identificador del disco | **desactivado**; se activa en Preferencias → Plugins de entrada → CD de audio → «Consultar CDDB (gnudb)» |
 | Al pulsar «¿Qué suena?» | [AudD](https://audd.io), con su clave | los últimos segundos de audio (10 por defecto) | **inactivo** hasta que escriba su clave |
