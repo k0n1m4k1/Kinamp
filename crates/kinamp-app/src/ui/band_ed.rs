@@ -15,9 +15,26 @@ use crate::gfx::{Canvas, Color, Rect, lerp_color, with_alpha};
 use crate::i18n::tr;
 use crate::trf;
 
+/// Tamaño mínimo (y por defecto) en unidades; la ventana se agranda desde la esquina.
 pub const SIZE: (i32, i32) = (740, 414);
-/// Área de la gráfica (unidades = px lógicos del sistema).
-const G: Rect = Rect::new(46, 40, 680, 230);
+/// Alto fijo del panel de controles bajo la gráfica, incluidas las etiquetas del eje.
+const PANEL_H: i32 = 184;
+/// Esquina de redimensionado (unidades).
+const GRIP: i32 = 12;
+
+/// Tamaño actual de la ventana (unidades), para la geometría de la gráfica.
+static DIMS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(((SIZE.0 as u64) << 32) | SIZE.1 as u64);
+
+fn set_dims(w: i32, h: i32) {
+    DIMS.store(((w as u64) << 32) | (h as u32) as u64, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Área de la gráfica (unidades = px lógicos del sistema): crece con la ventana.
+fn g() -> Rect {
+    let d = DIMS.load(std::sync::atomic::Ordering::Relaxed);
+    let (w, h) = ((d >> 32) as i32, (d & 0xFFFF_FFFF) as i32);
+    Rect::new(46, 40, w - 60, h - PANEL_H)
+}
 /// Rango vertical mostrado: ±18 dB.
 const DBR: f64 = 18.0;
 const F_LO: f64 = 20.0;
@@ -29,21 +46,40 @@ pub const SPEC_BANDS: usize = 96;
 const COLORS: [Color; 10] =
     [0xFFE8C85A, 0xFFF08A3C, 0xFFF05A6C, 0xFFD45AE8, 0xFF8A6CF0, 0xFF3B8FE8, 0xFF3CC8E8, 0xFF2FD08A, 0xFF8AD83C, 0xFFC8D83C];
 
+/// Luminancia aproximada (0…1) de un color ARGB.
+fn luma(c: Color) -> f32 {
+    let (r, g, b) = ((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+    (0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32) / 255.0
+}
+
+/// Acento legible sobre el fondo de la gráfica: el del skin si contrasta; si no (p. ej. el
+/// verde oscuro del skin propio, pensado para paneles claros), mezclado hacia el texto.
+fn graph_accent(acc: Color, bg: Color, fg: Color) -> Color {
+    let mut c = acc;
+    for _ in 0..4 {
+        if (luma(c) - luma(bg)).abs() >= 0.38 {
+            break;
+        }
+        c = lerp_color(c, fg, 0.35);
+    }
+    c
+}
+
 fn band_color(i: usize) -> Color {
     COLORS[i % COLORS.len()]
 }
 
 fn gx(f: f64) -> f32 {
-    G.x as f32 + ((f / F_LO).log10() / DECADES).clamp(-0.02, 1.02) as f32 * G.w as f32
+    g().x as f32 + ((f / F_LO).log10() / DECADES).clamp(-0.02, 1.02) as f32 * g().w as f32
 }
 fn gy(db: f64) -> f32 {
-    G.y as f32 + G.h as f32 / 2.0 - (db / DBR) as f32 * G.h as f32 / 2.0
+    g().y as f32 + g().h as f32 / 2.0 - (db / DBR) as f32 * g().h as f32 / 2.0
 }
 fn fx(x: f32) -> f64 {
-    F_LO * 10f64.powf(((x - G.x as f32) / G.w as f32) as f64 * DECADES)
+    F_LO * 10f64.powf(((x - g().x as f32) / g().w as f32) as f64 * DECADES)
 }
 fn dby(y: f32) -> f64 {
-    (G.y as f32 + G.h as f32 / 2.0 - y) as f64 / (G.h as f64 / 2.0) * DBR
+    (g().y as f32 + g().h as f32 / 2.0 - y) as f64 / (g().h as f64 / 2.0) * DBR
 }
 
 fn fmt_num(v: f64, dec: usize) -> String {
@@ -122,11 +158,14 @@ impl App {
 
     fn node_pos(b: &Band) -> (f32, f32) {
         let db = if b.kind.has_gain() { b.gain_db } else { 0.0 };
-        (gx(b.freq), gy(db).clamp(G.y as f32, (G.y + G.h) as f32))
+        (gx(b.freq), gy(db).clamp(g().y as f32, (g().y + g().h) as f32))
     }
 
     /// Hit-test: nodos (dentro de la gráfica) > controles > gráfica > barra de título.
     pub(super) fn band_hit(&self, x: f32, y: f32) -> Ctl {
+        if self.win(Kind::Band).is_some_and(|w| x >= (w.lw - GRIP) as f32 && y >= (w.lh - GRIP) as f32) {
+            return Ctl::BandResize;
+        }
         let mut best: Option<(f32, usize)> = None;
         for (i, b) in self.st.cfg.eq.bands.iter().enumerate() {
             let (nx, ny) = Self::node_pos(b);
@@ -140,7 +179,7 @@ impl App {
         }
         match self.ui_hit(Kind::Band, x, y) {
             Ctl::Ui(i) => Ctl::Ui(i),
-            _ if G.contains(x as i32, y as i32) => Ctl::Band(GRAPH),
+            _ if g().contains(x as i32, y as i32) => Ctl::Band(GRAPH),
             other => other,
         }
     }
@@ -175,6 +214,12 @@ impl App {
 
     pub(super) fn band_press(&mut self, ctl: Ctl, x: f32, y: f32, dbl: bool) {
         match ctl {
+            Ctl::BandResize => {
+                if let Some(w) = self.win(Kind::Band) {
+                    let (lw, lh) = (w.lw as f32, w.lh as f32);
+                    self.set_press_vals((lw - x) as f64, (lh - y) as f64);
+                }
+            }
             Ctl::Band(GRAPH) => {
                 if dbl {
                     self.add_band(fx(x), dby(y));
@@ -213,11 +258,28 @@ impl App {
         self.mark(Kind::Band);
     }
 
-    pub(super) fn band_drag(&mut self, _ctl: Ctl, x: f32, y: f32) {
+    /// Tamaño guardado (unidades), no menor que el mínimo.
+    pub(super) fn band_size(&self) -> (i32, i32) {
+        let [w, h] = self.st.cfg.band_size;
+        (w.max(SIZE.0), h.max(SIZE.1))
+    }
+
+    pub(super) fn band_drag(&mut self, ctl: Ctl, x: f32, y: f32) {
+        if ctl == Ctl::BandResize {
+            let (_, _, ox, oy) = self.press_vals();
+            let lw = ((x + ox as f32).round() as i32).max(SIZE.0);
+            let lh = ((y + oy as f32).round() as i32).max(SIZE.1);
+            set_dims(lw, lh);
+            self.resize_win(Kind::Band, lw, lh);
+            self.st.cfg.band_size = [lw, lh];
+            self.st.dirty_cfg = true;
+            self.mark(Kind::Band);
+            return;
+        }
         let fine = if self.mods.shift_key() { 0.1 } else { 1.0 };
         if let Some((i, x0, y0, f0, g0)) = self.node_drag {
-            let dx = (x - x0) as f64 / G.w as f64 * DECADES * fine;
-            let dy = (y - y0) as f64 / (G.h as f64 / 2.0) * DBR * fine;
+            let dx = (x - x0) as f64 / g().w as f64 * DECADES * fine;
+            let dy = (y - y0) as f64 / (g().h as f64 / 2.0) * DBR * fine;
             let has_gain = self.st.cfg.eq.bands.get(i).is_some_and(|b| b.kind.has_gain());
             self.edit_band(i, |b| {
                 b.freq = f0 * 10f64.powf(dx);
@@ -312,6 +374,7 @@ impl App {
         }
         if self.spec.len() != SPEC_BANDS {
             self.spec = vec![-120.0; SPEC_BANDS];
+            self.spec_peak = vec![(-120.0, 0.0); SPEC_BANDS];
         }
         let cur = self.st.spectrum(SPEC_BANDS);
         let mut live = false;
@@ -319,7 +382,16 @@ impl App {
             let t = cur.as_ref().map(|(v, _)| v[k]).unwrap_or(-120.0);
             let s = &mut self.spec[k];
             *s = if t > *s { t } else { (*s - 45.0 * dt).max(t) };
-            live |= *s > -100.0;
+            // Pico: se sostiene 1,5 s y luego cae a 15 dB/s.
+            let pk = &mut self.spec_peak[k];
+            if *s >= pk.0 {
+                *pk = (*s, 1.5);
+            } else if pk.1 > 0.0 {
+                pk.1 -= dt;
+            } else {
+                pk.0 = (pk.0 - 15.0 * dt).max(*s);
+            }
+            live |= *s > -100.0 || pk.0 > -100.0;
         }
         if let Some((_, rate)) = cur {
             self.spec_hi = rate / 2.0;
@@ -356,7 +428,8 @@ impl App {
         let z = self.win(Kind::Band).map(|w| w.zs).unwrap_or(1.0);
         self.prefs.hits.retain(|h| h.0 != Kind::Band);
         let (p, gfg) = self.band_pal();
-        let (w, h) = SIZE;
+        let (w, h) = self.win(Kind::Band).map(|w| (w.lw, w.lh)).unwrap_or_else(|| self.band_size());
+        set_dims(w, h);
         cv.clear(p.bg);
         let eq = self.st.cfg.eq.clone();
         let n = eq.bands.len();
@@ -370,14 +443,21 @@ impl App {
         }
 
         // ---- gráfica
-        let gp = G.scale(z);
-        cv.round_rect(gp, 4.0 * z, p.panel, lerp_color(p.panel, p.bg, 0.5));
+        let gp = g().scale(z);
+        // Fondo oscuro de arriba abajo (antes degradaba hacia el color de la ventana y, con skins
+        // claros, el espectro se perdía en la mitad inferior).
+        cv.round_rect(gp, 4.0 * z, lerp_color(p.panel, 0xFF000000, 0.15), lerp_color(p.panel, gfg, 0.06));
+        let gacc = if self.st.cfg.skin.is_empty() && self.gen_src.is_some() { 0xFF4FD8C4 } else { graph_accent(p.acc, p.panel, gfg) };
+        let px1 = z.round().max(1.0) as i32;
         cv.set_clip(Some(gp));
         // Espectro en vivo: −90…0 dBFS → abajo…arriba.
         if self.spec.iter().any(|&v| v > -100.0) {
             let hi = self.spec_hi.max(1000.0) as f64;
             let ratio = (hi / F_LO).ln();
-            let col = with_alpha(p.acc, 46);
+            // Relleno suave y borde superior marcado: se lee sin tapar la curva.
+            let col = with_alpha(gacc, 64);
+            let edge = with_alpha(gacc, 170);
+            let peak = with_alpha(lerp_color(gacc, gfg, 0.5), 150);
             for px in gp.x..gp.x + gp.w {
                 let f = fx(px as f32 / z);
                 let k = ((f / F_LO).ln() / ratio * SPEC_BANDS as f64 - 0.5).clamp(0.0, (SPEC_BANDS - 1) as f64);
@@ -386,18 +466,43 @@ impl App {
                 let t = ((v + 90.0) / 90.0).clamp(0.0, 1.0);
                 let top = gp.y + ((1.0 - t) * gp.h as f32) as i32;
                 cv.fill(Rect::new(px, top, 1, gp.y + gp.h - top), col);
+                cv.fill(Rect::new(px, top, 1, px1), edge);
+                if let Some(pk) = self.spec_peak.get(k0) {
+                    let pv = pk.0 * (1.0 - fr) + self.spec_peak.get((k0 + 1).min(SPEC_BANDS - 1)).map_or(pk.0, |q| q.0) * fr;
+                    if pv > -100.0 {
+                        let pt = ((pv + 90.0) / 90.0).clamp(0.0, 1.0);
+                        let py = gp.y + ((1.0 - pt) * gp.h as f32) as i32;
+                        cv.fill(Rect::new(px, py, 1, px1), peak);
+                    }
+                }
             }
         }
         // Rejilla.
-        let grid = with_alpha(gfg, 26);
-        let px1 = z.round().max(1.0) as i32;
+        let grid = with_alpha(gfg, 40);
+        // Con la ventana agrandada, rejilla fina: 30…90 Hz por década y cada 3 dB.
+        let minor = with_alpha(gfg, 16);
+        if gp.w as f32 / z > 900.0 {
+            for dec in [10.0, 100.0, 1000.0] {
+                for m in [3.0, 4.0, 6.0, 7.0, 8.0, 9.0] {
+                    let f = dec * m;
+                    if f > F_LO && f < 20000.0 {
+                        cv.fill(Rect::new((gx(f) * z) as i32, gp.y, px1, gp.h), minor);
+                    }
+                }
+            }
+        }
+        if gp.h as f32 / z > 330.0 {
+            for db in [-15, -9, -3, 3, 9, 15] {
+                cv.fill(Rect::new(gp.x, (gy(db as f64) * z) as i32, gp.w, px1), minor);
+            }
+        }
         for f in [20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0] {
             let x = (gx(f) * z) as i32;
             cv.fill(Rect::new(x, gp.y, px1, gp.h), grid);
         }
         for db in [-18, -12, -6, 0, 6, 12, 18] {
             let y = (gy(db as f64) * z) as i32;
-            cv.fill(Rect::new(gp.x, y, gp.w, px1), if db == 0 { with_alpha(gfg, 60) } else { grid });
+            cv.fill(Rect::new(gp.x, y, gp.w, px1), if db == 0 { with_alpha(gfg, 100) } else { grid });
         }
         // Preamp.
         let py = gy(eq.preamp_db) * z;
@@ -410,7 +515,7 @@ impl App {
         let cols = gp.w.max(2);
         let freqs: Vec<f64> = (0..cols).map(|i| fx((gp.x + i) as f32 / z)).collect();
         if let Some(b) = eq.bands.get(sel) {
-            let c = with_alpha(band_color(sel), 60);
+            let c = with_alpha(band_color(sel), 80);
             let y0 = gy(0.0) * z;
             for (i, &f) in freqs.iter().enumerate() {
                 let y = gy(20.0 * b.magnitude(f).max(1e-9).log10()) * z;
@@ -419,7 +524,7 @@ impl App {
             }
         }
         let total: Vec<f32> = freqs.iter().map(|&f| gy(eq.bands.iter().map(|b| 20.0 * b.magnitude(f).max(1e-9).log10()).sum()) * z).collect();
-        let tc = if eq.enabled { p.acc } else { p.dim };
+        let tc = if eq.enabled { lerp_color(gacc, gfg, 0.25) } else { lerp_color(p.dim, gfg, 0.55) };
         let thick = (2.0 * z).round().max(1.0) as i32;
         for i in 1..total.len() {
             for k in 0..thick {
@@ -448,17 +553,17 @@ impl App {
         // Etiquetas de ejes.
         for (f, l) in [(20.0, "20"), (50.0, "50"), (100.0, "100"), (200.0, "200"), (500.0, "500"), (1000.0, "1k"), (2000.0, "2k"), (5000.0, "5k"), (10000.0, "10k"), (20000.0, "20k")] {
             let tw = self.text_w(l, z, 11.0);
-            let x = (gx(f) as i32 - tw / 2).clamp(G.x, G.x + G.w - tw);
-            self.label_sz(cv, l, x, G.y + G.h + 1, 16, z, p.dim, 11.0);
+            let x = (gx(f) as i32 - tw / 2).clamp(g().x, g().x + g().w - tw);
+            self.label_sz(cv, l, x, g().y + g().h + 1, 16, z, p.dim, 11.0);
         }
         for db in [-18, -12, -6, 0, 6, 12, 18] {
             let l = if db > 0 { format!("+{db}") } else { db.to_string() };
             let tw = self.text_w(&l, z, 11.0);
-            self.label_sz(cv, &l, G.x - 6 - tw, gy(db as f64) as i32 - 8, 16, z, p.dim, 11.0);
+            self.label_sz(cv, &l, g().x - 6 - tw, gy(db as f64) as i32 - 8, 16, z, p.dim, 11.0);
         }
 
         // ---- panel: banda seleccionada
-        let y1 = 298;
+        let y1 = h - 116;
         let Some(b) = eq.bands.get(sel).copied() else { return };
         let dot = Rect::new(14, y1 + 7, 12, 12).scale(z);
         cv.round_rect(dot, 6.0 * z, band_color(sel), band_color(sel));
@@ -510,10 +615,16 @@ impl App {
         let lat = if eq.phase == Phase::Linear { format!("{} ms", ((eq.taps - 1) as f64 / 96.0).round()) } else { "≈0 ms".into() };
         self.stepper(cv, Kind::Band, 526, y3, 200, &format!("{} · {lat}", eq.taps), z, Hit::BTaps(-1), Hit::BTaps(1));
 
+        // Esquina de redimensionado: tres trazos diagonales.
+        let (gx1, gy1) = (w as f32 * z, h as f32 * z);
+        for k in 1..=3 {
+            let d = (k as f32 * 3.5 + 1.0) * z;
+            cv.line(gx1 - d, gy1 - 2.0 * z, gx1 - 2.0 * z, gy1 - d, with_alpha(p.dim, 170));
+        }
         let msg = self.st.msg.as_ref().filter(|_| self.st.msg_active()).map(|m| m.0.clone());
         if let Some(m) = msg {
             let tw = self.text_w(&m, z, 12.0);
-            self.label_sz(cv, &m, G.x + G.w - tw - 8, G.y + 4, 18, z, gfg, 12.0);
+            self.label_sz(cv, &m, g().x + g().w - tw - 8, g().y + 4, 18, z, gfg, 12.0);
         }
     }
 

@@ -26,8 +26,9 @@
   portapapeles. Falta: superficie Metal/MoltenVK del AVS (`vis_avs_render/src/gpu.rs`) y
   registro de tipos de fichero (`.app`).
 - Probar `misc_scrobble`, LRCLIB y AudD contra los servicios reales.
-- macOS: la CI salta `in_mid` `sequencer_timing_seek_pause` (test de tiempo real; falla en la máquina
-  virtual Intel de GitHub). Comprobar en un Mac real.
+- La CI salta dos tests de tiempo real (`sequencer_timing_seek_pause` de `in_mid` y
+  `heard_tracks_wall_clock_and_pause` de `kinamp-engine`): fallan en las máquinas virtuales de
+  GitHub. Se ejecutan en local; en macOS, comprobarlos en un Mac real.
 - Firma de código (Authenticode): sin hacer; el manual explica el aviso de SmartScreen.
 - macOS, empaquetado: `tools/dist.py` deja fuera del zip de macOS `vis_avs` y su proceso
   `vis_avs-render` (sin superficie Metal), `in_cdaudio` (relleno sin lector), `in_wma`,

@@ -240,6 +240,9 @@ Se abre con un clic en la curva, con clic derecho en un deslizador o desde el me
 
 - Arrastre un punto para cambiar su frecuencia y su ganancia (con <kbd>Shift</kbd>, más fino).
 - La rueda sobre la gráfica cambia el Q de la banda.
+- La ventana se agranda desde la esquina inferior derecha y recuerda su tamaño: la gráfica
+  crece, y con más sitio aparece una rejilla más fina. Sobre el espectro en vivo, una línea
+  marca los picos recientes.
 - Doble clic en un hueco crea una banda; clic derecho en un punto la borra.
 - Tipo de banda: pico, shelves, paso bajo, paso alto, notch y paso banda.
 - **Fase** lineal o mínima, y **taps** (longitud del filtro): más taps dan más precisión en

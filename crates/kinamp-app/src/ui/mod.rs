@@ -143,6 +143,7 @@ pub enum Ctl {
     VisArea,
     // RadioCast: esquina de redimensionado
     RadioResize,
+    BandResize,
 }
 
 /// Acciones (botones, teclado y menús pasan por aquí).
@@ -358,6 +359,8 @@ pub struct App {
     /// Espectro del editor paramétrico (dBFS por banda) y fs/2 de la fuente.
     pub spec: Vec<f32>,
     pub spec_hi: f32,
+    /// Picos sostenidos del espectro del editor paramétrico: (nivel dB, segundos de espera).
+    pub spec_peak: Vec<(f32, f32)>,
     quitting: bool,
     /// Próximo tick de animación/estado y si el último tenía animaciones activas.
     next_tick: Instant,
@@ -481,6 +484,7 @@ pub fn run(files: Vec<PathBuf>) -> Result<(), String> {
         node_drag: None,
         spec: Vec::new(),
         spec_hi: 22050.0,
+        spec_peak: Vec::new(),
         quitting: false,
         next_tick: Instant::now(),
         anim: false,
@@ -637,7 +641,7 @@ impl App {
             Kind::Radio => self.radio_size(),
             Kind::TagEd => tags::TAGS_SIZE,
             Kind::About => about::ABOUT_SIZE,
-            _ => band_ed::SIZE,
+            _ => self.band_size(),
         };
         let existing = self.win(k).map(|w| w.pos);
         self.close_win(k);
@@ -2134,6 +2138,13 @@ impl ApplicationHandler<UserEv> for App {
             self.open_tags();
         }
 
+        // KINAMP_DEBUG_BAND=<ancho>x<alto> (o vacío): abre el editor paramétrico (capturas).
+        if let Ok(v) = std::env::var("KINAMP_DEBUG_BAND") {
+            if let Some((w, h)) = v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))) {
+                self.st.cfg.band_size = [w, h];
+            }
+            self.act(Action::BandEditor(0));
+        }
         if let Some(p) = std::env::var("KINAMP_DEBUG_PREFS").ok().and_then(|v| v.parse::<u8>().ok()) {
             self.open_prefs(p);
             // KINAMP_DEBUG_DLG=<n>: diálogo del plugin n de la página; v<n>: de visualización.

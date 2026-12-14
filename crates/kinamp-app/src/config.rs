@@ -128,6 +128,9 @@ pub struct Config {
     pub vis_size: [i32; 2],
     /// Tamaño lógico de la ventana RadioCast (se redimensiona desde la esquina inferior derecha).
     pub radio_size: [i32; 2],
+    /// Tamaño lógico del editor paramétrico del EQ (redimensionable desde la esquina inferior
+    /// derecha; la gráfica crece con la ventana).
+    pub band_size: [i32; 2],
     /// Controles multimedia del sistema: panel de Windows (SMTC) y teclas multimedia, MPRIS en
     /// Linux, Now Playing en macOS; en Windows también botones y progreso en la barra de tareas.
     pub system_media: bool,
@@ -237,6 +240,7 @@ impl Default for Config {
             vis_pos: None,
             vis_size: VIS_SIZE_DEFAULT,
             radio_size: RADIO_SIZE_DEFAULT,
+            band_size: [0, 0],
             system_media: true,
             resume: true,
             resume_pos: None,

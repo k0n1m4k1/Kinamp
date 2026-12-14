@@ -236,6 +236,8 @@ Open it by clicking the curve, right-clicking a slider or from the main menu.
 
 - Drag a point to change its frequency and gain (finer with <kbd>Shift</kbd>).
 - The wheel over the graph changes the band's Q.
+- Resize the window from its bottom-right corner; it remembers its size. The graph grows, and
+  with more room a finer grid appears. A line over the live spectrum marks recent peaks.
 - Double-click an empty spot to create a band; right-click a point to delete it.
 - Band types: peak, shelves, low-pass, high-pass, notch and band-pass.
 - Linear or minimum **phase**, and **taps** (filter length): more taps give more precision in
