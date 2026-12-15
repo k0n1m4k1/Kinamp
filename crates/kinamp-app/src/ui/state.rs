@@ -93,6 +93,12 @@ pub struct State {
     wake: Arc<Mutex<Box<dyn Fn() + Send>>>,
     /// Último título en vivo (ICY, RadioText) de la emisora que suena.
     pub live_title: Option<(PathBuf, String)>,
+    /// Pista pedida que el motor aún está abriendo.
+    pub opening: Option<PathBuf>,
+    /// Última pista que se intentó poner en esta sesión.
+    pub last_play: Option<PathBuf>,
+    /// Última pista que no se pudo abrir y el motivo (hasta que suene otra).
+    pub failed: Option<(PathBuf, String)>,
     /// Reanudar: (pista, segundos) que el primer Play retoma; se olvida al reproducir otra.
     pub resume: Option<(PathBuf, f64)>,
 }
@@ -260,6 +266,9 @@ impl State {
             expand_rx: xrx,
             wake: wake_box,
             live_title: None,
+            opening: None,
+            last_play: None,
+            failed: None,
             resume,
         };
         if start {
@@ -289,6 +298,9 @@ impl State {
             p.current = Some(i);
             path
         };
+        self.failed = None;
+        self.opening = Some(path.clone());
+        self.last_play = Some(path.clone());
         let resume = self.resume.take().filter(|(rp, _)| *rp == path).map(|(_, t)| t);
         self.engine.send(Command::Play(path));
         if let Some(t) = resume {
@@ -471,7 +483,7 @@ impl State {
     /// que suena o, si suena otra cosa, la última emisora de la playlist; solo si no hay
     /// ninguna se añade una entrada.
     pub fn play_stream(&mut self, path: PathBuf) {
-        let is_stream = |e: &crate::playlist::Entry| kinamp_core::is_url(&e.path) && !matches!(kinamp_core::url_scheme(&e.path), Some("spotify" | "cdda"));
+        let is_stream = |e: &crate::playlist::Entry| kinamp_core::is_url(&e.path) && !matches!(kinamp_core::url_scheme(&e.path), Some("spotify" | "cdda")) && super::radio::soundcloud(&e.path.to_string_lossy()).is_none();
         let reuse = {
             let mut pl = self.pl.lock().unwrap();
             let i = pl.current.filter(|&i| pl.items.get(i).is_some_and(is_stream)).or_else(|| pl.items.iter().rposition(is_stream));
@@ -705,6 +717,9 @@ impl State {
             changed = true;
             match e {
                 Event::TrackStarted(path) => {
+                    self.failed = None;
+                    self.opening = None;
+                    self.last_play = Some(path.clone());
                     crate::dlog!("INFO", "suena: {} · salida {}", path.display(), self.cfg.output);
                     let mut p = self.pl.lock().unwrap();
                     let idx = match p.queued {
@@ -736,6 +751,10 @@ impl State {
 
                 Event::Error(s) => {
                     crate::dlog!("ERROR", "motor: {s}");
+                    // Error con una pista abriéndose: es la que no suena.
+                    if let Some(p) = self.opening.take() {
+                        self.failed = Some((p, s.clone()));
+                    }
                     self.msg(trf!("ERROR: {}", s));
                     self.toast_ev.push(ToastEv::Error(s.clone()));
                     self.errors.push(s);

@@ -30,6 +30,8 @@ crates/
     in_net (in_mms, in_rtsp)        mms://, rtsp://: Media Foundation (Windows) o FFmpeg (Linux)
     in_spotify                      Spotify Premium con librespot 0.8 (MIT): spotify:track/
                                     playlist/album y enlaces open.spotify.com; FLAC o Vorbis 320
+    in_soundcloud                   SoundCloud: fichas, búsqueda y listas del usuario con su API (OAuth
+                                    2.1 + PKCE, clave del usuario); sin clave, oEmbed. No reproduce
     in_sdr                          radio FM con RTL-SDR (R820T/R820T2/R828D; rtl-sdr-rs, MPL-2.0):
                                     fm://98.4, estéreo, RDS (PS, RadioText, RT+, PTY), barrido
     mf_common                       lector Media Foundation compartido (in_wma, in_net)

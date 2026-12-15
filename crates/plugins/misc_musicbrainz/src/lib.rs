@@ -6,8 +6,11 @@
 //! Órdenes (`MiscPlugin::command`, bloqueantes: el host las llama desde un hilo aparte):
 //! - `tag_search` con `título\tartista\tálbum` → JSON `[{title, artist, album, album_artist,
 //!   year, track, disc, release, detail}, …]`.
+//! - `track_info` con `isrc\ttítulo\tartista\tálbum\tduración` → ficha JSON de la pista y su artista
+//!   para la ventana Info ([`card`]); "" = sin coincidencia fiable.
 //! - `tag_cover` con el id del lanzamiento → bytes de la imagen en hexadecimal ("" = no tiene).
 
+mod card;
 mod net;
 
 use serde_json::Value;
@@ -185,7 +188,7 @@ impl MiscPlugin for MusicBrainz {
         NAME
     }
     fn description(&self) -> &'static str {
-        "Botón «Buscar en MusicBrainz» del editor de etiquetas: busca título, artista, álbum, año y número de pista en MusicBrainz y la portada en Cover Art Archive. Solo se conecta al pulsar el botón (envía título, artista y álbum) y al elegir una coincidencia (pide su portada). Sin cuenta ni clave."
+        "Botón «Buscar en MusicBrainz» del editor de etiquetas: busca título, artista, álbum, año y número de pista en MusicBrainz y la portada en Cover Art Archive. «Completar datos» de la ventana Info: autores, productor, sello, géneros y enlaces. Solo se conecta al pulsar esos botones (envía título, artista, álbum, duración e ISRC) y al elegir una coincidencia (pide su portada). Sin cuenta ni clave."
     }
     fn command(&self, cmd: &str, arg: &str) -> KResult<String> {
         match cmd {
@@ -194,6 +197,7 @@ impl MiscPlugin for MusicBrainz {
                 let (t, a, b) = (f.next().unwrap_or(""), f.next().unwrap_or(""), f.next().unwrap_or(""));
                 search(t, a, b).map(|h| to_json(&h)).map_err(|e| err!("{e}"))
             }
+            "track_info" => card::track_info(arg).map_err(|e| err!("{e}")),
             "tag_cover" => cover(arg).map(|c| c.map(|d| hex(&d)).unwrap_or_default()).map_err(|e| err!("{e}")),
             _ => Err(err!("orden no soportada: {cmd}")),
         }

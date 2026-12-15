@@ -225,6 +225,8 @@ path: &Path, codec_label: &str, trim: Option<Trim>) -> Result<Self> {
                     Some(StandardTag::ReplayGainAlbumPeak(s)) => info.rg.album_peak = ReplayGain::parse_num(s),
                     Some(StandardTag::AlbumArtist(s)) => info.album_artist = Some(s.to_string()),
                     Some(StandardTag::Genre(s)) if info.genre.is_none() => info.genre = Some(s.to_string()),
+                    Some(StandardTag::IdentIsrc(s)) => info.isrc = Some(s.to_string()),
+                    Some(StandardTag::Label(s)) => info.label = Some(s.to_string()),
                     Some(StandardTag::TrackNumber(n)) => info.track_no = u32::try_from(*n).ok().filter(|&n| n > 0),
                     Some(StandardTag::DiscNumber(n)) => info.disc_no = u32::try_from(*n).ok().filter(|&n| n > 0),
                     // Fecha: la más específica gana (publicación > grabación > año > original).

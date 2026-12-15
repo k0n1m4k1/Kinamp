@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use in_symphonia_common::SymphoniaDecoder;
-use kinamp_core::{Decoder, DirEntry, InputConfig, InputPlugin, Result, SettingDef, SettingKind, TrackInfo, err, url_scheme};
+use kinamp_core::{ArtistInfo, Cover, Decoder, DirEntry, InputConfig, InputPlugin, Result, SettingDef, SettingKind, TrackInfo, err, url_scheme};
 use librespot_audio::{AudioDecrypt, AudioFile};
 use librespot_core::authentication::Credentials;
 use librespot_core::cache::Cache;
@@ -31,7 +31,8 @@ use librespot_core::Error as LsError;
 use librespot_core::session::Session;
 use librespot_core::spotify_uri::SpotifyUri;
 use librespot_metadata::audio::{AudioFileFormat, AudioItem, UniqueFields};
-use librespot_metadata::{Album, Episode, Metadata, Track};
+use librespot_metadata::artist::ActivityPeriod;
+use librespot_metadata::{Album, Artist, Episode, Metadata, Track};
 use protobuf::Message;
 
 /// client_id de escritorio que usa librespot por defecto (OAuth con redirección local).
@@ -565,6 +566,99 @@ fn add_track_fields(i: &mut TrackInfo, t: &Track) {
     }
     i.track_no = u32::try_from(t.number).ok().filter(|&n| n > 0);
     i.disc_no = u32::try_from(t.disc_number).ok().filter(|&n| n > 0);
+    i.isrc = t.external_ids.iter().find(|e| e.external_type.eq_ignore_ascii_case("isrc")).map(|e| e.id.clone()).filter(|s| !s.is_empty());
+    i.label = Some(t.album.label.trim().to_string()).filter(|s| !s.is_empty());
+}
+
+/// Imagen del CDN de Spotify: la mayor ≤ 640 px (`c` = URL y anchura, en cualquier orden).
+fn pick_image<'a, T>(v: &'a [T], width: impl Fn(&T) -> i32) -> Option<&'a T> {
+    v.iter().filter(|c| width(c) <= 640).max_by_key(|c| width(c)).or(v.first())
+}
+
+fn to_cover(b: &[u8]) -> Option<Cover> {
+    (!b.is_empty()).then(|| Cover { mime: Cover::sniff(b).to_string(), data: b.to_vec().into() })
+}
+
+/// Ficha con portada sin pedir la clave de audio: Spotify da los datos aunque niegue el sonido.
+fn track_details(uri: &str) -> Result<TrackInfo> {
+    let s = session(false)?;
+    let sp = spot();
+    let su = parse(uri)?;
+    let item = sp.rt.block_on(net("metadatos", with_retry(|| AudioItem::get_file(&s, su.clone())))).map_err(|e| err!("{uri}: {e}"))?;
+    let mut info = info_from_item(&item);
+    let extra = async {
+        let tr = async {
+            let t = if matches!(su, SpotifyUri::Track { .. }) { Track::get(&s, &su).await.ok()? } else { return None };
+            // El álbum que viene dentro de la pista suele llegar sin sello.
+            let label = if t.album.label.trim().is_empty() { Album::get(&s, &t.album.id).await.ok().map(|a| a.label) } else { None };
+            Some((t, label))
+        };
+        let cv = async { s.spclient().request_url(&pick_image(&item.covers, |c| c.width)?.url).await.ok() };
+        tokio::join!(tr, cv)
+    };
+    if let Ok((tr, cv)) = sp.rt.block_on(async { tokio::time::timeout(NET_TIMEOUT, extra).await }) {
+        if let Some((t, label)) = tr {
+            add_track_fields(&mut info, &t);
+            if let Some(l) = label.filter(|l| !l.trim().is_empty()) {
+                info.label = Some(l.trim().to_string());
+            }
+        }
+        info.cover = cv.and_then(|b| to_cover(&b));
+    }
+    remember(uri, &info);
+    Ok(info)
+}
+
+/// Texto plano de una biografía (Spotify la da con etiquetas HTML y entidades).
+fn plain_text(s: &str) -> String {
+    let mut o = String::with_capacity(s.len());
+    let mut tag = false;
+    for c in s.chars() {
+        match c {
+            '<' => tag = true,
+            '>' if tag => tag = false,
+            _ if !tag => o.push(c),
+            _ => {}
+        }
+    }
+    for (a, b) in [("&#39;", "'"), ("&apos;", "'"), ("&quot;", "\""), ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " "), ("&amp;", "&")] {
+        o = o.replace(a, b);
+    }
+    o.trim().to_string()
+}
+
+fn years(v: &[ActivityPeriod]) -> String {
+    match v.first() {
+        Some(ActivityPeriod::Timespan { start_year, end_year }) => format!("{start_year}–{}", end_year.map(|y| y.to_string()).unwrap_or_default()),
+        Some(ActivityPeriod::Decade(d)) => format!("{d}–"),
+        None => String::new(),
+    }
+}
+
+fn artist_details(uri: &str) -> Result<ArtistInfo> {
+    let s = session(false)?;
+    let sp = spot();
+    let su = parse(uri)?;
+    if !matches!(su, SpotifyUri::Track { .. }) {
+        return Err(err!("{uri}: sin artista"));
+    }
+    let t = sp.rt.block_on(net("metadatos", with_retry(|| Track::get(&s, &su)))).map_err(|e| err!("{uri}: {e}"))?;
+    let id = t.artists.first().map(|a| a.id.clone()).ok_or_else(|| err!("{uri}: sin artista"))?;
+    let a = sp.rt.block_on(net("artista", with_retry(|| Artist::get(&s, &id)))).map_err(|e| err!("{uri}: {e}"))?;
+    let imgs = if a.portraits.is_empty() { &a.portrait_group } else { &a.portraits };
+    let image = pick_image(imgs, |i| i.width).and_then(|i| sp.rt.block_on(net("foto", s.spclient().get_image(&i.id))).ok()).and_then(|b| to_cover(&b));
+    let top: Vec<SpotifyUri> = a.top_tracks.for_country(&s.country()).iter().take(5).cloned().collect();
+    fetch_tracks(&s, &top);
+    let meta = sp.meta.lock().unwrap_or_else(PoisonError::into_inner);
+    let top = top.iter().filter_map(|u| meta.get(&u.to_uri().ok()?)).filter_map(|i| Some((i.title.clone()?, i.duration))).collect();
+    Ok(ArtistInfo {
+        name: a.name.clone(),
+        bio: a.biographies.first().map(|b| plain_text(&b.text)).unwrap_or_default(),
+        years: years(&a.activity_periods),
+        image,
+        top,
+        related: a.related.iter().map(|r| r.name.clone()).filter(|n| !n.is_empty()).take(8).collect(),
+    })
 }
 
 fn info_from_item(it: &AudioItem) -> TrackInfo {
@@ -870,6 +964,8 @@ fn open_track_once(uri: &str, retried: bool) -> Result<std::result::Result<Box<d
         info.track_no = c.track_no;
         info.disc_no = c.disc_no;
         info.album_artist = c.album_artist.clone();
+        info.isrc = c.isrc.clone();
+        info.label = c.label.clone();
     }
     let extra = async {
         let tr = async { if need_track { Track::get(&s, &su).await.ok() } else { None } };
@@ -1182,6 +1278,14 @@ impl InputPlugin for SpotifyInput {
         })?;
         spot().meta.lock().unwrap_or_else(PoisonError::into_inner).get(&uri).cloned().ok_or_else(|| err!("{uri}: sin metadatos"))
     }
+    fn details(&self, path: &Path) -> Option<Result<TrackInfo>> {
+        let uri = normalize(&path.to_string_lossy()).filter(|u| matches!(kind_of(u), "track" | "episode"))?;
+        Some(guarded("details", || track_details(&uri)))
+    }
+    fn artist(&self, path: &Path) -> Option<Result<ArtistInfo>> {
+        let uri = normalize(&path.to_string_lossy()).filter(|u| kind_of(u) == "track")?;
+        Some(guarded("artist", || artist_details(&uri)))
+    }
     fn has_directory(&self) -> bool {
         true
     }
@@ -1238,6 +1342,16 @@ kinamp_core::export_plugins!(input: plugin());
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn artist_text_and_years() {
+        assert_eq!(plain_text("<a href=\"spotify:x\">Uno</a> &amp; dos&#39;s\n"), "Uno & dos's");
+        assert_eq!(years(&[ActivityPeriod::Timespan { start_year: 1985, end_year: Some(1993) }]), "1985–1993");
+        assert_eq!(years(&[ActivityPeriod::Timespan { start_year: 2004, end_year: None }]), "2004–");
+        assert_eq!(years(&[]), "");
+        assert_eq!(pick_image(&[1000, 300, 640, 64], |w| *w), Some(&640));
+        assert_eq!(pick_image(&[1000], |w| *w), Some(&1000));
+    }
 
     #[test]
     fn normalize_uris_and_links() {

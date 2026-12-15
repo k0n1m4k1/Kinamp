@@ -60,6 +60,16 @@ const PLUGIN_KEYS: &[&str] = &[
     n_("Sin sesión"),
     n_("sin credenciales guardadas"),
     n_("se conecta al usar Spotify"),
+    // in_soundcloud
+    n_("Sesión iniciada"),
+    n_("SoundCloud: ponga su Client ID y Client Secret en Preferencias → Plugins de entrada → SoundCloud"),
+    n_("SoundCloud: no existe o es privado"),
+    n_("SoundCloud: demasiadas peticiones; vuelva a intentarlo más tarde"),
+    n_("SoundCloud: no se ha autorizado el acceso"),
+    n_("SoundCloud: sesión no válida; ciérrela en la configuración del plugin y vuelva a iniciarla"),
+    n_("SoundCloud se escucha en su web: ábralo con su icono en la ventana Info"),
+    n_("SoundCloud: el enlace no es un tema"),
+    n_("SoundCloud: el enlace no es una lista"),
     // out_disk
     n_("Salida activa = convertir · Ctrl+R = grabar mientras suena"),
     // misc_musicbrainz

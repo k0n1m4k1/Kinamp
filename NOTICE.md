@@ -80,6 +80,8 @@ Winamp para indicar que lee sus skins clásicos (`.wsz`) y sus formatos de visua
 | AVS, MilkDrop | visualizadores de Winamp, de Nullsoft; MilkDrop es obra de Ryan Geiss |
 | Icecast, Ogg, Vorbis, Opus, FLAC | proyectos de la Xiph.Org Foundation (EE. UU.) |
 | Spotify | Spotify AB (Suecia) |
+| SoundCloud | SoundCloud Global Limited & Co. KG (Alemania) |
+| YouTube, YouTube Music | Google LLC (EE. UU.) |
 | Last.fm | Last.fm Ltd. (Reino Unido) |
 | ListenBrainz, MusicBrainz | MetaBrainz Foundation (EE. UU.) |
 | AudD | AudD, LLC (EE. UU.) |

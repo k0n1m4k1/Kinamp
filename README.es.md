@@ -83,6 +83,8 @@ audio, algo que el mismo botón deshace. Desinstalarlo es borrar la carpeta:
 | **Letras sincronizadas** | sobre la visualización, desde ficheros `.lrc` o las etiquetas, sin conexión; opcionalmente, de [LRCLIB](https://lrclib.net) |
 | **Radio por Internet** | ventana RadioCast con un catálogo incluido de 62 094 emisoras de 234 países ([Radio Browser](https://www.radio-browser.info)), búsqueda sin conexión, favoritos y comprobación; Icecast, SHOUTcast, HLS, MMS y RTSP |
 | **Spotify** | sus listas y enlaces con una cuenta Premium (librespot, cliente no oficial), a través del ecualizador y los efectos |
+| **SoundCloud** | fichas, búsqueda y sus listas con su propia clave de API (Artist Pro); los temas se abren en su web |
+| **Ventana Info** | portada, datos completos con su procedencia, letra sincronizada y artista; créditos de MusicBrainz si los pide |
 | **Radio FM** | con un dongle RTL-SDR: estéreo, RDS y barrido de la banda |
 | **Grabación** | graba lo que suena o convierte a disco en FLAC o WAV, un fichero por pista con etiquetas y portada |
 | **¿Qué suena?** | identifica la canción de una emisora con [AudD](https://audd.io) (con su clave) |

@@ -21,6 +21,7 @@ members = [
     "crates/plugins/mf_common",
     "crates/plugins/in_net",
     "crates/plugins/in_spotify",
+    "crates/plugins/in_soundcloud",
     "crates/plugins/in_sdr",
     "crates/plugins/in_cdaudio",
     "crates/plugins/out_wasapi",

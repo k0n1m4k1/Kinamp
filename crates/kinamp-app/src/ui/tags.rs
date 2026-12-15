@@ -334,7 +334,7 @@ impl App {
     }
 
     /// Plugin `misc_musicbrainz`, si está cargado y activo.
-    fn mb_plugin(&self) -> Option<std::sync::Arc<dyn kinamp_core::MiscPlugin>> {
+    pub(super) fn mb_plugin(&self) -> Option<std::sync::Arc<dyn kinamp_core::MiscPlugin>> {
         self.st.reg.misc.iter().find(|p| p.id() == musicbrainz::PLUGIN && self.st.reg.is_enabled(p.id())).cloned()
     }
 

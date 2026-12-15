@@ -134,8 +134,8 @@ parametric equalizer editor, the tag editor (<kbd>Alt</kbd>+<kbd>3</kbd>) and "A
 - **"Info" window.** The "I" button or "Info: now playing" in the main menu. It shows the cover
   (the embedded one or, if there is none, `cover.jpg`/`folder.jpg` from the folder), title, artist
   and album of what is playing; on the radio, the title on air. It docks like the playlist, grows
-  from the bottom-right corner and remembers its position and size. Right-click: "Edit tags…" or
-  "Hide".
+  from the bottom-right corner and remembers its position and size. Enlarged, it becomes a full
+  track card: see [Info window](#info-window).
 - **Track change notification.** A notification with the cover, title and artist appears when the
   track changes while Kinamp is not in the foreground. Configure it in Preferences → General.
 - **Windows (the OS).** Previous, pause and next buttons on the taskbar thumbnail, progress on the
@@ -310,6 +310,32 @@ Right-click the visualization (also in full screen):
 - **Visualization settings…**: frames per second (30 by default), internal resolution, monitor
   for full screen, bar and peak fall, trail persistence, motion blur and animation speed.
 
+## Info window
+
+Enlarge the window, or right-click it and choose "Expanded view", to see three tabs:
+
+- **Details:** album artist, release date, track, genre, label, ISRC, length and format, each with
+  its source (tags, file, station or service).
+- **Lyrics:** the current line stays highlighted and centered. The wheel scrolls the text; a few
+  seconds later it follows the song again. `−` and `+` shift the lyrics by 0.5 s, and "Other
+  lyrics…" lists the versions on LRCLIB. If there are none, "Search for lyrics" looks them up once,
+  even with the online lookup turned off. On the radio, they are shown without following the song.
+- **Artist:** for Spotify tracks and, with your key, SoundCloud: photo, biography, most played and
+  similar artists, whenever the service provides them.
+
+The **pencil** offers "Edit tags…" (local files) and "Complete details", which asks MusicBrainz for
+writers, producer, label, genres and links. It needs the MusicBrainz plugin, under Preferences →
+Miscellaneous. The result is kept in `info/` and is not requested again; your files are not changed.
+
+The icons at the bottom open the track on Spotify, YouTube Music or SoundCloud ("Listen on"), or show
+its video on YouTube and its entry on MusicBrainz ("View on"). They open in your browser
+(or in the Spotify app, if installed): the exact page when known, a search otherwise.
+
+If Spotify refuses the audio of a track, the window says so and still shows its details and cover.
+
+The background takes its color from the cover. Turn this off with a right-click, "Tint background with
+cover colour".
+
 ## Synced lyrics
 
 With the visualization open, Kinamp shows the song's lyrics over it, line by line and in time.
@@ -373,6 +399,26 @@ through Kinamp's equalizer and effects.
 - There is no catalog search and no Spotify Connect.
 - Quality (Preferences → Input plugins → Spotify): automatic or Vorbis 320. "Sign out" deletes
   the stored credentials.
+
+## SoundCloud
+
+Kinamp shows SoundCloud details, searches its catalog and lists your playlists, but **does not play
+it**: tracks open on the SoundCloud website.
+
+- **Without a key:** paste a link with <kbd>Ctrl</kbd>+<kbd>L</kbd> to see its title, author and cover.
+- **With your own key:** in RadioCast, **SoundCloud** shows your likes, playlists and albums. Type to
+  search the catalog. Double-click a playlist to see its tracks, or a track to open it.
+
+SoundCloud only issues keys to **Artist Pro** subscribers. To set it up:
+
+1. Create an app at [soundcloud.com/you/apps](https://soundcloud.com/you/apps) with the redirect
+   address `http://127.0.0.1:8897/callback`.
+2. Copy its Client ID and Client Secret into Preferences → Input plugins → SoundCloud.
+3. Open SoundCloud in RadioCast: the browser asks you to sign in the first time.
+
+> This plugin was built from SoundCloud's official documentation and tested against a simulated
+> server, **not with a real account**. If something fails, please
+> [open an issue](https://github.com/k0n1m4k1/Kinamp/issues).
 
 ## FM radio with RTL-SDR
 
@@ -554,7 +600,8 @@ Preferences → General shows the path and has a button to open it.
 | `identificadas.txt` | "What's playing?" history |
 | `letras/` | lyrics cache and offsets |
 | `skins/`, `lang/` | your skins and language packs |
-| `spotify/` | Spotify session |
+| `info/` | details completed with MusicBrainz |
+| `spotify/`, `soundcloud/` | Spotify and SoundCloud sessions |
 | `lastfm/`, `listenbrainz/` | Last.fm session and scrobbles waiting to be sent (`pendientes.tsv`) |
 | `sdr/`, `cdaudio/` | FM stations found and CD titles |
 | `logs/` | debug log, if enabled |
@@ -583,7 +630,10 @@ they happen:
 | When you press "What's playing?" | [AudD](https://audd.io), with your key | the last seconds of audio (10 by default) | **inactive** until you enter your key |
 | When you listen to a track, if you enabled and authorized Last.fm scrobbling | [Last.fm](https://www.last.fm), with your API key and account | artist, title, album, length and time | **off**; turn it on in Preferences → Miscellaneous → "Scrobbling: Last.fm" (and "Authorize…") |
 | When you listen to a track, if you enabled ListenBrainz scrobbling | [ListenBrainz](https://listenbrainz.org), with your token | artist, title, album, length and time | **off**; turn it on in Preferences → Miscellaneous → "Scrobbling: ListenBrainz" (and your token) |
-| When you use Spotify | Spotify, with your Premium account | what its service requires | **inactive** until you sign in |
+| When you press "Complete details" in the Info window | [MusicBrainz](https://musicbrainz.org) and, if there is no cover, [Cover Art Archive](https://coverartarchive.org) | title, artist, album, length and ISRC | **off** (`misc_musicbrainz` plugin); then only when you press it |
+| When you press "Search for lyrics" or "Other lyrics…" in the Info window | [LRCLIB](https://lrclib.net) | title, artist, album and length | only if you press it |
+| When you use Spotify, including opening the Artist tab of one of its tracks | Spotify, with your Premium account | what its service requires | **inactive** until you sign in |
+| When you add a SoundCloud link or use its view in RadioCast | [SoundCloud](https://soundcloud.com) | the link or the search text and, if you set them up, your key and session | only if you use it |
 | When you click a link (the repository in "About", more skins in Preferences → Skins) | your browser opens | nothing from Kinamp | only if you click it |
 
 - **Searching for stations does not use the Internet:** the RadioCast directory searches the

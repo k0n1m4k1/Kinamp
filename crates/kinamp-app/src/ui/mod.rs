@@ -9,6 +9,7 @@ mod band_ed;
 mod eq_win;
 mod fxpage;
 mod genwin;
+mod info_card;
 mod info_win;
 mod radio;
 mod tags;
@@ -161,6 +162,7 @@ pub enum Ctl {
     // ventana «Info»
     InfoClose,
     InfoResize,
+    InfoBtn(info_card::InfoBtn),
 }
 
 /// Acciones (botones, teclado y menús pasan por aquí).
@@ -255,6 +257,12 @@ pub enum Action {
     ToggleInfo,
     /// Editor de etiquetas de la pista que muestra «Info».
     InfoTags,
+    /// «Info»: completar los datos con MusicBrainz, elegir una letra de LRCLIB, vista compacta o
+    /// ampliada y fondo con el color de la portada.
+    InfoComplete,
+    InfoLyric(usize),
+    InfoBig,
+    InfoTint,
 }
 
 pub enum UserEv {
@@ -1345,7 +1353,8 @@ impl App {
             // Listas de plugins y skins, o la ventana entera si no cabe (scroll.rs).
             Kind::Prefs | Kind::PlugDlg => self.dlg_wheel(k, x, y, d),
             Kind::Radio => self.radio_wheel(d),
-            Kind::Menu | Kind::SubMenu | Kind::TagEd | Kind::About | Kind::Toast | Kind::Vis | Kind::Info => {}
+            Kind::Menu | Kind::SubMenu | Kind::TagEd | Kind::About | Kind::Toast | Kind::Vis => {}
+            Kind::Info => self.info_wheel(d),
         }
     }
 
@@ -1872,6 +1881,14 @@ impl App {
             Action::Vis(a) => self.vis_act(a),
             Action::ToggleInfo => self.toggle_info(),
             Action::InfoTags => self.info_edit_tags(),
+            Action::InfoComplete => self.info_complete(),
+            Action::InfoLyric(i) => self.info_pick_lyric(i),
+            Action::InfoBig => self.info_toggle_big(),
+            Action::InfoTint => {
+                self.st.cfg.info_tint = !self.st.cfg.info_tint;
+                self.st.dirty_cfg = true;
+                self.mark(Kind::Info);
+            }
             Action::Identify => self.identify(),
             Action::IdentifyHistory => {
                 let p = crate::config::config_dir().join("identificadas.txt");
@@ -2199,7 +2216,7 @@ impl ApplicationHandler<UserEv> for App {
             }
             self.open_radio();
         }
-        // KINAMP_DEBUG_RADIO_VIEW=<n> abre la radio en la vista n (0 directorio, 1 Spotify, 2 FM…).
+        // KINAMP_DEBUG_RADIO_VIEW=<n> abre la radio en la vista n (0 directorio, 1 Spotify, 2 SoundCloud, 3 FM…).
         if let Some(n) = std::env::var("KINAMP_DEBUG_RADIO_VIEW").ok().and_then(|v| v.parse::<usize>().ok()) {
             self.open_radio();
             self.radio_hit(prefs::Hit::RNav(n));
@@ -2352,6 +2369,9 @@ impl ApplicationHandler<UserEv> for App {
             WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
             WindowEvent::CursorMoved { position, .. } => {
                 self.mouse_move(k, position.x as f32 / z, position.y as f32 / z);
+                if k == Kind::Info {
+                    self.info_cursor();
+                }
             }
             WindowEvent::CursorLeft { .. } => {
                 let free = self.press.is_none();
@@ -2525,7 +2545,7 @@ impl ApplicationHandler<UserEv> for App {
         }
         let period = if anim {
             Some(16)
-        } else if self.st.playing() || self.st.msg.is_some() || self.shot.is_some() || self.radio.rx.is_some() || self.radio.fm_scanning || self.win(Kind::Vis).is_some() || self.identifying() {
+        } else if self.st.playing() || self.st.msg.is_some() || self.shot.is_some() || self.radio.rx.is_some() || self.radio.fm_scanning || self.win(Kind::Vis).is_some() || self.identifying() || self.info_waiting() {
             Some(33)
         } else {
             None

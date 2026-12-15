@@ -2001,6 +2001,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "in_soundcloud"
+version = "1.0.1"
+dependencies = [
+ "graviola",
+ "kinamp-core",
+ "kinamp-winres",
+ "rustls",
+ "rustls-graviola",
+ "scrobble_common",
+ "serde_json",
+ "webpki-roots",
+]
+
+[[package]]
 name = "in_spotify"
 version = "1.0.1"
 dependencies = [
