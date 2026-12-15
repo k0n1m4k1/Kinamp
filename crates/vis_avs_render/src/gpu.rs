@@ -184,6 +184,9 @@ pub struct Gpu {
     target: Option<Target>,
     readback: Option<Buf>,
     pub name: String,
+    /// Arranque, en ms: biblioteca + instancia + dispositivo, y pipelines (en macOS, MoltenVK
+    /// traduce y compila ahí cada shader). Para `KINAMP_TIMING` y `--probe`.
+    pub init_ms: (f64, f64),
 }
 
 fn has_ext(list: &[vk::ExtensionProperties], name: &CStr) -> bool {
@@ -244,6 +247,7 @@ fn load_entry() -> VkResult<Entry> {
 impl Gpu {
     /// Carga Vulkan y crea dispositivo y pipeline. `Err` = no disponible (mensaje para el usuario).
     pub fn new() -> VkResult<Gpu> {
+        let t0 = std::time::Instant::now();
         let entry = load_entry()?;
         let avail = unsafe { entry.enumerate_instance_extension_properties(None) }.map_err(vkerr("extensiones de instancia"))?;
         let mut exts: Vec<*const c_char> = Vec::new();
@@ -366,8 +370,11 @@ impl Gpu {
             target: None,
             readback: None,
             name,
+            init_ms: (0.0, 0.0),
         };
+        let dev = t0.elapsed();
         g.build()?; // Drop libera lo creado si falla a medias.
+        g.init_ms = (dev.as_secs_f64() * 1e3, (t0.elapsed() - dev).as_secs_f64() * 1e3);
         Ok(g)
     }
 

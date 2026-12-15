@@ -120,6 +120,9 @@ fn main() {
         match Gpu::new() {
             Ok(g) => {
                 println!("Vulkan OK: {} (pantalla completa: {})", g.name, if g.fullscreen_supported() { "sí" } else { "no" });
+                if timing() {
+                    eprintln!("vis_avs-render: dispositivo {:.1} ms, pipelines {:.1} ms", g.init_ms.0, g.init_ms.1);
+                }
                 std::process::exit(0);
             }
             Err(e) => {
@@ -149,7 +152,7 @@ fn main() {
     let gpu = match Gpu::new() {
         Ok(g) => {
             if timing() {
-                eprintln!("vis_avs-render: Vulkan listo en {:.1} ms ({})", t_init.elapsed().as_secs_f64() * 1e3, g.name);
+                eprintln!("vis_avs-render: Vulkan listo en {:.1} ms: dispositivo {:.1} ms, pipelines {:.1} ms ({})", t_init.elapsed().as_secs_f64() * 1e3, g.init_ms.0, g.init_ms.1, g.name);
             }
             g
         }
