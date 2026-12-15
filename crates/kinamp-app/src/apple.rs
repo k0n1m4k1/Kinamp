@@ -1,0 +1,163 @@
+//! Buscador público de Apple Music / iTunes (`itunes.apple.com/search`): sin clave ni cuenta,
+//! unas 20 peticiones por minuto. Solo cuando el usuario lo pide.
+//!
+//! Se usan los datos de texto, el enlace a la canción y, solo de la que elige el usuario, su
+//! portada (una descarga, para sus ficheros; nunca se enlaza a sus servidores). Los fragmentos
+//! de audio no se tocan: sus condiciones prohíben guardarlos.
+
+use kinamp_core::TrackInfo;
+use serde_json::Value;
+
+use crate::net::{self, enc};
+
+pub const NAME: &str = "Apple Music";
+
+/// Letras y cifras en minúsculas, sin lo que va entre paréntesis: para comparar títulos.
+pub fn norm(s: &str) -> String {
+    let mut depth = 0;
+    let cut: String = s
+        .chars()
+        .filter(|c| match c {
+            '(' | '[' => {
+                depth += 1;
+                false
+            }
+            ')' | ']' => {
+                depth -= 1;
+                false
+            }
+            _ => depth <= 0,
+        })
+        .collect();
+    let n = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
+    let r = n(&cut);
+    if r.is_empty() { n(s) } else { r }
+}
+
+fn ask(path: &str) -> Result<Value, String> {
+    let r = net::get(&format!("https://itunes.apple.com/{path}"), "application/json").map_err(|e| format!("{NAME}: {e}"))?;
+    match r.code {
+        200 => serde_json::from_slice(&r.body).map_err(|e| format!("{NAME}: {e}")),
+        // Pasado el límite responde 403 (a veces 429).
+        403 | 429 => Err("Apple Music está ocupado; vuelva a intentarlo en un minuto".into()),
+        c => Err(format!("{NAME}: HTTP {c}")),
+    }
+}
+
+/// Canciones de una respuesta: enlace (se adapta al país de quien lo abre) y datos.
+fn songs(v: &Value) -> Vec<(String, TrackInfo)> {
+    let s = |v: &Value| v.as_str().filter(|s| !s.is_empty()).map(String::from);
+    let n = |v: &Value| v.as_u64().map(|n| n as u32);
+    v["results"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| r["kind"].as_str() == Some("song"))
+        .filter_map(|r| {
+            let url = r["trackViewUrl"].as_str()?.split("&uo=").next()?.strip_prefix("https://music.apple.com/")?;
+            let artist = s(&r["artistName"]);
+            let i = TrackInfo {
+                title: s(&r["trackName"]),
+                album: s(&r["collectionName"]),
+                // Solo viene si no coincide con el artista de la canción.
+                album_artist: s(&r["collectionArtistName"]).or_else(|| artist.clone()),
+                artist,
+                date: s(&r["releaseDate"]).map(|d| d.chars().take(10).collect()),
+                track_no: n(&r["trackNumber"]),
+                disc_no: n(&r["discNumber"]),
+                genre: s(&r["primaryGenreName"]),
+                duration: r["trackTimeMillis"].as_f64().map(|m| m / 1000.0),
+                codec: NAME.into(),
+                ..Default::default()
+            };
+            Some((format!("https://geo.music.apple.com/{url}"), i))
+        })
+        .collect()
+}
+
+/// Busca una canción. Bloquea (red).
+pub fn find(title: &str, artist: &str, limit: usize) -> Result<Vec<(String, TrackInfo)>, String> {
+    let q = format!("{title} {artist}");
+    Ok(songs(&ask(&format!("search?entity=song&limit={limit}&term={}", enc(q.trim())))?))
+}
+
+/// Identificador de la canción de un enlace de Apple Music (`…?i=<n>` o `/song/…/<n>`).
+pub fn id(url: &str) -> Option<&str> {
+    let r = ["https://music.apple.com/", "https://geo.music.apple.com/"].iter().find_map(|p| url.strip_prefix(p))?;
+    let (path, query) = r.split_once('?').unwrap_or((r, ""));
+    let i = query.split('&').find_map(|p| p.strip_prefix("i=")).or_else(|| path.contains("/song/").then(|| path.rsplit('/').next()).flatten())?;
+    (!i.is_empty() && i.bytes().all(|b| b.is_ascii_digit())).then_some(i)
+}
+
+/// Datos y portada de la canción de un enlace. Bloquea (red).
+pub fn details(url: &str) -> Result<TrackInfo, String> {
+    let i = id(url).ok_or("el enlace no es de una canción")?;
+    // El catálogo cambia con el país: el del enlace.
+    let cc = url.split("apple.com/").nth(1).and_then(|r| r.split('/').next()).filter(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_alphabetic())).unwrap_or("us");
+    let v = ask(&format!("lookup?id={i}&country={cc}"))?;
+    let mut info = songs(&v).into_iter().next().map(|s| s.1).ok_or("Sin coincidencias")?;
+    info.cover = v["results"][0]["artworkUrl100"].as_str().and_then(art);
+    Ok(info)
+}
+
+/// Portada de 600 px a partir de la dirección de la miniatura.
+fn art(thumb: &str) -> Option<kinamp_core::Cover> {
+    let r = net::get(&thumb.replace("/100x100bb.", "/600x600bb."), "image/*").ok().filter(|r| r.code == 200)?;
+    let mime = if r.body.starts_with(&[0xFF, 0xD8]) {
+        "image/jpeg"
+    } else if r.body.starts_with(b"\x89PNG") {
+        "image/png"
+    } else {
+        return None;
+    };
+    Some(kinamp_core::Cover { mime: mime.into(), data: r.body.into() })
+}
+
+/// Página para abrir: la de la canción si aparece con el mismo título y artista; si no, la
+/// búsqueda. Bloquea (red).
+pub fn page(title: &str, artist: &str) -> String {
+    let (t, a) = (norm(title), norm(artist));
+    let exact = || {
+        find(title, artist, 10).ok()?.into_iter().find(|(_, i)| {
+            let f = norm(i.artist.as_deref().unwrap_or(""));
+            !a.is_empty() && !f.is_empty() && norm(i.title.as_deref().unwrap_or("")) == t && (f.contains(&a) || a.contains(&f))
+        })
+    };
+    exact().map(|x| x.0).unwrap_or_else(|| format!("https://music.apple.com/search?term={}", enc(format!("{artist} {title}").trim())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_songs() {
+        let v = serde_json::json!({"results": [
+            {"kind": "music-video", "trackViewUrl": "https://music.apple.com/us/x"},
+            {"kind": "song", "trackName": "Faro", "artistName": "Marea", "collectionName": "Norte", "trackNumber": 3, "discNumber": 1, "releaseDate": "1999-05-01T07:00:00Z",
+             "primaryGenreName": "Rock", "trackTimeMillis": 201500, "artworkUrl100": "https://x/100x100bb.jpg", "trackViewUrl": "https://music.apple.com/us/album/faro/1?i=2&uo=4"}]});
+        let s = songs(&v);
+        assert_eq!((s.len(), s[0].0.as_str()), (1, "https://geo.music.apple.com/us/album/faro/1?i=2"));
+        let i = &s[0].1;
+        assert_eq!((i.album_artist.as_deref(), i.date.as_deref(), i.track_no, i.duration), (Some("Marea"), Some("1999-05-01"), Some(3), Some(201.5)));
+        assert!(i.cover.is_none());
+        assert_eq!(id(&s[0].0), Some("2"));
+        assert_eq!(id("https://music.apple.com/es/song/faro/77"), Some("77"));
+        assert_eq!((id("https://music.apple.com/es/album/norte/1"), id("https://otro.com/?i=2")), (None, None));
+        assert_eq!((norm("Faro (Remastered 2009)"), norm("(¿?) [1]")), ("faro".into(), "1".into()));
+    }
+
+    /// Red real. `--ignored`.
+    #[test]
+    #[ignore]
+    fn live_apple() {
+        let p = page("Never Gonna Give You Up", "Rick Astley");
+        println!("{p}");
+        let i = details(&p).unwrap();
+        println!("{:?} {:?} {:?} {:?}", i.title, i.album, i.date, i.genre);
+        println!("portada: {:?} bytes", i.cover.as_ref().map(|c| c.data.len()));
+        assert!(i.cover.is_some());
+        assert_eq!(i.artist.as_deref(), Some("Rick Astley"));
+        assert!(page("zzqqxx no existe", "nadie").contains("/search?term="));
+    }
+}

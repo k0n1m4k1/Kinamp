@@ -6,6 +6,7 @@ use kinamp_skin::classic::{self, R, Sheet, main_layout as L};
 
 use super::{Action, App, Ctl, Kind};
 use crate::gfx::{Canvas, Rect, lerp_color};
+use crate::i18n::tr;
 use crate::trf;
 
 fn inr(r: R, x: f32, y: f32) -> bool {
@@ -18,7 +19,8 @@ pub fn hit(x: f32, y: f32) -> Ctl {
         (L::MINIMIZE, Ctl::Minimize),
         (L::SHADE, Ctl::Shade),
         (L::CLOSE, Ctl::Close),
-        (L::CLUTTER, Ctl::Clutter(0)),
+        // Con margen a los lados: la barra solo mide 8 de ancho.
+        ((L::CLUTTER.0 - 2, L::CLUTTER.1, L::CLUTTER.2 + 5, L::CLUTTER.3), Ctl::Clutter(0)),
         (L::VISUALIZER, Ctl::Vis),
         ((36, 26, 63, 13), Ctl::Time),
         (L::VOLUME, Ctl::Volume),
@@ -49,6 +51,23 @@ pub fn hit(x: f32, y: f32) -> Ctl {
         }
     }
     Ctl::Move
+}
+
+/// Zona del título que pasa, con margen: doble clic = ventana «Info».
+pub fn on_title(x: f32, y: f32) -> bool {
+    let (mx, my, mw, mh) = L::MARQUEE;
+    inr((mx, my - 4, mw, mh + 8), x, y)
+}
+
+/// Qué hace cada letra de la barra O-A-I-D-V (se lee en el visor al pasar por encima).
+pub fn clutter_hint(i: u8) -> &'static str {
+    match i {
+        0 => tr("O: MENÚ DE OPCIONES"),
+        1 => tr("A: SIEMPRE ENCIMA"),
+        2 => tr("I: INFO DE LO QUE SUENA"),
+        3 => tr("D: TAMAÑO DOBLE"),
+        _ => tr("V: MODO DEL VISUALIZADOR"),
+    }
 }
 
 pub fn fmt_time(t: f64) -> String {
@@ -469,5 +488,19 @@ impl App {
             _ => return,
         };
         self.act(a);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn info_is_easy_to_hit() {
+        // Letra «I» y 2 unidades a los lados; el título que pasa, con margen.
+        assert!([(9.0, 43.0), (14.0, 43.0), (20.0, 43.0)].iter().all(|&(x, y)| hit(x, y) == Ctl::Clutter(2)));
+        assert!(hit(40.0, 30.0) == Ctl::Time);
+        assert!(on_title(180.0, 24.0) && on_title(180.0, 36.0) && !on_title(180.0, 45.0) && !on_title(180.0, 10.0));
+        assert!(hit(180.0, 30.0) == Ctl::Move);
     }
 }

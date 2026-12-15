@@ -130,7 +130,8 @@ editor paramétrico del ecualizador, editor de etiquetas (<kbd>Alt</kbd>+<kbd>3<
   transcurrido y restante. Un clic en el espectro cambia entre espectro, osciloscopio y apagado.
   Los botones laterales O-A-I-D-V abren el menú, fijan «siempre encima», muestran u ocultan la
   ventana «Info», cambian el zoom y el modo del visualizador.
-- **Ventana «Info».** Botón «I» o «Info: lo que suena» en el menú principal. Muestra la portada
+- **Ventana «Info».** <kbd>Alt</kbd>+<kbd>I</kbd>, doble clic en el título del visor, botón «I» o «Info: lo que
+  suena» en el menú principal. Muestra la portada
   (la incrustada o, si no hay, `cover.jpg`/`folder.jpg` de la carpeta), el título, el artista y el
   álbum de lo que suena; en la radio, el título en emisión. Se acopla como la lista, se agranda
   desde la esquina inferior derecha y recuerda posición y tamaño. Ampliada, es una ficha completa
@@ -172,6 +173,7 @@ Los atajos valen en cualquier ventana de Kinamp, salvo cuando se está escribien
 | <kbd>Alt</kbd>+<kbd>G</kbd> | Mostrar u ocultar el ecualizador |
 | <kbd>Alt</kbd>+<kbd>E</kbd> | Mostrar u ocultar la lista |
 | <kbd>Alt</kbd>+<kbd>3</kbd> | Editar etiquetas |
+| <kbd>Alt</kbd>+<kbd>I</kbd> | Mostrar u ocultar la ventana Info |
 | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Preferencias |
 | <kbd>Ctrl</kbd>+<kbd>R</kbd> | Grabar mientras suena |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | ¿Qué suena? (AudD) |
@@ -217,7 +219,7 @@ Los atajos valen en cualquier ventana de Kinamp, salvo cuando se está escribien
 - **Seleccionar.** Clic, <kbd>Ctrl</kbd>+clic para alternar y <kbd>Shift</kbd>+clic para un rango.
   Arrastrar las filas seleccionadas las reordena.
 - **Reproducir.** Doble clic o <kbd>Intro</kbd>.
-- **Menú contextual** (clic derecho): información del fichero, editar etiquetas, copiar URL o
+- **Menú contextual** (clic derecho): ver la pista en la ventana Info aunque no suene, información del fichero, editar etiquetas, copiar URL o
   ruta, quitar o recortar la selección, seleccionar todo, invertir la selección, ordenar por
   título o por ruta, invertir o mezclar la lista, añadir ficheros, carpeta o URL, y guardar o
   cargar la lista (M3U/M3U8).
@@ -319,7 +321,9 @@ Clic derecho sobre la visualización (también en pantalla completa):
 
 ## Ventana Info
 
-Agrande la ventana, o haga clic derecho y elija «Vista ampliada», para ver tres pestañas:
+La flecha de arriba a la derecha pasa de la vista compacta a la ampliada y al revés. También puede
+arrastrar la esquina inferior derecha hasta el tamaño que quiera. La compacta enseña portada, título,
+artista, álbum y duración, y los iconos de los servicios si caben. La ampliada tiene tres pestañas:
 
 - **Datos:** artista del álbum, fecha, pista, género, sello, ISRC, duración y formato, cada uno con
   su procedencia (etiquetas, fichero, emisora o servicio).
@@ -330,13 +334,30 @@ Agrande la ventana, o haga clic derecho y elija «Vista ampliada», para ver tre
 - **Artista:** en las pistas de Spotify y, con su clave, de SoundCloud: foto, biografía, lo más
   escuchado y artistas parecidos, cuando el servicio los da.
 
-El **lápiz** ofrece «Editar etiquetas…» (ficheros locales) y «Completar datos», que pide a MusicBrainz
-autores, productor, sello, géneros y enlaces. Necesita el plugin MusicBrainz, en Preferencias →
-Miscelánea. El resultado se guarda en `info/` y no se vuelve a pedir; sus ficheros no se modifican.
+El **lápiz** (o un clic en la portada vacía) ofrece «Editar etiquetas…» para los ficheros locales, y
+estas formas de completar los datos:
 
-Los iconos de abajo abren la pista en Spotify, YouTube Music o SoundCloud («Escuchar en»), o enseñan
-su vídeo en YouTube y su ficha en MusicBrainz («Ver en»). Se abren en su navegador (o en
-la aplicación de Spotify, si la tiene): la página exacta si se conoce y, si no, una búsqueda.
+- **MusicBrainz:** autores, productor, sello, géneros y enlaces. Si no hay una coincidencia segura,
+  enseña las parecidas para que elija. Necesita el plugin MusicBrainz, en Preferencias → Miscelánea.
+- **Spotify:** busca la canción en su catálogo y le deja elegir. Hace falta haber iniciado sesión
+  (RadioCast → Spotify).
+- **SoundCloud:** lo mismo, con su propia clave.
+- **Apple Music:** lo mismo, sin cuenta ni clave.
+- **Enlace copiado:** copie el enlace de una canción de Spotify, SoundCloud o Apple Music y elija esta
+  opción. Solo Spotify necesita la sesión iniciada.
+
+Lo que elija se guarda en `info/` y se suma a lo que hubiera; sus ficheros no se modifican. Si el
+fichero no tiene artista en sus etiquetas, se muestran el título, el artista y la portada encontrados.
+
+Los iconos de abajo abren la pista en Spotify, YouTube Music, Apple Music, Amazon Music o SoundCloud
+(«Escuchar en»), o enseñan su vídeo en YouTube y su ficha en MusicBrainz («Ver en»). Se abren en su
+navegador (o en la aplicación de Spotify, si la tiene): la página exacta si se conoce y, si no, una
+búsqueda. Al pulsar Apple Music se pregunta antes a su buscador por la página exacta. Amazon Music
+abre siempre una búsqueda.
+
+**En la radio**, por Internet o FM, la ventana muestra la canción que anuncia la emisora, y los iconos
+y «Completar datos» funcionan con ella. Si la emisora no dice qué suena, identifíquela con «¿Qué
+suena?» (<kbd>Ctrl</kbd>+<kbd>Mayús</kbd>+<kbd>I</kbd>): el resultado también aparece aquí.
 
 Si Spotify niega el audio de una pista, la ventana lo dice y muestra igualmente sus datos y portada.
 
@@ -402,7 +423,8 @@ ecualizador y los efectos de Kinamp.
 
 - Hace falta una cuenta **Premium**.
 - Kinamp usa librespot, un cliente **no oficial**: Spotify no lo respalda y puede dejar de funcionar.
-- No hay búsqueda en el catálogo ni Spotify Connect.
+- No hay Spotify Connect. En el catálogo solo se busca para encontrar los datos de una canción, desde la
+  ventana Info y el editor de etiquetas.
 - Calidad (Preferencias → Plugins de entrada → Spotify): automática o Vorbis 320. «Cerrar sesión»
   borra las credenciales guardadas.
 
@@ -523,12 +545,18 @@ Opus, M4A y WAV. Solo cambia las etiquetas, nunca el audio.
   vuelve a abrir en el mismo punto, sin cortar el sonido.
 - **Cambios sin guardar**: si cierra el editor («Cerrar» o ×) con cambios, aparece un aviso en
   rojo y el botón «Cerrar» pasa a «Descartar y cerrar»; pulse «Guardar» o ese botón.
-- **Buscar en MusicBrainz**: muestra coincidencias; al elegir una se rellenan los campos y se
-  descarga la portada de Cover Art Archive. Con varias pistas solo se rellenan los datos del
-  álbum. Necesita el plugin `misc_musicbrainz`, que viene **desactivado** (Preferencias →
-  Miscelánea); activo, solo se conecta al pulsar el botón.
-- La ventana se agranda desde la esquina inferior derecha (más sitio para la lista de
-  coincidencias y una portada mayor).
+- **Buscar datos y portada**: pulse MusicBrainz, Spotify, Apple Music o SoundCloud para ver
+  coincidencias; al elegir una se rellenan los campos y se descarga la portada. **Todos** pregunta a
+  la vez a los servicios disponibles, ordena juntos los resultados y completa lo que falte en el que
+  elija con lo que sepan los demás de la misma canción y el mismo disco. «Enlace copiado» hace lo
+  mismo con el enlace de una canción que haya copiado. Con varias pistas solo se rellenan los datos del
+  álbum. Un punto junto al nombre de un campo indica un cambio sin guardar; nada se escribe hasta
+  pulsar «Guardar».
+  - MusicBrainz necesita el plugin `misc_musicbrainz`, que viene **desactivado** (Preferencias →
+    Miscelánea). Las portadas son de Cover Art Archive.
+  - Spotify necesita la sesión iniciada, y SoundCloud, su propia clave. Apple Music no pide nada; su
+    portada solo se usa si ningún otro servicio tiene la del mismo disco.
+- La ventana se agranda desde la esquina inferior derecha (más sitio para las coincidencias).
 
 ## Plugins
 
@@ -608,7 +636,7 @@ Preferencias → General muestra la ruta y tiene un botón para abrirla.
 | `identificadas.txt` | historial de «¿Qué suena?» |
 | `letras/` | caché de letras y desfases |
 | `skins/`, `lang/` | sus skins y paquetes de idioma |
-| `info/` | datos completados con MusicBrainz |
+| `info/` | datos completados desde la ventana Info, con sus portadas |
 | `spotify/`, `soundcloud/` | sesiones de Spotify y SoundCloud |
 | `lastfm/`, `listenbrainz/` | sesión de Last.fm y escuchas pendientes de enviar (`pendientes.tsv`) |
 | `sdr/`, `cdaudio/` | emisoras FM encontradas y títulos de CD |
@@ -632,13 +660,15 @@ existen y cuándo se producen:
 |---|---|---|---|
 | Al reproducir una URL, una emisora o una lista remota | solo el servidor de esa dirección | la petición del flujo | solo si usted la abre |
 | Al pulsar «Comprobar» en RadioCast | las emisoras marcadas (o las 300 primeras) | una petición a cada una | solo si lo pulsa |
-| Al pulsar «Buscar en MusicBrainz» en el editor de etiquetas, y al elegir una coincidencia | [MusicBrainz](https://musicbrainz.org) y [Cover Art Archive](https://coverartarchive.org) | título, artista y álbum escritos en el editor (con varias pistas, solo artista y álbum); al elegir, el identificador del lanzamiento | **desactivado** (plugin `misc_musicbrainz`); después, solo al pulsar |
+| Al pulsar «MusicBrainz» en el editor de etiquetas, y al elegir una coincidencia | [MusicBrainz](https://musicbrainz.org) y [Cover Art Archive](https://coverartarchive.org) | título, artista y álbum escritos en el editor (con varias pistas, solo artista y álbum); al elegir, el identificador del lanzamiento | **desactivado** (plugin `misc_musicbrainz`); después, solo al pulsar |
 | Al sonar un tema con la visualización abierta, si activó la búsqueda en línea y no hay `.lrc`, letra en las etiquetas ni copia en caché | [LRCLIB](https://lrclib.net) | título, artista, álbum y duración | **desactivado**; se activa en el menú de la visualización → «Buscar letras en LRCLIB (Internet)» |
 | Al abrir un CD de audio que no esté ya en caché, si activó la consulta | [gnudb](https://gnudb.org) (CDDB) | el identificador del disco | **desactivado**; se activa en Preferencias → Plugins de entrada → CD de audio → «Consultar CDDB (gnudb)» |
 | Al pulsar «¿Qué suena?» | [AudD](https://audd.io), con su clave | los últimos segundos de audio (10 por defecto) | **inactivo** hasta que escriba su clave |
 | Al escuchar un tema, si activó y autorizó el scrobbling en Last.fm | [Last.fm](https://www.last.fm), con su clave de API y su cuenta | artista, título, álbum, duración y hora | **desactivado**; se activa en Preferencias → Miscelánea → «Scrobbling: Last.fm» (y «Autorizar…») |
 | Al escuchar un tema, si activó el scrobbling en ListenBrainz | [ListenBrainz](https://listenbrainz.org), con su token | artista, título, álbum, duración y hora | **desactivado**; se activa en Preferencias → Miscelánea → «Scrobbling: ListenBrainz» (y su token) |
-| Al pulsar «Completar datos» en la ventana Info | [MusicBrainz](https://musicbrainz.org) y, si no hay portada, [Cover Art Archive](https://coverartarchive.org) | título, artista, álbum, duración e ISRC | **desactivado** (plugin `misc_musicbrainz`); después, solo al pulsar |
+| Al elegir Spotify o SoundCloud (o un enlace copiado) en el editor de etiquetas o en «Completar datos» | ese servicio, con su sesión o su clave | título y artista (con varias pistas, artista y álbum); al elegir, el identificador de la pista | **inactivo** hasta que inicie sesión o ponga su clave; los enlaces de SoundCloud no piden ninguna |
+| Al elegir Apple Music (o «Todos») en el editor de etiquetas o en «Completar datos», o pulsar su icono en la ventana Info | Apple (itunes.apple.com y su servidor de imágenes) | título y artista; al elegir, el identificador de la canción | solo al pulsar |
+| Al elegir MusicBrainz en «Completar datos», en la ventana Info | [MusicBrainz](https://musicbrainz.org) y, si no hay portada, [Cover Art Archive](https://coverartarchive.org) | título, artista, álbum, duración e ISRC | **desactivado** (plugin `misc_musicbrainz`); después, solo al pulsar |
 | Al pulsar «Buscar letra» u «Otra letra…» en la ventana Info | [LRCLIB](https://lrclib.net) | título, artista, álbum y duración | solo si lo pulsa |
 | Al usar Spotify, también al abrir la pestaña Artista de una de sus pistas | Spotify, con su cuenta Premium | lo que requiere su servicio | **inactivo** hasta que inicie sesión |
 | Al añadir un enlace de SoundCloud o usar su vista en RadioCast | [SoundCloud](https://soundcloud.com) | el enlace o el texto buscado y, si los configuró, su clave y su sesión | solo si lo usa |

@@ -255,11 +255,19 @@ pub enum Action {
     IdentifyHistory,
     /// Mostrar/ocultar la ventana «Info» (botón «I» de la principal).
     ToggleInfo,
+    /// Ventana «Info» con la pista seleccionada de la lista, aunque no suene.
+    InfoTrack,
+    /// «Info» vuelve a lo que suena.
+    InfoNow,
     /// Editor de etiquetas de la pista que muestra «Info».
     InfoTags,
     /// «Info»: completar los datos con MusicBrainz, elegir una letra de LRCLIB, vista compacta o
     /// ampliada y fondo con el color de la portada.
     InfoComplete,
+    /// Buscar la pista en Spotify (0) o SoundCloud (1), usar el enlace copiado, elegir resultado.
+    InfoFind(u8),
+    InfoLink,
+    InfoPick(usize),
     InfoLyric(usize),
     InfoBig,
     InfoTint,
@@ -381,7 +389,11 @@ pub struct App {
     pub info: info_win::InfoUi,
     pub info_pending: bool,
     /// «¿Qué suena?» en curso.
+    /// Letra de la barra O-A-I-D-V bajo el puntero.
+    clutter_hover: Option<u8>,
     identify: Option<identify::Pending>,
+    /// Última canción identificada, para la ventana «Info».
+    identified: Option<identify::Heard>,
     /// Campo de texto con foco: (ventana, índice).
     pub focus: Option<(Kind, u8)>,
     gen_src: Option<genwin::GenSrc>,
@@ -514,7 +526,9 @@ pub fn run(files: Vec<PathBuf>) -> Result<(), String> {
         vis_pending: false,
         info: info_win::InfoUi::default(),
         info_pending: false,
+        clutter_hover: None,
         identify: None,
+        identified: None,
         focus: None,
         gen_src: None,
         gen_cache: None,
@@ -1204,6 +1218,10 @@ impl App {
             if dbl && y < 14.0 && matches!(k, Kind::Main | Kind::Eq | Kind::Pl) {
                 self.press = None;
                 self.toggle_shade(k);
+            } else if dbl && k == Kind::Main && main_win::on_title(x, y) {
+                // Doble clic en el título que pasa, como en Winamp: su información.
+                self.press = None;
+                self.act(Action::ToggleInfo);
             } else {
                 self.begin_move(k, (x, y));
             }
@@ -1236,6 +1254,19 @@ impl App {
         let Some(p) = &mut self.press else {
             if matches!(k, Kind::Menu | Kind::SubMenu) {
                 self.menu_hover_at(k, x, y);
+            }
+            if k == Kind::Main {
+                let i = match self.hit(k, x, y) {
+                    Ctl::Clutter(i) => Some(i),
+                    _ => None,
+                };
+                if i != self.clutter_hover {
+                    self.clutter_hover = i;
+                    if let Some(i) = i {
+                        self.st.msg(main_win::clutter_hint(i));
+                        self.mark(k);
+                    }
+                }
             }
             if (k == Kind::Pl && self.pl_menu.is_some()) || k == Kind::Band || is_dialog(k) {
                 self.mark(k);
@@ -1353,7 +1384,8 @@ impl App {
             // Listas de plugins y skins, o la ventana entera si no cabe (scroll.rs).
             Kind::Prefs | Kind::PlugDlg => self.dlg_wheel(k, x, y, d),
             Kind::Radio => self.radio_wheel(d),
-            Kind::Menu | Kind::SubMenu | Kind::TagEd | Kind::About | Kind::Toast | Kind::Vis => {}
+            Kind::TagEd => self.tags_wheel(d),
+            Kind::Menu | Kind::SubMenu | Kind::About | Kind::Toast | Kind::Vis => {}
             Kind::Info => self.info_wheel(d),
         }
     }
@@ -1479,6 +1511,7 @@ impl App {
                 ("l", true, false) => self.act(Action::OpenUrl),
                 ("r", false, true) => self.act(Action::Radio),
                 ("3", false, true) => self.act(Action::Tags),
+                ("i", false, true) => self.act(Action::ToggleInfo),
                 ("s", false, false) => self.act(Action::Shuffle),
                 ("r", false, false) => self.act(Action::Repeat),
                 ("g", false, true) => self.act(Action::ToggleEq),
@@ -1880,8 +1913,13 @@ impl App {
             Action::ToggleVis => self.toggle_vis(),
             Action::Vis(a) => self.vis_act(a),
             Action::ToggleInfo => self.toggle_info(),
+            Action::InfoTrack => self.info_track_sel(),
+            Action::InfoNow => self.info.pin = None,
             Action::InfoTags => self.info_edit_tags(),
             Action::InfoComplete => self.info_complete(),
+            Action::InfoFind(s) => self.info_find(s),
+            Action::InfoLink => self.info_link(),
+            Action::InfoPick(i) => self.info_pick(i),
             Action::InfoLyric(i) => self.info_pick_lyric(i),
             Action::InfoBig => self.info_toggle_big(),
             Action::InfoTint => {
@@ -1942,13 +1980,13 @@ impl App {
             MenuItem::new(tr("RadioCast…\tAlt+R"), Action::Radio),
             MenuItem::sep(),
             // Lo que suena.
+            MenuItem::check(tr("Info: lo que suena\tAlt+I"), self.win(Kind::Info).is_some(), Action::ToggleInfo),
             MenuItem::new(tr("Editar etiquetas…\tAlt+3"), Action::Tags),
             MenuItem::new(tr("¿Qué suena?\tCtrl+Shift+I"), Action::Identify),
             MenuItem::check(tr("Grabar mientras suena\tCtrl+R"), st.cfg.record, Action::Record),
             MenuItem::sep(),
             // Ventanas y vista.
             MenuItem::check(tr("Visualización (AVS)\tCtrl+Shift+K"), self.win(Kind::Vis).is_some(), Action::ToggleVis),
-            MenuItem::check(tr("Info: lo que suena"), self.win(Kind::Info).is_some(), Action::ToggleInfo),
             MenuItem::new(tr("Editor paramétrico del EQ…"), Action::BandEditor(self.band_sel)),
             MenuItem::check(tr("Tiempo restante"), st.cfg.time_remaining, Action::TimeMode),
             MenuItem::sep(),
@@ -2230,6 +2268,10 @@ impl ApplicationHandler<UserEv> for App {
                 e.selected = true;
             }
             self.open_tags();
+            // KINAMP_DEBUG_TAGS_SEARCH=<0…5>: pulsa ese botón de búsqueda.
+            if let Some(s) = std::env::var("KINAMP_DEBUG_TAGS_SEARCH").ok().and_then(|s| s.parse().ok()) {
+                self.tags_hit(prefs::Hit::TSearch(s));
+            }
         }
 
         // KINAMP_DEBUG_BAND=<ancho>x<alto> (o vacío): abre el editor paramétrico (capturas).

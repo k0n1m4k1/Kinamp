@@ -82,6 +82,8 @@ Winamp para indicar que lee sus skins clásicos (`.wsz`) y sus formatos de visua
 | Spotify | Spotify AB (Suecia) |
 | SoundCloud | SoundCloud Global Limited & Co. KG (Alemania) |
 | YouTube, YouTube Music | Google LLC (EE. UU.) |
+| Apple Music, iTunes | Apple Inc. (EE. UU.) |
+| Amazon Music | Amazon.com, Inc. (EE. UU.) |
 | Last.fm | Last.fm Ltd. (Reino Unido) |
 | ListenBrainz, MusicBrainz | MetaBrainz Foundation (EE. UU.) |
 | AudD | AudD, LLC (EE. UU.) |

@@ -419,6 +419,12 @@ impl InputPlugin for ExtInput {
             Err(e) => Some(Err(e)),
         }
     }
+    fn find(&self, title: &str, artist: &str, limit: usize) -> Option<Result<Vec<(String, TrackInfo)>>> {
+        match self.real() {
+            Ok(p) => p.find(title, artist, limit),
+            Err(e) => Some(Err(e)),
+        }
+    }
     fn has_directory(&self) -> bool {
         self.0.directory
     }

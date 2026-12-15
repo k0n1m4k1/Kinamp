@@ -281,8 +281,8 @@ todas las hojas de un skin clásico (`.wsz`, también `gen.bmp`/`genex.bmp`) y a
   intentaba abrir un fichero de log en una ruta del autor en cada trama: eliminado. Ogg
   encadenado (radios Icecast Opus/Vorbis que cambian de serial por canción) sin verificar.
 - Spotify (`in_spotify`): cliente no oficial (librespot); solo cuentas Premium.
-   Sin Spotify Connect (no aparece como dispositivo), sin búsqueda en el
-  catálogo (solo sus listas y los enlaces que pegue) ni «Canciones que te gustan». En Linux
+   Sin Spotify Connect (no aparece como dispositivo). La búsqueda en el catálogo
+  (`InputPlugin::find`) solo se usa para completar datos y etiquetas. Sin «Canciones que te gustan». En Linux
   usa OpenSSL (`libssl`); el `cargo check` cruzado también excluye `in_spotify`.
 
 

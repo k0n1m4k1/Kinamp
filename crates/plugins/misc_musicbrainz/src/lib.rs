@@ -21,6 +21,9 @@ use kinamp_core::{MiscPlugin, Result as KResult, err};
 /// Una coincidencia: una grabación en un lanzamiento concreto.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Hit {
+    /// Identificador de la grabación y su duración (s; 0 = desconocida).
+    pub recording: String,
+    pub length: f64,
     pub title: String,
     pub artist: String,
     pub album: String,
@@ -97,6 +100,8 @@ pub fn parse(json: &str, max: usize) -> Vec<Hit> {
             .collect::<Vec<_>>()
             .join(" · ");
             out.push(Hit {
+                recording: r["id"].as_str().unwrap_or("").to_string(),
+                length: r["length"].as_f64().unwrap_or(0.0) / 1000.0,
                 title: title.clone(),
                 artist: artist.clone(),
                 album: rel["title"].as_str().unwrap_or("").to_string(),
@@ -115,25 +120,63 @@ pub fn parse(json: &str, max: usize) -> Vec<Hit> {
     out
 }
 
+fn words(s: &str) -> Vec<String> {
+    s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect()
+}
+
+/// Consultas por palabras sueltas: por campos y, si no, todo junto (el artista puede venir
+/// dentro del título: «Ortiz, Diego Recercada segunda»).
+fn loose(title: &str, artist: &str, album: &str) -> Vec<String> {
+    let (t, a) = (words(title).join(" "), words(artist).join(" "));
+    let mut v = Vec::new();
+    if !t.is_empty() && !a.is_empty() {
+        v.push(format!("recording:({t}) AND artist:({a})"));
+    }
+    let album = if t.is_empty() { words(album).join(" ") } else { String::new() };
+    let all = [t, a, album].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    if !all.is_empty() {
+        v.push(all);
+    }
+    v
+}
+
+/// Ordena por palabras en común con lo pedido y descarta las que no llegan al 60 %.
+fn rank(h: Vec<Hit>, title: &str, artist: &str) -> Vec<Hit> {
+    let mut want = words(&format!("{title} {artist}"));
+    want.sort();
+    want.dedup();
+    let mut v: Vec<(usize, Hit)> = h
+        .into_iter()
+        .map(|h| {
+            let has = words(&format!("{} {}", h.title, h.artist));
+            (want.iter().filter(|w| has.contains(w)).count(), h)
+        })
+        .filter(|(n, _)| n * 10 >= want.len() * 6)
+        .collect();
+    v.sort_by_key(|x| std::cmp::Reverse(x.0));
+    v.into_iter().map(|x| x.1).collect()
+}
+
 /// Busca grabaciones. `Err` = sin red o respuesta de error.
 pub fn search(title: &str, artist: &str, album: &str) -> Result<Vec<Hit>, String> {
     let q = query(title, artist, album);
     if q.is_empty() {
         return Err("Escriba al menos el título o el artista".into());
     }
-    let url = format!("https://musicbrainz.org/ws/2/recording?query={}&fmt=json&limit=12", enc(&q));
-    let mut r = net::get(&url, "application/json").map_err(|e| e.to_string())?;
-    // 503 = servidor ocupado o límite de peticiones (1 por segundo): un reintento.
-    if r.code == 503 {
-        std::thread::sleep(std::time::Duration::from_millis(1500));
-        r = net::get(&url, "application/json").map_err(|e| e.to_string())?;
+    let h = parse(&card::ws(&format!("recording?query={}&limit=12", enc(&q)))?.to_string(), 20);
+    if !h.is_empty() {
+        return Ok(h);
     }
-    match r.code {
-        200 => {}
-        503 => return Err("MusicBrainz está ocupado; vuelva a intentarlo en unos segundos".into()),
-        c => return Err(format!("MusicBrainz: HTTP {c}")),
+    // Nada literal: por palabras, y delante las que más comparten con lo pedido.
+    for q in loose(title, artist, album) {
+        let h = parse(&card::ws(&format!("recording?query={}&limit=50", enc(&q)))?.to_string(), 150);
+        let mut h = rank(h, title, artist);
+        if !h.is_empty() {
+            h.truncate(20);
+            return Ok(h);
+        }
     }
-    Ok(parse(&String::from_utf8_lossy(&r.body), 20))
+    Ok(Vec::new())
 }
 
 /// Portada frontal del lanzamiento (≈500 px) en Cover Art Archive. `Ok(None)` = no tiene.
@@ -141,7 +184,18 @@ pub fn cover(release: &str) -> Result<Option<Vec<u8>>, String> {
     if release.is_empty() || !release.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
         return Ok(None);
     }
-    let r = net::get(&format!("https://coverartarchive.org/release/{release}/front-500"), "image/*").map_err(|e| e.to_string())?;
+    if let Some(d) = front("release", release)? {
+        return Ok(Some(d));
+    }
+    // Esa edición no tiene: la de otra edición del mismo disco.
+    match card::ws(&format!("release/{release}?inc=release-groups"))?["release-group"]["id"].as_str() {
+        Some(g) => front("release-group", g),
+        None => Ok(None),
+    }
+}
+
+fn front(kind: &str, id: &str) -> Result<Option<Vec<u8>>, String> {
+    let r = net::get(&format!("https://coverartarchive.org/{kind}/{id}/front-500"), "image/*").map_err(|e| e.to_string())?;
     match r.code {
         200 if !r.body.is_empty() => Ok(Some(r.body)),
         404 => Ok(None),
@@ -173,7 +227,7 @@ fn to_json(h: &[Hit]) -> String {
     let v: Vec<Value> = h
         .iter()
         .map(|h| {
-            serde_json::json!({"title": h.title, "artist": h.artist, "album": h.album, "album_artist": h.album_artist,
+            serde_json::json!({"recording": h.recording, "length": h.length, "title": h.title, "artist": h.artist, "album": h.album, "album_artist": h.album_artist,
                 "year": h.year, "track": h.track, "disc": h.disc, "release": h.release, "detail": h.detail})
         })
         .collect();
@@ -198,6 +252,7 @@ impl MiscPlugin for MusicBrainz {
                 search(t, a, b).map(|h| to_json(&h)).map_err(|e| err!("{e}"))
             }
             "track_info" => card::track_info(arg).map_err(|e| err!("{e}")),
+            "track_card" => card::track_card(arg).map_err(|e| err!("{e}")),
             "tag_cover" => cover(arg).map(|c| c.map(|d| hex(&d)).unwrap_or_default()).map_err(|e| err!("{e}")),
             _ => Err(err!("orden no soportada: {cmd}")),
         }
@@ -207,6 +262,29 @@ impl MiscPlugin for MusicBrainz {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loose_search() {
+        assert_eq!(loose("Ortiz, Diego: La Spagna!", "", ""), ["ortiz diego la spagna"]);
+        assert_eq!(loose("Faro OR", "Marea", ""), ["recording:(faro or) AND artist:(marea)", "faro or marea"]);
+        assert!(loose("¡!", "", "").is_empty());
+        let h = |t: &str, a: &str| Hit { title: t.into(), artist: a.into(), ..Default::default() };
+        let v = rank(vec![h("Seis recercadas", "Otros"), h("Recercada primera sobre La Spagna", "Diego Ortiz"), h("Recercada segunda sobre La Spagna", "Diego Ortiz")], "Ortiz, Diego Recercada segunda - La Spagna", "");
+        assert_eq!(v.iter().map(|h| h.title.as_str()).collect::<Vec<_>>(), ["Recercada segunda sobre La Spagna", "Recercada primera sobre La Spagna"]);
+    }
+
+    /// Red real: compositor y pieza juntos en el título. `--ignored`.
+    #[test]
+    #[ignore]
+    fn live_loose_search() {
+        let h = search("Ortiz, Diego Recercada segunda - El Canto Llano 'La Spagna'", "", "").unwrap();
+        for x in h.iter().take(6) {
+            println!("{} — {} · {} ({}) {} s", x.title, x.artist, x.album, x.year, x.length);
+        }
+        assert!(h[0].title.contains("segunda") && h[0].artist.contains("Ortiz"));
+        println!("portada: {:?} bytes", cover(&h[0].release).unwrap().map(|c| c.len()));
+        println!("{}", card::track_card(&format!("{}\t{}", h[0].recording, h[0].release)).unwrap());
+    }
 
     #[test]
     fn lucene_query() {
@@ -242,6 +320,7 @@ mod tests {
             disc: "2".into(),
             release: "aa-11".into(),
             detail: "Album · CD · ES".into(),
+            ..Default::default()
         });
         assert_eq!(h[1].album_artist, "A & B");
         assert!(parse("no es json", 5).is_empty());

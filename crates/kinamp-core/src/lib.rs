@@ -280,6 +280,12 @@ pub trait InputPlugin: Send + Sync {
         let _ = path;
         None
     }
+    /// Busca una canción en el catálogo del servicio: dirección y ficha (sin portada: la da
+    /// [`details`](Self::details)). `None` = no lo ofrece. Bloquea (red).
+    fn find(&self, title: &str, artist: &str, limit: usize) -> Option<Result<Vec<(String, TrackInfo)>>> {
+        let _ = (title, artist, limit);
+        None
+    }
     /// `true` si [`search`](Self::search) da un directorio (se guarda en la caché de
     /// metadatos de plugins externos: la UI lo consulta sin cargar la biblioteca).
     fn has_directory(&self) -> bool {

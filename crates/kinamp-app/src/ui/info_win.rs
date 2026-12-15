@@ -24,13 +24,13 @@ use kinamp_core::TrackInfo;
 use kinamp_skin::Img;
 use winit::event_loop::ActiveEventLoop;
 
-use super::info_card::{self, CardUi};
+use super::info_card::{self, CardUi, InfoBtn};
 use super::genwin::{SK_BOTTOM, SK_LEFT, SK_RIGHT, SK_TOP};
 use super::menu::MenuItem;
 use super::{Action, App, Ctl, Kind};
-use crate::config::{INFO_SIZE_DEFAULT, INFO_SIZE_MIN};
+use crate::config::{INFO_SIZE_BIG, INFO_SIZE_DEFAULT, INFO_SIZE_MIN};
 use crate::defskin::PAL;
-use crate::gfx::{Canvas, Color, Rect, lerp_color};
+use crate::gfx::{Canvas, Color, Rect, lerp_color, with_alpha};
 use crate::i18n::tr;
 
 /// Marco nativo (skin sin `gen.bmp`): barra de título y borde (unidades).
@@ -74,6 +74,8 @@ pub struct InfoUi {
     pub(super) artist: String,
     pub(super) album: String,
     pub(super) card: CardUi,
+    /// Pista elegida en la lista y lo que sonaba al elegirla: vale hasta que suene otra cosa.
+    pub(super) pin: Option<(PathBuf, Option<PathBuf>)>,
     /// Color dominante de la portada.
     dominant: Option<Color>,
     cover: Option<Arc<[u8]>>,
@@ -83,8 +85,8 @@ pub struct InfoUi {
     thumb: Option<(Img, u32)>,
     /// Última carpeta mirada y su portada.
     folder: Option<(PathBuf, Option<Arc<[u8]>>)>,
-    /// El puntero es una mano.
-    hand: bool,
+    /// Puntero puesto: 0 flecha, 1 mano, 2 redimensionar.
+    hand: u8,
     /// Última pista sin sonar cuya portada incrustada se leyó del fichero.
     embedded: Option<(PathBuf, Option<Arc<[u8]>>)>,
 }
@@ -200,6 +202,20 @@ impl App {
         self.mark(Kind::Main);
     }
 
+    /// «Ver en la ventana Info» (lista): la pista seleccionada, suene o no.
+    pub(super) fn info_track_sel(&mut self) {
+        let sel = {
+            let p = self.st.pl.lock().unwrap();
+            p.items.iter().find(|e| e.selected).map(|e| e.path.clone())
+        };
+        let Some(path) = sel else { return };
+        let on = self.st.status.path.clone();
+        self.info.pin = (on.as_ref() != Some(&path)).then_some((path, on));
+        if self.win(Kind::Info).is_none() {
+            self.toggle_info();
+        }
+    }
+
     fn info_size(&self) -> (i32, i32) {
         let [w, h] = self.st.cfg.info_size;
         (w.max(INFO_SIZE_MIN[0]), h.max(INFO_SIZE_MIN[1]))
@@ -218,9 +234,10 @@ impl App {
     /// Pista mostrada: la que suena (o sonó) o, sin ella, la actual de la lista; sus
     /// metadatos y si son los del motor (con portada) o los de la caché de la lista (sin ella).
     fn info_track(&self) -> Option<(PathBuf, Option<TrackInfo>, bool)> {
-        let path = match &self.st.status.path {
-            Some(p) => p.clone(),
-            None => {
+        let path = match (&self.info.pin, &self.st.status.path) {
+            (Some((p, _)), _) => p.clone(),
+            (None, Some(p)) => p.clone(),
+            (None, None) => {
                 let p = self.st.pl.lock().unwrap();
                 p.current.and_then(|i| p.items.get(i)).map(|e| e.path.clone())?
             }
@@ -237,6 +254,9 @@ impl App {
         if self.win(Kind::Info).is_none() {
             return;
         }
+        if self.info.pin.as_ref().is_some_and(|(_, on)| *on != self.st.status.path) {
+            self.info.pin = None;
+        }
         let now = self.info_track();
         if let Some((p, _, false)) = &now {
             self.info_want_details(p);
@@ -247,6 +267,7 @@ impl App {
             Some((p, i, _)) => {
                 let def = TrackInfo::default();
                 let i = i.as_ref().unwrap_or(&def);
+                let live_title = self.st.live_title.as_ref().filter(|(lp, _)| lp == p).map(|(_, t)| t.clone());
                 Key {
                     path: Some(p.clone()),
                     title: i.title.clone(),
@@ -256,7 +277,11 @@ impl App {
                     live: kinamp_core::is_url(p) && i.duration.is_none() && info_card::service(p).is_none(),
                     cover: i.cover.as_ref().map(|c| (c.data.as_ptr() as usize, c.data.len())),
                     more: (i.duration.map(|d| d as u32), i.date.clone()),
-                    live_title: self.st.live_title.as_ref().filter(|(lp, _)| lp == p).map(|(_, t)| t.clone()),
+                    // La emisora no separa artista y título, pero se identificó la canción.
+                    live_title: match &live_title {
+                        Some(t) if !super::toast::split_live(t).1.is_empty() => live_title,
+                        _ => self.identified.as_ref().and_then(|h| h.song(p, live_title.as_deref())).or(live_title),
+                    },
                 }
             }
         };
@@ -296,8 +321,8 @@ impl App {
             )
         };
         let c = &mut self.info.card;
-        c.station = key.live.then(|| if artist.is_empty() { title.clone() } else { album.clone() });
-        let song = !key.live || !artist.is_empty();
+        let song = !key.live || key.live_title.as_deref().is_some_and(|t| !t.trim().is_empty());
+        c.station = key.live.then(|| if song { album.clone() } else { title.clone() });
         c.ask = crate::musicbrainz::Ask {
             isrc: nonempty(&i.isrc).unwrap_or_default(),
             title: if song { title.clone() } else { String::new() },
@@ -308,6 +333,7 @@ impl App {
         c.info = TrackInfo { cover: None, ..i.clone() };
         (self.info.title, self.info.artist, self.info.album) = (title, artist, album);
         let saved = self.info_cached_card();
+        self.info_apply_card();
         let cover = match i.cover.as_ref() {
             Some(c) => Some(c.data.clone()),
             None if url => None,
@@ -367,8 +393,12 @@ impl App {
             MenuItem::check(tr("Fondo con el color de la portada"), self.st.cfg.info_tint, Action::InfoTint),
             MenuItem::sep(),
         ];
+        if self.info.pin.is_some() {
+            v.insert(0, MenuItem::new(tr("Volver a lo que suena"), Action::InfoNow));
+        }
         if self.info.key.as_ref().is_some_and(|k| k.path.is_some()) {
-            v.push(MenuItem::new(tr("Completar datos (MusicBrainz)"), Action::InfoComplete));
+            v.extend(self.info_sources());
+            v.push(MenuItem::sep());
         }
         if local {
             v.push(MenuItem::new(tr("Editar etiquetas…"), Action::InfoTags));
@@ -380,7 +410,7 @@ impl App {
 
     /// Cambia entre la vista compacta y la ampliada (que también sale al agrandar la ventana).
     pub(super) fn info_toggle_big(&mut self) {
-        let [w, h] = if self.info_big() { INFO_SIZE_DEFAULT } else { info_card::SIZE_BIG };
+        let [w, h] = if self.info_big() { INFO_SIZE_DEFAULT } else { INFO_SIZE_BIG };
         self.resize_win(Kind::Info, w, h);
         self.st.cfg.info_size = [w, h];
         self.st.dirty_cfg = true;
@@ -390,9 +420,13 @@ impl App {
     /// Mano sobre lo que se puede pulsar.
     pub(super) fn info_cursor(&mut self) {
         let Some(w) = self.win(Kind::Info) else { return };
-        let on = self.info_btn_at(w.cursor.0, w.cursor.1).is_some();
+        let on = match self.info_hit(w.cursor.0, w.cursor.1) {
+            Ctl::InfoBtn(_) => 1,
+            Ctl::InfoResize => 2,
+            _ => 0,
+        };
         if on != self.info.hand {
-            w.window.set_cursor(if on { winit::window::CursorIcon::Pointer } else { winit::window::CursorIcon::Default });
+            w.window.set_cursor([winit::window::CursorIcon::Default, winit::window::CursorIcon::Pointer, winit::window::CursorIcon::SeResize][on as usize]);
             self.info.hand = on;
         }
     }
@@ -479,6 +513,13 @@ impl App {
                 bg
             }
         };
+        // Esquina para agrandar.
+        let grip = if self.gen_src.is_some() { self.gen_style().win_fg } else { fg };
+        for i in 1..=3 {
+            let d = (i as f32 * 3.0 + 1.5) * z;
+            let (x1, y1) = (lw as f32 * z - 2.0 * z, lh as f32 * z - 2.0 * z);
+            cv.line(x1 - d, y1, x1, y1 - d, with_alpha(grip, 190));
+        }
         if self.info_big() {
             self.draw_info_card(cv, area, z, bg, fg);
             return;
@@ -504,18 +545,38 @@ impl App {
         if self.info.key.as_ref().is_none_or(|k| k.path.is_none()) {
             lines.push((tr("Nada sonando").to_string(), tsz, lerp_color(fg, bg, 0.45)));
         } else {
-            for (s, sz, k) in [(&self.info.title, tsz, 0.0), (&self.info.artist, ssz, 0.22), (&self.info.album, ssz, 0.42)] {
-                if !s.is_empty() {
-                    lines.push((s.clone(), sz, lerp_color(fg, bg, k)));
+            let album = self.info_album_year();
+            // Sin artista, el título (a menudo el nombre del fichero) puede ocupar dos líneas.
+            let mut title = vec![self.info.title.clone()];
+            if self.info.artist.is_empty() && !vertical {
+                let w = self.wrap_lines(&title[0], a.w - side - PAD - 38, tsz);
+                if w.len() > 1 {
+                    title = vec![w[0].clone(), w[1..].join(" ")];
                 }
             }
+            lines.extend(title.into_iter().filter(|s| !s.is_empty()).map(|s| (s, tsz, fg)));
+            for (s, sz, k) in [(self.info.artist.clone(), ssz, 0.22), (album, ssz, 0.42), (self.info_brief(), ssz * 0.9, 0.5)] {
+                if !s.is_empty() {
+                    lines.push((s, sz, lerp_color(fg, bg, k)));
+                }
+            }
+        }
+        // Apaisada: los iconos de los servicios, debajo del texto.
+        let has = self.info.key.as_ref().is_some_and(|k| k.path.is_some());
+        let icons = !vertical && has && a.h >= 66 && a.w - side - PAD >= 7 * 20;
+        let th = a.h - if icons { 19 } else { 0 };
+        if icons {
+            while lines.len() > 2 && lines.iter().map(|l| l.1 * LINE).sum::<f32>() > th as f32 {
+                lines.pop();
+            }
+            self.info_icons(cv, a.x + side + PAD, a.y + a.h - 16, 16, z, fg);
         }
         let (tx, tw, ty) = if vertical {
             (a.x as f32, a.w as f32, (cov.y + side + PAD) as f32)
         } else {
             let total: f32 = lines.iter().map(|l| l.1 * LINE).sum();
             let tx = a.x + side + PAD;
-            (tx as f32, (a.x + a.w - tx) as f32, a.y as f32 + (a.h as f32 - total) / 2.0)
+            (tx as f32, (a.x + a.w - tx) as f32, a.y as f32 + ((th as f32 - total) / 2.0).max(0.0))
         };
         let with_pen = self.info.key.as_ref().is_some_and(|k| k.path.is_some()) && tw > 60.0;
         let mut pen = None;
@@ -525,7 +586,7 @@ impl App {
             let mut y = ty * z;
             for (i, (s, sz, col)) in lines.into_iter().enumerate() {
                 let px = sz * z;
-                let room = if i == 0 && with_pen { 18.0 } else { 0.0 };
+                let room = if i == 0 && with_pen { 36.0 } else { 0.0 };
                 let s = f.ellipsize(&s, px, (tw - room) * z);
                 let x = if vertical { tx * z + (tw * z - f.width(&s, px)) / 2.0 } else { tx * z };
                 f.draw(cv, &s, x, y + px * (LINE - 1.2) / 2.0, px, col);
@@ -537,6 +598,10 @@ impl App {
         }
         if let Some((x, y)) = pen {
             self.info_pen(cv, x, y, z, fg);
+        }
+        self.info_grow(cv, area, z, fg);
+        if self.info.src.is_none() && has {
+            self.info.card.btns.push((cov, InfoBtn::Pen));
         }
         cv.set_clip(None);
     }

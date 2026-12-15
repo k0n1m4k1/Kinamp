@@ -173,6 +173,8 @@ pub const VIS_SIZE_MIN: [i32; 2] = [125, 58];
 
 /// Tamaño por defecto y mínimo (unidades de skin) de la ventana «Info».
 pub const INFO_SIZE_DEFAULT: [i32; 2] = [275, 116];
+/// Vista ampliada (también la de una instalación nueva: en la compacta no se ven las pestañas).
+pub const INFO_SIZE_BIG: [i32; 2] = [275, 406];
 pub const INFO_SIZE_MIN: [i32; 2] = [160, 72];
 
 /// Tamaño por defecto y mínimo de la ventana RadioCast (por debajo, la fila de filtros no cabe).
@@ -271,7 +273,7 @@ impl Default for Config {
             prefs_size: [0, 0],
             info_show: false,
             info_pos: None,
-            info_size: INFO_SIZE_DEFAULT,
+            info_size: INFO_SIZE_BIG,
             info_tab: 0,
             info_tint: true,
             system_media: true,

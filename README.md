@@ -80,7 +80,7 @@ undoes. Uninstalling it is deleting the folder:
 | **Internet radio** | the RadioCast window, with a built-in catalog of 62,094 stations from 234 countries ([Radio Browser](https://www.radio-browser.info)), offline search, favorites and checking; Icecast, SHOUTcast, HLS, MMS and RTSP |
 | **Spotify** | your playlists and links with a Premium account (librespot, an unofficial client), through the equalizer and effects |
 | **SoundCloud** | details, search and your playlists with your own API key (Artist Pro); tracks open on its website |
-| **Info window** | cover, full details with their source, synced lyrics and artist; credits from MusicBrainz on request |
+| **Info window** | cover, full details with their source, synced lyrics and artist; on request, completes them from MusicBrainz, Spotify, Apple Music or SoundCloud; opens the song on Spotify, YouTube Music, Apple Music, Amazon Music, SoundCloud or YouTube |
 | **FM radio** | with an RTL-SDR dongle: stereo, RDS and band scan |
 | **Recording** | records what is playing or converts to disk as FLAC or WAV, one file per track with tags and cover |
 | **What's playing?** | identifies the song on a station with [AudD](https://audd.io) (with your key) |

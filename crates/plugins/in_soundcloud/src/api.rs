@@ -177,6 +177,10 @@ impl Api<'_> {
         Ok(v)
     }
 
+    pub fn find(&self, q: &str, limit: usize) -> Res<Vec<(String, TrackInfo)>> {
+        Ok(self.all(&format!("/tracks?q={}&{ALL}&limit={limit}", enc(q)), limit)?.iter().filter_map(|t| Some((web(t)?, track_info(t)))).collect())
+    }
+
     pub fn resolve(&self, url: &str) -> Res<Value> {
         self.get(&format!("/resolve?url={}", enc(url)))
     }

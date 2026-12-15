@@ -131,7 +131,8 @@ parametric equalizer editor, the tag editor (<kbd>Alt</kbd>+<kbd>3</kbd>) and "A
   Clicking the spectrum cycles spectrum, oscilloscope and off. The O-A-I-D-V side buttons open
   the menu, toggle "always on top", show or hide the "Info" window, and change the zoom and the
   visualizer mode.
-- **"Info" window.** The "I" button or "Info: now playing" in the main menu. It shows the cover
+- **"Info" window.** <kbd>Alt</kbd>+<kbd>I</kbd>, a double-click on the title in the display, the "I" button or
+  "Info: now playing" in the main menu. It shows the cover
   (the embedded one or, if there is none, `cover.jpg`/`folder.jpg` from the folder), title, artist
   and album of what is playing; on the radio, the title on air. It docks like the playlist, grows
   from the bottom-right corner and remembers its position and size. Enlarged, it becomes a full
@@ -172,6 +173,7 @@ Shortcuts work in every Kinamp window, except while you are typing in a text fie
 | <kbd>Alt</kbd>+<kbd>G</kbd> | Show or hide the equalizer |
 | <kbd>Alt</kbd>+<kbd>E</kbd> | Show or hide the playlist |
 | <kbd>Alt</kbd>+<kbd>3</kbd> | Edit tags |
+| <kbd>Alt</kbd>+<kbd>I</kbd> | Show or hide the Info window |
 | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Preferences |
 | <kbd>Ctrl</kbd>+<kbd>R</kbd> | Record while playing |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | What's playing? (AudD) |
@@ -217,7 +219,8 @@ Shortcuts work in every Kinamp window, except while you are typing in a text fie
 - **Selecting.** Click, <kbd>Ctrl</kbd>+click to toggle and <kbd>Shift</kbd>+click for a range.
   Dragging the selected rows reorders them.
 - **Playing.** Double-click or <kbd>Enter</kbd>.
-- **Context menu** (right-click): file info, edit tags, copy URL or path, remove or crop the
+- **Context menu** (right-click): show the track in the Info window even if it is not playing, file
+  info, edit tags, copy URL or path, remove or crop the
   selection, select all, invert selection, sort by title or by path, reverse or shuffle the list,
   add files, a folder or a URL, and save or load the playlist (M3U/M3U8).
 - **Buttons.** ADD, REM (including removing entries whose file no longer exists), SEL, MISC
@@ -312,7 +315,9 @@ Right-click the visualization (also in full screen):
 
 ## Info window
 
-Enlarge the window, or right-click it and choose "Expanded view", to see three tabs:
+The arrow at the top right switches between the compact and the expanded view. You can also drag the
+bottom-right corner to any size. The compact view shows the cover, title, artist, album and length,
+plus the service icons when they fit. The expanded view has three tabs:
 
 - **Details:** album artist, release date, track, genre, label, ISRC, length and format, each with
   its source (tags, file, station or service).
@@ -323,13 +328,31 @@ Enlarge the window, or right-click it and choose "Expanded view", to see three t
 - **Artist:** for Spotify tracks and, with your key, SoundCloud: photo, biography, most played and
   similar artists, whenever the service provides them.
 
-The **pencil** offers "Edit tags…" (local files) and "Complete details", which asks MusicBrainz for
-writers, producer, label, genres and links. It needs the MusicBrainz plugin, under Preferences →
-Miscellaneous. The result is kept in `info/` and is not requested again; your files are not changed.
+The **pencil** (or a click on an empty cover) offers "Edit tags…" for local files, and these ways to
+complete the details:
 
-The icons at the bottom open the track on Spotify, YouTube Music or SoundCloud ("Listen on"), or show
-its video on YouTube and its entry on MusicBrainz ("View on"). They open in your browser
-(or in the Spotify app, if installed): the exact page when known, a search otherwise.
+- **MusicBrainz:** writers, producer, label, genres and links. If there is no certain match, it lists
+  similar recordings for you to choose from. It needs the MusicBrainz plugin, under Preferences →
+  Miscellaneous.
+- **Spotify:** finds the song in its catalog and lets you choose. You must be signed in
+  (RadioCast → Spotify).
+- **SoundCloud:** the same, with your own key.
+- **Apple Music:** the same, with no account or key.
+- **Copied link:** copy the link of a song on Spotify, SoundCloud or Apple Music and choose this
+  option. Only Spotify needs you to be signed in.
+
+What you choose is kept in `info/` and adds to what was there; your files are not changed. If the file
+has no artist tag, the title, artist and cover found are shown.
+
+The icons at the bottom open the track on Spotify, YouTube Music, Apple Music, Amazon Music or
+SoundCloud ("Listen on"), or show its video on YouTube and its entry on MusicBrainz ("View on"). They
+open in your browser (or in the Spotify app, if installed): the exact page when known, a search
+otherwise. Clicking Apple Music first asks its search for the exact page. Amazon Music always opens
+a search.
+
+**On the radio**, over the Internet or FM, the window shows the song the station announces, and the
+icons and "Complete details" work with it. If the station does not say what is playing, identify it
+with "What's playing?" (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd>): the result appears here too.
 
 If Spotify refuses the audio of a track, the window says so and still shows its details and cover.
 
@@ -396,7 +419,8 @@ through Kinamp's equalizer and effects.
 
 - A **Premium** account is required.
 - Kinamp uses librespot, an **unofficial** client: Spotify does not endorse it and it may stop working.
-- There is no catalog search and no Spotify Connect.
+- There is no Spotify Connect. The catalog is searched only to find the details of a song, from the Info
+  window and the tag editor.
 - Quality (Preferences → Input plugins → Spotify): automatic or Vorbis 320. "Sign out" deletes
   the stored credentials.
 
@@ -516,11 +540,16 @@ and WAV files. It only changes the tags, never the audio.
   reopens it at the same point, without interrupting the sound.
 - **Unsaved changes**: if you close the editor (Close or ×) with changes, a red warning appears
   and the Close button becomes "Discard and close"; press "Save" or that button.
-- **Search MusicBrainz**: lists matches; picking one fills in the fields and downloads the cover
-  from Cover Art Archive. With several tracks only the album data is filled in. It needs the
-  `misc_musicbrainz` plugin, which is **off by default** (Preferences → Miscellaneous); once on,
-  it only connects when you press the button.
-- Drag the bottom-right corner to enlarge the window (more room for matches and a larger cover).
+- **Find data and cover**: press MusicBrainz, Spotify, Apple Music or SoundCloud to list matches; picking
+  one fills in the fields and downloads the cover. **All** asks every available service at once, sorts
+  the results together and completes what your pick is missing with what the others know about the
+  same song and album. "Copied link" does the same with the link of a song you have copied. With several tracks only the album data is filled in. A dot next to a field
+  name marks a change not saved yet; nothing is written until you press "Save".
+  - MusicBrainz needs the `misc_musicbrainz` plugin, which is **off by default** (Preferences →
+    Miscellaneous). Covers come from Cover Art Archive.
+  - Spotify needs you to be signed in, and SoundCloud needs your own key. Apple Music needs neither; its
+    cover is used only when no other service has one for the same album.
+- Drag the bottom-right corner to enlarge the window (more room for matches).
 
 ## Plugins
 
@@ -600,7 +629,7 @@ Preferences → General shows the path and has a button to open it.
 | `identificadas.txt` | "What's playing?" history |
 | `letras/` | lyrics cache and offsets |
 | `skins/`, `lang/` | your skins and language packs |
-| `info/` | details completed with MusicBrainz |
+| `info/` | details completed from the Info window, with their covers |
 | `spotify/`, `soundcloud/` | Spotify and SoundCloud sessions |
 | `lastfm/`, `listenbrainz/` | Last.fm session and scrobbles waiting to be sent (`pendientes.tsv`) |
 | `sdr/`, `cdaudio/` | FM stations found and CD titles |
@@ -624,13 +653,15 @@ they happen:
 |---|---|---|---|
 | When you play a URL, a station or a remote playlist | only the server at that address | the stream request | only if you open it |
 | When you press "Check" in RadioCast | the marked stations (or the first 300) | one request to each | only if you press it |
-| When you press "Search MusicBrainz" in the tag editor, and when you pick a match | [MusicBrainz](https://musicbrainz.org) and [Cover Art Archive](https://coverartarchive.org) | title, artist and album typed in the editor (with several tracks, only artist and album); on picking, the release ID | **off** (`misc_musicbrainz` plugin); then only when you press it |
+| When you press "MusicBrainz" in the tag editor, and when you pick a match | [MusicBrainz](https://musicbrainz.org) and [Cover Art Archive](https://coverartarchive.org) | title, artist and album typed in the editor (with several tracks, only artist and album); on picking, the release ID | **off** (`misc_musicbrainz` plugin); then only when you press it |
 | When a track plays with the visualization open, if you turned on the online lookup and there is no `.lrc`, no lyrics in the tags and no cached copy | [LRCLIB](https://lrclib.net) | title, artist, album and length | **off**; turn it on in the visualization menu → "Look up lyrics on LRCLIB (Internet)" |
 | When you open an audio CD that is not cached yet, if you turned on the query | [gnudb](https://gnudb.org) (CDDB) | the disc identifier | **off**; turn it on in Preferences → Input plugins → Audio CD → "Query CDDB (gnudb)" |
 | When you press "What's playing?" | [AudD](https://audd.io), with your key | the last seconds of audio (10 by default) | **inactive** until you enter your key |
 | When you listen to a track, if you enabled and authorized Last.fm scrobbling | [Last.fm](https://www.last.fm), with your API key and account | artist, title, album, length and time | **off**; turn it on in Preferences → Miscellaneous → "Scrobbling: Last.fm" (and "Authorize…") |
 | When you listen to a track, if you enabled ListenBrainz scrobbling | [ListenBrainz](https://listenbrainz.org), with your token | artist, title, album, length and time | **off**; turn it on in Preferences → Miscellaneous → "Scrobbling: ListenBrainz" (and your token) |
-| When you press "Complete details" in the Info window | [MusicBrainz](https://musicbrainz.org) and, if there is no cover, [Cover Art Archive](https://coverartarchive.org) | title, artist, album, length and ISRC | **off** (`misc_musicbrainz` plugin); then only when you press it |
+| When you choose Spotify or SoundCloud (or a copied link) in the tag editor or in "Complete details" | that service, with your session or key | title and artist (with several tracks, artist and album); on picking, the track ID | **inactive** until you sign in or add your key; links to SoundCloud need neither |
+| When you choose Apple Music (or "All") in the tag editor or in "Complete details", or click its icon in the Info window | Apple (itunes.apple.com and its image server) | title and artist; on picking, the track ID | only when you press it |
+| When you choose MusicBrainz in "Complete details" in the Info window | [MusicBrainz](https://musicbrainz.org) and, if there is no cover, [Cover Art Archive](https://coverartarchive.org) | title, artist, album, length and ISRC | **off** (`misc_musicbrainz` plugin); then only when you press it |
 | When you press "Search for lyrics" or "Other lyrics…" in the Info window | [LRCLIB](https://lrclib.net) | title, artist, album and length | only if you press it |
 | When you use Spotify, including opening the Artist tab of one of its tracks | Spotify, with your Premium account | what its service requires | **inactive** until you sign in |
 | When you add a SoundCloud link or use its view in RadioCast | [SoundCloud](https://soundcloud.com) | the link or the search text and, if you set them up, your key and session | only if you use it |

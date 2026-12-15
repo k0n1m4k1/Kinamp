@@ -438,6 +438,7 @@ impl App {
         }
         use super::menu::MenuItem;
         let v = vec![
+            MenuItem::new(tr("Ver en la ventana Info"), Action::InfoTrack),
             MenuItem::new(tr("Información del fichero"), Action::PlFileInfo),
             MenuItem::new(tr("Editar etiquetas…\tAlt+3"), Action::Tags),
             MenuItem::new(tr("Copiar URL / ruta\tCtrl+C"), Action::PlCopy),

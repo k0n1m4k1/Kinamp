@@ -295,15 +295,15 @@ impl App {
         let focused = self.focus == Some((k, id));
         cv.fill(r.scale(z), if focused { lerp_color(st.divider, st.list_fg, 0.5) } else { st.divider });
         cv.fill(r.shrink(1).scale(z), st.list_bg);
-        let pad = 4;
+        // Campos altos (editor de etiquetas): letra mayor.
+        let (pad, sz) = if r.h >= 24 { (7, 14.0) } else { (4, 12.0) };
         let inner_w = r.w - 2 * pad;
-        let sz = 12.0;
         if f.text.is_empty() && !focused {
             self.label_sz(cv, placeholder, r.x + pad, r.y, r.h, z, with_alpha(st.list_fg, 110), sz);
         } else {
             // Desplazamiento horizontal para que el cursor quede visible.
             let before = self.text_w(&f.text[..f.caret], z, sz);
-            let off = (before - inner_w + 2).max(0);
+            let off = if focused { (before - inner_w + 2).max(0) } else { 0 };
             cv.set_clip(Some(r.shrink(1).scale(z)));
             if f.all && !f.text.is_empty() {
                 let tw = self.text_w(&f.text, z, sz);

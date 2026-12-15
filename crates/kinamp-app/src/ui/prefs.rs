@@ -194,7 +194,8 @@ pub enum Hit {
     TNext,
     TCoverSet,
     TCoverDel,
-    TSearch,
+    /// Buscar en: 0 MusicBrainz, 1 Spotify, 2 SoundCloud, 3 Apple Music, 4 todos, 5 enlace copiado.
+    TSearch(u8),
     TResult(u8),
 }
 
