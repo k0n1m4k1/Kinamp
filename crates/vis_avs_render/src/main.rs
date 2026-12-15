@@ -105,6 +105,9 @@ fn query_local_hour() -> f32 {
 
 use gpu::{Gpu, LYRIC_H, LYRIC_W, Swap, TITLE_H, TITLE_W, UBO_FLOATS, UBO_INFO};
 
+/// Parámetro de configuración de MoltenVK (ver `main`).
+const MVK_ARG_BUFFERS: &str = "MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS";
+
 /// Diagnóstico por stderr (misma variable que Kinamp).
 fn timing() -> bool {
     std::env::var_os("KINAMP_TIMING").is_some()
@@ -116,6 +119,14 @@ fn arg(name: &str) -> Option<String> {
 }
 
 fn main() {
+    // macOS: MoltenVK sin «argument buffers» de Metal (enlaza cada recurso por separado, su
+    // camino clásico). Con ellos, `vkCreateInstance` aborta el proceso en la GPU paravirtual de
+    // las máquinas virtuales Intel (su driver no implementa `newArgumentEncoderWithArguments`,
+    // CI del 16-12-2026), y este render solo enlaza un UBO y unas pocas texturas. Se respeta el
+    // valor que venga en el entorno. Va lo primero: aún no hay más hilos que lean el entorno.
+    if cfg!(target_os = "macos") && std::env::var_os(MVK_ARG_BUFFERS).is_none() {
+        unsafe { std::env::set_var(MVK_ARG_BUFFERS, "0") };
+    }
     if std::env::args().any(|a| a == "--probe") {
         match Gpu::new() {
             Ok(g) => {

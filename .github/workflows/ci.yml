@@ -154,7 +154,7 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         env:
           KINAMP_TIMING: '1'
-          MVK_CONFIG_LOG_LEVEL: '4'
+          MVK_CONFIG_LOG_LEVEL: '3'
         # Si el render cae (señal) en vez de terminar con 0 o con 3 («no disponible»), se repite bajo lldb para
         # dejar la traza en el log y se vuelca el informe de fallo del sistema.
         run: |
