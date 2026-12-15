@@ -193,7 +193,13 @@ impl OutputPlugin for CpalOutput {
         "out_cpal"
     }
     fn name(&self) -> &'static str {
-        if cfg!(windows) { "Sound device (WASAPI)" } else { "Sound device (ALSA/PipeWire)" }
+        if cfg!(windows) {
+            "Sound device (WASAPI)"
+        } else if cfg!(target_os = "macos") {
+            "Sound device (Core Audio)"
+        } else {
+            "Sound device (ALSA/PipeWire)"
+        }
     }
     fn description(&self) -> &'static str {
         "Salida a dispositivo con cpal (Apache-2.0). En Windows abre a la frecuencia de          mezcla del dispositivo (sin el SRC de Windows); compatible con VB-Audio Cable          eligiendo su dispositivo."

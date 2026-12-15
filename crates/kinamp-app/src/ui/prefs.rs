@@ -407,6 +407,9 @@ impl App {
         };
         #[cfg(not(windows))]
         let r: std::result::Result<(), String> = match crate::sysreg::xdg_data_home() {
+            // macOS asocia tipos de fichero a paquetes .app (Info.plist), no a un ejecutable
+            // suelto: registrar un .desktop de XDG no serviría de nada. Quitar uno ya escrito, sí.
+            Some(_) if !reg && cfg!(target_os = "macos") => Err(tr("en macOS aún no se pueden registrar los tipos de archivo").into()),
             Some(d) if reg => crate::sysreg::unregister_xdg(&d).map_err(|e| e.to_string()),
             Some(d) => crate::sysreg::register_xdg(&d, &exe, &exts, crate::icon::PNG).map(|_| ()).map_err(|e| e.to_string()),
             None => Err(tr("sin HOME").into()),
