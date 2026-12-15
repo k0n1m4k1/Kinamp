@@ -389,6 +389,26 @@ radio (SDR)** view of the RadioCast window tunes broadcast FM, in stereo and wit
 (Interface 0)". **Linux:** copy `rtl-sdr.rules` (included in the zip) to `/etc/udev/rules.d/` and
 blacklist the `dvb_usb_rtl28xxu` module (see `LEEME.txt`).
 
+## Audio formats
+
+Kinamp decodes the usual formats with no extra codecs to install:
+
+| Format | Extensions | Windows | Linux |
+|---|---|---|---|
+| MP3 | `.mp3` | yes | yes |
+| FLAC | `.flac` | yes | yes |
+| Ogg Vorbis and Opus | `.ogg`, `.oga`, `.opus` | yes | yes |
+| WAV | `.wav`, `.wave` | yes | yes |
+| AAC and ALAC | `.m4a`, `.m4b`, `.mp4`, `.aac` | yes | yes |
+| WMA (Standard, Pro and Lossless) | `.wma`, `.asf` | yes | no |
+| Audio CD | `cdda://`, `.cda` | yes | yes |
+| MIDI | `.mid`, `.midi`, `.kar` | yes | yes |
+| Tracker modules | `.mod`, `.xm`, `.s3m`, `.it` | yes | yes |
+
+WMA uses Media Foundation, which is part of Windows; "N" editions need the Media Feature Pack. The
+experimental macOS version plays neither WMA nor audio CDs. To turn these formats into FLAC or WAV,
+see [Recording and converting to disk](#recording-and-converting-to-disk).
+
 ## Audio CD, MIDI and modules
 
 - **Audio CD** (Windows and Linux): open `cdda://` with <kbd>Ctrl</kbd>+<kbd>L</kbd> to load the
@@ -398,8 +418,6 @@ blacklist the `dvb_usb_rtl28xxu` module (see `LEEME.txt`).
 - **MIDI** (`.mid`, `.kar`): three engines, in Preferences → Input plugins → MIDI: a `.sf2`
   SoundFont (pick the file right there), the Windows GS Wavetable or a system MIDI port.
 - **Modules** `.mod`, `.xm`, `.s3m`, `.it`.
-
-File formats: MP3, FLAC, Ogg Vorbis, Opus, WAV, M4A/MP4 (AAC, ALAC), AAC and, on Windows, WMA.
 
 ## Recording and converting to disk
 

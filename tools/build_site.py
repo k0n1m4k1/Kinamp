@@ -9,8 +9,10 @@ Qué monta en la carpeta de salida:
     style.css                   de site/
     img/                        capturas de docs/img/
     intro.mp3                   de assets/ (mini reproductor de la portada, player.js)
-    manual/index.html           docs/manual.md (inglés) convertido a HTML
-    es/manual/index.html        docs/manual.es.md convertido a HTML
+    manual/, es/manual/         docs/manual.md y docs/manual.es.md convertidos a HTML: un índice y una
+                                página por tema, según docs/manual-pages.json (título, descripción y
+                                anclas de los ## que agrupa; mismo orden en los dos idiomas)
+    sitemap.xml                 todas las páginas, con su pareja en el otro idioma
 
 Los .md siguen siendo la fuente (se leen igual en GitHub). El conversor cubre el subconjunto de
 Markdown que usan los manuales: títulos #–####, párrafos, tablas con |, listas - y 1. anidadas
@@ -21,9 +23,11 @@ exacto (un despliegue de Pages puede dejar ficheros vacíos sin dar error); rein
 """
 
 import html
+import json
 import posixpath
 import re
 import shutil
+import struct
 import sys
 import time
 import urllib.parse
@@ -34,9 +38,11 @@ ROOT = Path(__file__).resolve().parent.parent
 REPO = "https://github.com/k0n1m4k1/Kinamp"
 # idioma -> (fuente, carpeta de salida relativa, prefijo hasta la raíz del sitio, textos)
 MANUALS = {
-    "en": ("docs/manual.md", "manual", "../", {"home": "Home", "toc": "Contents", "other": "Español", "other_url": "../es/manual/", "source": "Edit on GitHub", "download": "Download",
+    "en": ("docs/manual.md", "manual", "../", {"home": "Home", "toc": "Contents", "other": "Español", "source": "Edit on GitHub", "download": "Download",
+           "title": "Kinamp manual: install, skins, Spotify, radio and formats",
            "desc": "Kinamp user manual: installation, shortcuts, equalizer, visualizations, radio, Spotify, plugins, privacy and every setting of the free Winamp-style audio player."}),
-    "es": ("docs/manual.es.md", "es/manual", "../../", {"home": "Inicio", "toc": "Contenido", "other": "English", "other_url": "../../manual/", "source": "Editar en GitHub", "download": "Descargar",
+    "es": ("docs/manual.es.md", "es/manual", "../../", {"home": "Inicio", "toc": "Contenido", "other": "English", "source": "Editar en GitHub", "download": "Descargar",
+           "title": "Manual de Kinamp: instalar, skins, Spotify, radio y formatos",
            "desc": "Manual de Kinamp: instalación, atajos, ecualizador, visualizaciones, radio, Spotify, plugins, privacidad y todos los ajustes del reproductor libre estilo Winamp."}),
 }
 SITE = "https://kinamp.es/"
@@ -185,39 +191,135 @@ PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title} – Kinamp</title>
+<title>{title}</title>
 <meta name="description" content="{desc}">
-<link rel="canonical" href="{site}{dest}/">
-<link rel="alternate" hreflang="en" href="{site}manual/">
-<link rel="alternate" hreflang="es" href="{site}es/manual/">
-<link rel="alternate" hreflang="x-default" href="{site}manual/">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="{site}{path}">
+<link rel="alternate" hreflang="en" href="{site}{path_en}">
+<link rel="alternate" hreflang="es" href="{site}{path_es}">
+<link rel="alternate" hreflang="x-default" href="{site}{path_en}">
 <meta property="og:type" content="article">
-<meta property="og:title" content="{title} – Kinamp">
+<meta property="og:title" content="{title}">
 <meta property="og:description" content="{desc}">
-<meta property="og:image" content="{site}img/hero.png">
+<meta property="og:url" content="{site}{path}">
+<meta property="og:site_name" content="Kinamp">
+<meta property="og:locale" content="{locale}">
+<meta property="og:image" content="{site}{og_image}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="{prefix}img/logo.png">
 <link rel="stylesheet" href="{prefix}style.css">
+<script type="application/ld+json">{jsonld}</script>
 </head>
 <body class="manual">
 <header class="bar">
   <a class="brand" href="{home_url}"><img src="{prefix}img/logo.png" alt="" width="28" height="28"> Kinamp <span class="ver">{version}</span></a>
-  <nav><a href="{home_url}">{home}</a> <a href="{repo}/releases/latest">{download}</a> <a href="{repo}">GitHub</a> <a href="{other_url}">{other}</a></nav>
+  <nav><a href="{home_url}">{home}</a> <a href="{repo}/releases/latest">{download}</a> <a href="{repo}">GitHub</a> <a href="{other_url}" lang="{other_lang}">{other}</a></nav>
 </header>
 <div class="wrap">
-<aside><h2>{toc_title}</h2>
+<aside><p class="toc-h">{toc_title}</p>
 <ul>
 {toc}
 </ul>
 <p class="src"><a href="{repo}/blob/HEAD/{source_path}">{source}</a></p>
 </aside>
 <main>
-{body}
-</main>
+{crumbs}{body}
+{pager}</main>
 </div>
-</body>
+{script}</body>
 </html>
 """
+
+
+def manual_pages(lang, sections):
+    """Páginas del manual de un idioma: [(ruta, entrada de manual-pages.json, html, script)]; la primera, el índice.
+
+    El .md se convierte entero (así las anclas son las de GitHub) y se reparte por sus títulos ##.
+    Los enlaces #ancla se reescriben a la página donde ha quedado esa ancla."""
+    src, dest, prefix, _ = MANUALS[lang]
+    text = (ROOT / src).read_text(encoding="utf-8")
+
+    def split(root):
+        parts = re.split(r'(?=<h2 id=")', Md(root).convert(text))
+        return parts[0], {re.match(r'<h2 id="([^"]+)"', p).group(1): p for p in parts[1:]}
+
+    intro, _ = split(prefix)
+    _, parts = split(prefix + "../")
+    used = [a for sec in sections for a in sec["h2"]]
+    if sorted(used) != sorted(parts):
+        sys.exit(f"{src}: docs/manual-pages.json no cuadra con los títulos ##: {sorted(set(used) ^ set(parts))}")
+    where = {i: sec["slug"] for sec in sections for a in sec["h2"] for i in re.findall(r'\bid="([^"]+)"', parts[a])}
+
+    def links(h, rel):
+        def fix(m):
+            slug_ = where.get(urllib.parse.unquote(m.group(1)))
+            return f'href="{rel}{slug_}/#{m.group(1)}"' if slug_ else m.group(0)
+
+        return re.sub(r'href="#([^"]+)"', fix, h)
+
+    topics = "\n".join(f'<li><a href="{x["slug"]}/">{html.escape(x["h1"])}</a><br>{html.escape(x["desc"])}</li>' for x in sections)
+    # Los enlaces antiguos a manual/#ancla llevan a la página que tiene ahora esa sección.
+    script = (
+        "<script>(function(){var m=" + json.dumps(where, ensure_ascii=False) + ",a=decodeURIComponent(location.hash.slice(1));"
+        'if(Object.prototype.hasOwnProperty.call(m,a))location.replace(m[a]+"/#"+encodeURIComponent(a))})()</script>\n'
+    )
+    pages = [(f"{dest}/", None, links(intro, "") + f'\n<ul class="topics">\n{topics}\n</ul>', script)]
+    for sec in sections:
+        body = "\n".join(parts[a] for a in sec["h2"])
+        h1 = html.escape(sec["h1"])
+        if len(sec["h2"]) == 1:  # una sola sección: su título pasa a ser el de la página y suben los ###
+            body = re.sub(r'^<h2 id="([^"]+)">.*?</h2>', lambda m: f'<h1 id="{m.group(1)}">{h1}</h1>', body, count=1, flags=re.S)
+            body = re.sub(r"<(/?)h3\b", r"<\1h2", body)
+        else:
+            body = f"<h1>{h1}</h1>\n" + body
+        pages.append((f'{dest}/{sec["slug"]}/', sec, links(body, "../"), ""))
+    return pages
+
+
+def build_manuals(out, ver):
+    sections = json.loads((ROOT / "docs" / "manual-pages.json").read_text(encoding="utf-8"))
+    built = {lang: manual_pages(lang, sections[lang]) for lang in MANUALS}
+    for lang, pages in built.items():
+        src, dest, root, tx = MANUALS[lang]
+        other_lang = "es" if lang == "en" else "en"
+        for n, (path, sec, body, script) in enumerate(pages):
+            prefix, index = (root + "../", "../") if sec else (root, "")
+            paths = {k: built[k][n][0] for k in built}
+            info = sec or tx
+            toc = []
+            for x in sections[lang]:
+                on = ' class="on"' if x is sec else ""
+                toc.append(f'<li{on}><a href="{index}{x["slug"]}/">{html.escape(x["h1"])}</a></li>')
+                if on:
+                    toc += [f'<li class="l3"><a href="#{a}">{re.sub("<[^>]+>", "", t)}</a></li>' for a, t in re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', body)]
+            home_url = prefix if lang == "en" else prefix + "es/"
+            trail = [("Kinamp", "" if lang == "en" else "es/"), ("Manual", f"{dest}/")]
+            crumbs = pager = ""
+            if sec:
+                trail.append((sec["h1"], path))
+                crumbs = f'<p class="crumbs"><a href="{home_url}">Kinamp</a> › <a href="../">Manual</a></p>\n'
+                prev, nxt = pages[n - 1][1], pages[n + 1][1] if n + 1 < len(pages) else None
+                pager = '<nav class="pager">'
+                pager += f'<a href="../{prev["slug"]}/">← {html.escape(prev["h1"])}</a>' if prev else "<span></span>"
+                pager += f'<a href="../{nxt["slug"]}/">{html.escape(nxt["h1"])} →</a>' if nxt else "<span></span>"
+                pager += "</nav>\n"
+            ld = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": i, "name": t, "item": SITE + u} for i, (t, u) in enumerate(trail, 1)]}
+            page = PAGE.format(
+                lang=lang, title=html.escape(info["title"]), desc=html.escape(info["desc"]), site=SITE, path=path, path_en=paths["en"], path_es=paths["es"],
+                locale="en_US" if lang == "en" else "es_ES", og_image="img/hero.png" if lang == "en" else "img/es/hero.png", prefix=prefix,
+                jsonld=json.dumps(ld, ensure_ascii=False), home_url=home_url, version=ver, home=tx["home"], repo=REPO, download=tx["download"],
+                other=tx["other"], other_lang=other_lang, other_url=prefix + paths[other_lang], toc_title=tx["toc"], toc="\n".join(toc),
+                source_path=src, source=tx["source"], crumbs=crumbs, body=body, pager=pager, script=script,
+            )
+            d = out / path
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "index.html").write_text(page, encoding="utf-8", newline="\n")
+    # Mapa del sitio: las portadas y cada página del manual, con su pareja en el otro idioma.
+    x = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">']
+    for en, es in [("", "es/")] + [(a[0], b[0]) for a, b in zip(built["en"], built["es"], strict=True)]:
+        alt = "".join(f'\n    <xhtml:link rel="alternate" hreflang="{k}" href="{SITE}{u}"/>' for k, u in (("en", en), ("es", es), ("x-default", en)))
+        x += [f"  <url><loc>{SITE}{u}</loc>{alt}\n  </url>" for u in (en, es)]
+    (out / "sitemap.xml").write_text("\n".join(x + ["</urlset>", ""]), encoding="utf-8", newline="\n")
 
 
 def build(out):
@@ -231,19 +333,47 @@ def build(out):
     ver = version()
     for page in out.rglob("*.html"):
         page.write_text(page.read_text(encoding="utf-8").replace("{{VERSION}}", ver), encoding="utf-8", newline="\n")
-    for lang, (src, dest, prefix, tx) in MANUALS.items():
-        md = Md(prefix)
-        body = md.convert((ROOT / src).read_text(encoding="utf-8"))
-        toc = "\n".join(f'<li class="l{lvl}"><a href="#{a}">{html.escape(t)}</a></li>' for lvl, a, t in md.toc)
-        home_url = prefix if lang == "en" else prefix + "es/"
-        page = PAGE.format(lang=lang, title=html.escape(md.title), prefix=prefix, site=SITE, dest=dest, desc=html.escape(tx["desc"]), version=ver, repo=REPO, toc=toc, toc_title=tx["toc"], body=body,
-                           home=tx["home"], home_url=home_url, other=tx["other"], other_url=tx["other_url"], source=tx["source"], download=tx["download"], source_path=src)
-        d = out / dest
-        d.mkdir(parents=True, exist_ok=True)
-        (d / "index.html").write_text(page, encoding="utf-8", newline="\n")
+    build_manuals(out, ver)
+    for page in out.rglob("*.html"):
+        page.write_text(optimize_images(page, page.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
     check_links(out)
     files = [f for f in out.rglob("*") if f.is_file()]
     print(f"{out}: {len(files)} ficheros, {sum(f.stat().st_size for f in files) / 1e6:.2f} MB")
+
+
+def image_size(path):
+    """(ancho, alto) de un PNG o JPEG leyendo solo su cabecera; None si no lo reconoce."""
+    b = path.read_bytes()
+    if b[:8] == b"\x89PNG\r\n\x1a\n":
+        return struct.unpack(">II", b[16:24])
+    if b[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 < len(b) and b[i] == 0xFF:
+            if 0xC0 <= b[i + 1] <= 0xCF and b[i + 1] not in (0xC4, 0xC8, 0xCC):
+                h, w = struct.unpack(">HH", b[i + 5:i + 9])
+                return w, h
+            i += 2 + struct.unpack(">H", b[i + 2:i + 4])[0]
+    return None
+
+
+def optimize_images(page, text):
+    """En cada <img> local: añade width/height (sin saltos al cargar) y usa el .webp de al lado si existe.
+    Las etiquetas og:image y los README siguen con el PNG."""
+
+    def fix(m):
+        tag = m.group(0)
+        src = re.search(r'src="([^":]+)"', tag)
+        f = page.parent / urllib.parse.unquote(html.unescape(src.group(1))) if src else None
+        if not f or not f.is_file():
+            return tag
+        size = image_size(f)
+        if size and "width=" not in tag:
+            tag = tag[:-1] + f' width="{size[0]}" height="{size[1]}">'
+        if f.suffix == ".png" and f.with_suffix(".webp").is_file():
+            tag = tag.replace(src.group(1), src.group(1)[:-4] + ".webp")
+        return tag
+
+    return re.sub(r"<img [^>]*>", fix, text)
 
 
 def check_links(out):
