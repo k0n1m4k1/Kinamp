@@ -4,6 +4,8 @@
 //!   `IOCTL_CDROM_READ_TOC_EX` formato CD-Text). Unidad = letra («D»).
 //! - Linux: ioctls `CDROMREADTOCHDR`, `CDROMREADTOCENTRY`, `CDROMREADAUDIO` sobre `/dev/<unidad>`
 //!   («sr0»). Sin CD-Text (haría falta SG_IO con READ TOC/PMA/ATIP en bruto).
+//! - macOS: el volumen que monta el sistema (cddafs), sin ioctl: ver [`crate::cddafs`].
+//!   Unidad = nombre BSD del disco («disk4»). Sin CD-Text.
 //!
 //! Ni windows-sys 0.52 ni libc declaran estas estructuras: se definen aquí `#[repr(C)]` con
 //! el mismo diseño que `ntddcdrm.h` y `linux/cdrom.h` (tamaños comprobados en compilación).
@@ -44,13 +46,16 @@ pub use win::{Drive, list_drives};
 #[cfg(target_os = "linux")]
 pub use linux::{Drive, list_drives};
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
+pub use crate::cddafs::{Drive, list_drives};
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub use other::{Drive, list_drives};
 
-// ------------------------------------------------------------------ otros (macOS…)
+// ------------------------------------------------------------------ otros (BSD…)
 
 /// Sin lectura de CD de audio en este sistema: compila, no lista unidades y abrir falla.
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod other {
     use super::Toc;
 

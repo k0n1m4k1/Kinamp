@@ -1,6 +1,6 @@
 [package]
 name = "in_cdaudio"
-description = "CD de audio (CDDA): lectura digital por IOCTL (Windows) o ioctl cdrom (Linux), metadatos de CDDB (gnudb) y CD-Text"
+description = "CD de audio (CDDA): lectura digital por IOCTL (Windows), ioctl cdrom (Linux) o el volumen cddafs (macOS), metadatos de CDDB (gnudb) y CD-Text"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

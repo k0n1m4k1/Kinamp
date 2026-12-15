@@ -1,6 +1,7 @@
 //! `in_cdaudio`: CD de audio (CDDA) con metadatos de CDDB (gnudb) y CD-Text.
 //!
-//! - Direcciones: `cdda://D/3` (Windows) o `cdda://sr0/3` (Linux) = pista 3; `cdda://D` = el
+//! - Direcciones: `cdda://D/3` (Windows), `cdda://sr0/3` (Linux) o `cdda://disk4/3` (macOS:
+//!   disco montado por el sistema, ver [`cddafs`]) = pista 3; `cdda://D` = el
 //!   disco entero (contenedor: [`InputPlugin::expand`] da sus pistas de audio). `cdda://` sin
 //!   unidad = la unidad por defecto. En Windows también `D:\Track03.cda` (lo que muestra el
 //!   Explorador: RIFF «CDDA» de 44 B con el número de pista).
@@ -10,6 +11,9 @@
 //! - Metadatos, por orden: caché en disco `<config>/cdaudio/<discid>.txt` → CDDB (gnudb, si
 //!   está activado) → CD-Text (Windows) → «Pista N». Se recuerdan en memoria por disc ID.
 
+// macOS; en las pruebas se compila en todos los sistemas (solo usa `std::fs`).
+#[cfg(any(target_os = "macos", test))]
+pub mod cddafs;
 pub mod cddb;
 pub mod cdtext;
 pub mod drive;
@@ -58,7 +62,7 @@ fn log(s: &str) {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CdUrl {
-    /// «D» (Windows) o «sr0» (Linux); vacía = unidad por defecto.
+    /// «D» (Windows), «sr0» (Linux) o «disk4» (macOS); vacía = unidad por defecto.
     pub unit: String,
     /// `None` = el disco entero.
     pub track: Option<u8>,
