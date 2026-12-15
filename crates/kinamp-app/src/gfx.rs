@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use kinamp_skin::Img;
 
+use crate::lazyfont::LazyFont;
+
 pub type Color = u32;
 
 #[inline]
@@ -455,10 +457,32 @@ pub fn upscale_smooth(img: &Img, k: u32) -> Img {
 pub struct Font {
     font: fontdue::Font,
     cache: HashMap<(char, u32), (fontdue::Metrics, Vec<u8>)>,
-    /// Fuente de reserva de la escritura del paquete de idioma activo (`i18n::script`): solo se
-    /// carga cuando ese paquete la pide y aparece un carácter que la principal no tiene; se
-    /// suelta al cambiar a un idioma que no la necesita.
-    extra: Option<(String, Option<fontdue::Font>)>,
+    /// Fuentes de reserva por escritura (`char_script`): una se carga solo cuando aparece un
+    /// carácter de esa escritura que la principal no tiene (texto de la interfaz o nombres de
+    /// emisoras, pistas…). `None` = buscada y no encontrada (no se vuelve a buscar).
+    extra: HashMap<&'static str, Option<LazyFont>>,
+}
+
+/// Escritura de un carácter que la fuente principal puede no tener, para elegir la fuente de
+/// reserva. Los ideogramas siguen al paquete activo (japonés o chino tradicional); si no, chino
+/// simplificado.
+fn char_script(c: char) -> Option<&'static str> {
+    let u = c as u32;
+    let han = || match crate::i18n::script().as_str() {
+        "jpan" => "jpan",
+        "hant" => "hant",
+        _ => "hans",
+    };
+    Some(match u {
+        0x3040..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9F => "jpan",
+        0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97F | 0xAC00..=0xD7AF => "kore",
+        0x2E80..=0x2FDF | 0x3000..=0x303F | 0x3100..=0x312F | 0x31A0..=0x31BF | 0x3200..=0x33FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFF65 | 0x20000..=0x3FFFF => han(),
+        0x0590..=0x05FF | 0xFB1D..=0xFB4F => "hebr",
+        0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF => "arab",
+        0x0900..=0x097F | 0xA8E0..=0xA8FF => "deva",
+        0x0E00..=0x0E7F => "thai",
+        _ => return None,
+    })
 }
 
 /// Fuentes de reserva por escritura: (ruta, índice en la colección).
@@ -493,6 +517,22 @@ pub fn script_font_paths(script: &str) -> Vec<(PathBuf, u32)> {
             } else {
                 v.extend([(p("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"), 0), (p("/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf"), 0)]);
                 v.extend([(p("/usr/share/fonts/truetype/noto/NotoSansHebrew-Regular.ttf"), 0), (p("/Library/Fonts/Arial Unicode.ttf"), 0)]);
+            }
+        }
+        "kore" => {
+            if cfg!(windows) {
+                v.extend([(win("malgun.ttf"), 0), (win("gulim.ttc"), 0)]);
+            } else {
+                v.extend(noto_cjk.iter().map(|f| (p(f), 1)));
+                v.extend([(p("/usr/share/fonts/truetype/nanum/NanumGothic.ttf"), 0), (p("/System/Library/Fonts/AppleSDGothicNeo.ttc"), 0)]);
+            }
+        }
+        "thai" => {
+            if cfg!(windows) {
+                v.extend([(win("LeelawUI.ttf"), 0), (win("LEELAWAD.TTF"), 0), (win("tahoma.ttf"), 0)]);
+            } else {
+                v.extend([(p("/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf"), 0), (p("/usr/share/fonts/truetype/tlwg/Garuda.ttf"), 0)]);
+                v.extend([(p("/System/Library/Fonts/Thonburi.ttc"), 0)]);
             }
         }
         "deva" => {
@@ -544,7 +584,7 @@ impl Font {
     pub fn load(path: &Path) -> Option<Font> {
         let bytes = std::fs::read(path).ok()?;
         let font = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()).ok()?;
-        Some(Font { font, cache: HashMap::new(), extra: None })
+        Some(Font { font, cache: HashMap::new(), extra: HashMap::new() })
     }
 
     pub fn system(preferred: &str) -> Option<Font> {
@@ -557,24 +597,15 @@ impl Font {
         if self.cache.len() > 4000 {
             self.cache.clear();
         }
-        if !self.cache.contains_key(&key) && !c.is_whitespace() && !self.font.has_glyph(c) {
-            let script = crate::i18n::script();
-            if self.extra.as_ref().map(|e| e.0.as_str()) != Some(script.as_str()) {
-                self.cache.clear();
-                let f = (!script.is_empty())
-                    .then(|| {
-                        script_font_paths(&script).into_iter().find_map(|(p, idx)| {
-                            let b = std::fs::read(&p).ok()?;
-                            fontdue::Font::from_bytes(b, fontdue::FontSettings { collection_index: idx, ..Default::default() }).ok()
-                        })
-                    })
-                    .flatten();
-                self.extra = Some((script, f));
-            }
-            if let Some((_, Some(x))) = &self.extra
-                && x.has_glyph(c)
-            {
-                let g = x.rasterize(c, px);
+        if !self.cache.contains_key(&key)
+            && !c.is_whitespace()
+            && !self.font.has_glyph(c)
+            && let Some(script) = char_script(c)
+        {
+            let x = self.extra.entry(script).or_insert_with(|| {
+                script_font_paths(script).into_iter().find_map(|(p, idx)| LazyFont::load(&p, idx))
+            });
+            if let Some(g) = x.as_ref().and_then(|x| x.rasterize(c, px)) {
                 return self.cache.entry(key).or_insert(g);
             }
         }
@@ -653,18 +684,12 @@ impl Font {
 mod tests {
     use super::*;
 
-    /// Coste de cargar fuentes de reserva grandes. `--ignored --nocapture`.
     #[test]
-    #[ignore]
-    fn fallback_font_cost() {
-        for f in ["msyh.ttc", "YuGothR.ttc", "segoeui.ttf", "seguisym.ttf"] {
-            let t = std::time::Instant::now();
-            let b = std::fs::read(format!("C:\\Windows\\Fonts\\{f}")).unwrap();
-            let n = b.len();
-            let font = fontdue::Font::from_bytes(b, fontdue::FontSettings::default()).unwrap();
-            println!("{f}: {} KB, {} glifos, {:?}, 中={} あ={} ع={} ﻋ={} ♪={}", n / 1024, font.glyph_count(), t.elapsed(),
-                font.has_glyph('中'), font.has_glyph('あ'), font.has_glyph('ع'), font.has_glyph('\u{FECB}'), font.has_glyph('♪'));
+    fn script_of_each_character() {
+        for (c, s) in [('中', "hans"), ('あ', "jpan"), ('한', "kore"), ('ไ', "thai"), ('न', "deva"), ('ש', "hebr"), ('ع', "arab")] {
+            assert_eq!(char_script(c), Some(s), "{c}");
         }
+        assert!("añЖΩ♪€".chars().all(|c| char_script(c).is_none()));
     }
 
     #[test]

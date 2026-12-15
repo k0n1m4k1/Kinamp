@@ -8,6 +8,7 @@ pub mod diag;
 
 pub mod extplug;
 pub mod gfx;
+mod lazyfont;
 pub mod i18n;
 pub mod icon;
 pub mod instance;

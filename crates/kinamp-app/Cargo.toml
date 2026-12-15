@@ -32,6 +32,8 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 lofty = "0.22"
 
 fontdue = "0.9"
+# Ya en el árbol (fontdue): fuentes de reserva glifo a glifo (lazyfont.rs).
+ttf-parser = { version = "0.25", default-features = false, features = ["no-std-float", "opentype-layout"] }
 # Ya en el árbol (out_disk): fecha local del historial de «¿Qué suena?».
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 winit = "0.30"
