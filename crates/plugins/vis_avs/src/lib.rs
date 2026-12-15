@@ -794,7 +794,12 @@ mod tests {
         let p = AvsPlugin { cfg: Arc::new(Shared::new()) };
         p.configure("title", "Siempre");
         p.configure("res", "1:1");
-        let req = VisRequest { plugin_dir: Some(exe_dir), width: 640, height: 400, ..Default::default() };
+        // KINAMP_AVS_SIZE=<ancho>x<alto>: tamaño del fotograma (por defecto 640x400).
+        let (width, height) = std::env::var("KINAMP_AVS_SIZE")
+            .ok()
+            .and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.trim().parse().ok()?, h.trim().parse().ok()?))))
+            .unwrap_or((640, 400));
+        let req = VisRequest { plugin_dir: Some(exe_dir), width, height, ..Default::default() };
         // KINAMP_AVS_ONLY=14,15: solo esos efectos. KINAMP_AVS_FRAMES=n: n fotogramas cada 0,4 s
         // (fx<n>_1.bgra, fx<n>_2.bgra… y el último, fx<n>.bgra) para ver el movimiento.
         let only: Option<Vec<usize>> = std::env::var("KINAMP_AVS_ONLY").ok().map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect());

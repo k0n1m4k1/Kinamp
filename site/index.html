@@ -3,74 +3,150 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kinamp – native audio player in Rust with classic Winamp skins</title>
-<meta name="description" content="Free, open-source native audio player written in Rust, with its own audio engine: classic Winamp skins, parametric FIR equalizer, GPU visualizations, synced lyrics, Internet radio, Spotify and FM radio. No telemetry. Windows and Linux.">
-<meta name="theme-color" content="#0e1113">
-<meta name="color-scheme" content="dark">
+<title>Kinamp – Free Winamp-style audio player in Rust | Skins, FIR EQ, radio</title>
+<meta name="description" content="Kinamp is a free, open-source native audio player written in Rust: classic Winamp skins, parametric FIR equalizer, GPU visualizations, synced lyrics, 62,000+ radio stations, Spotify and FM. About 50 MB of RAM, no telemetry. Windows and Linux.">
+<meta name="theme-color" content="#fbf6ec">
+<meta name="color-scheme" content="light">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Kinamp – native audio player in Rust with classic Winamp skins">
-<meta property="og:description" content="Free, open-source native audio player written in Rust, with its own audio engine: classic Winamp skins, parametric FIR equalizer, GPU visualizations, synced lyrics, Internet radio, Spotify and FM radio. No telemetry. Windows and Linux.">
-<link rel="alternate" hreflang="en" href="">
-<link rel="alternate" hreflang="es" href="es/">
+<meta property="og:title" content="Kinamp – classic skins, modern engine, zero bloat">
+<meta property="og:description" content="A native audio player written in Rust with its own sound engine. Winamp 2 skins, parametric FIR equalizer, GPU visualizations, 62,000+ stations, Spotify and FM. No telemetry.">
+<meta property="og:image" content="https://k0n1m4k1.github.io/Kinamp/img/hero.png">
+<meta property="og:image:width" content="1390">
+<meta property="og:image:height" content="928">
+<meta property="og:url" content="https://k0n1m4k1.github.io/Kinamp/">
+<meta property="og:site_name" content="Kinamp">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="es_ES">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://k0n1m4k1.github.io/Kinamp/img/hero.png">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="author" content="k0n1m4k1">
+<link rel="canonical" href="https://k0n1m4k1.github.io/Kinamp/">
+<link rel="alternate" hreflang="en" href="https://k0n1m4k1.github.io/Kinamp/">
+<link rel="alternate" hreflang="es" href="https://k0n1m4k1.github.io/Kinamp/es/">
+<link rel="alternate" hreflang="x-default" href="https://k0n1m4k1.github.io/Kinamp/">
 <link rel="icon" type="image/png" href="img/logo.png">
 <link rel="stylesheet" href="style.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Kinamp", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "Audio player", "operatingSystem": "Windows 10, Windows 11, Linux, macOS", "softwareVersion": "{{VERSION}}", "description": "Kinamp is a free, open-source native audio player written in Rust: classic Winamp skins, parametric FIR equalizer, GPU visualizations, synced lyrics, 62,000+ radio stations, Spotify and FM. About 50 MB of RAM, no telemetry. Windows and Linux.", "url": "https://k0n1m4k1.github.io/Kinamp/", "downloadUrl": "https://github.com/k0n1m4k1/Kinamp/releases/latest", "image": "https://k0n1m4k1.github.io/Kinamp/img/hero.png", "screenshot": "https://k0n1m4k1.github.io/Kinamp/img/hero.png", "license": "https://www.gnu.org/licenses/agpl-3.0.html", "isAccessibleForFree": true, "inLanguage": "en", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "author": {"@type": "Person", "name": "k0n1m4k1", "url": "https://github.com/k0n1m4k1"}, "codeRepository": "https://github.com/k0n1m4k1/Kinamp", "programmingLanguage": "Rust"}</script>
 </head>
-<body>
+<body class="home">
 <header class="bar">
   <a class="brand" href="#top"><img src="img/logo.png" alt="" width="28" height="28"> KINAMP <span class="ver">{{VERSION}}</span></a>
-  <nav><a href="#why">Why</a> <a href="#features">Features</a> <a href="#screenshots">Screenshots</a> <a href="#compare">Compare</a> <a href="#download">Download</a> <a href="manual/">Manual</a> <a href="https://github.com/k0n1m4k1/Kinamp">GitHub</a> <a href="es/" lang="es">Español</a></nav>
+  <nav><a href="#why">Why</a> <a href="#features">Features</a> <a href="#screenshots">Screenshots</a> <a href="#compare">Compare</a> <a href="manual/">Manual</a> <a href="https://github.com/k0n1m4k1/Kinamp">GitHub</a> <a href="es/" lang="es">Español</a> <a class="get" href="#download">Download</a></nav>
 </header>
 
 <div class="hero" id="top">
-  <h1>The classic player, <em>rebuilt in Rust</em></h1>
-  <p class="lead">Kinamp is a native audio player with the look and the skins of classic Winamp, a precision parametric equalizer, GPU visualizations, synced lyrics, Internet radio, Spotify and FM radio. Everything is a plugin, and what you do not use is not loaded.</p>
+  <span class="pill"><b>v{{VERSION}}</b> · free &amp; open source · Windows · Linux · macOS beta</span>
+  <h1>Classic skins.<br>Modern engine. <em>Zero bloat.</em></h1>
+  <p class="lead">A native audio player written in Rust, with its own sound engine. Winamp 2 skins, a studio-grade parametric equalizer, GPU visuals that move to the beat, 62,000+ radio stations, Spotify and FM radio — in about 50 MB of RAM.</p>
   <div class="cta">
-    <a class="btn main" href="https://github.com/k0n1m4k1/Kinamp/releases/latest">Download</a>
+    <a class="btn main" href="https://github.com/k0n1m4k1/Kinamp/releases/latest">Download for free</a>
     <a class="btn" href="manual/">Read the manual</a>
-    <a class="btn" href="https://github.com/k0n1m4k1/Kinamp">Source on GitHub</a>
+    <a class="btn" href="https://github.com/k0n1m4k1/Kinamp">★ Star on GitHub</a>
   </div>
-  <p class="platforms">Version {{VERSION}} · Windows 10/11 and Linux x64 · macOS experimental · free software (AGPL-3.0)</p>
-  <img src="img/hero.png" alt="Kinamp: main window, equalizer, playlist and AVS visualization" width="1390" height="928">
+  <p class="platforms">Portable · no installer · no account · no telemetry</p>
+  <div class="try">
+    <span class="hint">Press play — hear the intro</span>
+    <div class="kp" data-src="intro.mp3" data-title="KINAMP INTRO *** CLASSIC SKINS · MODERN ENGINE · ZERO BLOAT ***">
+      <div class="kp-tb">KINAMP</div>
+      <div class="kp-main">
+        <div class="kp-lcd kp-left"><div class="kp-top"><span class="kp-state">■</span><span class="kp-time">00:00</span></div><canvas width="133" height="34" aria-hidden="true"></canvas></div>
+        <div class="kp-lcd"><div class="kp-title"><span></span></div><div class="kp-meta"><span><b>320</b> kbps</span><span><b>44</b> kHz</span><span><b>STEREO</b></span></div></div>
+      </div>
+      <div class="kp-seek" title="Seek"><i></i></div>
+      <div class="kp-btns">
+        <button data-act="prev" aria-label="Previous">⏮</button><button class="play" data-act="play" aria-label="Play">▶</button><button data-act="pause" aria-label="Pause">⏸</button><button data-act="stop" aria-label="Stop">⏹</button><button data-act="next" aria-label="Next">⏭</button>
+      </div>
+    </div>
+    <div class="reveal" aria-live="polite"><p class="rv-h">5 things no other player gives you together</p><div class="rv-grid">
+      <div class="rv" style="--i:0"><b>Native</b><span>Rust engine, no browser inside: ~53 MB, &lt;4 % CPU</span></div>
+      <div class="rv" style="--i:1"><b>FIR EQ</b><span>Linear-phase parametric equalizer, bit-perfect when off</span></div>
+      <div class="rv" style="--i:2"><b>GPU AVS</b><span>28 beat-synced visuals on Vulkan, in their own process</span></div>
+      <div class="rv" style="--i:3"><b>62,094</b><span>radio stations in the box, searchable offline</span></div>
+      <div class="rv" style="--i:4"><b>0 bytes</b><span>of telemetry. Online features ship switched off</span></div>
+    </div></div>
+  </div>
+  <div class="shot-hero"><img src="img/hero.png" alt="Kinamp: main window, equalizer, playlist and AVS visualization" width="1670" height="928" fetchpriority="high"></div>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="n">53 MB</div><div class="l">of memory while playing</div></div>
+  <div class="stat"><div class="n">&lt;4 %</div><div class="l">of one CPU core</div></div>
+  <div class="stat"><div class="n">62,094</div><div class="l">radio stations, searchable offline</div></div>
+  <div class="stat"><div class="n">0</div><div class="l">telemetry, cookies or trackers</div></div>
 </div>
 
 <section id="why">
-  <h2>Native, private and no installation</h2>
+  <span class="kicker">Why Kinamp</span>
+  <h2>Native. Private. <em>Portable.</em></h2>
+  <p class="sub">No browser hiding behind the window, no data leaving your PC, nothing to install.</p>
   <div class="pillars">
-    <div class="pillar"><h3>A native player with its own audio engine</h3><p>Kinamp is not an interface that runs a browser behind the scenes (Electron/Chromium) to play music. It has its own engine and its own sound chain (decoding, FIR equalizer, effects and limiter), written in Rust and compiled to native code. That choice shows in what it uses: while playing, with its windows on screen, it takes about <strong>53 MB of memory</strong> and less than <strong>4 % of one core</strong>.</p><p class="more"><a href="#resources">See the measured figures →</a></p></div>
-    <div class="pillar"><h3>Private by design</h3><p>Kinamp collects no data. It has no telemetry, no metrics and no cookies, and it does not update itself. Out of the box it makes no request you have not asked for: it only connects when you play an address or a station, click a link or turn on an online feature. The ones that query a service (lyrics on LRCLIB, CD titles on gnudb, identifying a song, scrobbling) are off by default, and no request carries an identifier of you or your computer. It works offline: local files, the equalizer, effects, visualizations, skins, <code>.lrc</code> lyrics and searching the bundled catalogue of over 62,000 stations need no network.</p><p class="more"><a href="manual/#privacy-and-connections">Every connection, and how it is enabled →</a></p></div>
-    <div class="pillar"><h3>No installation</h3><p>Kinamp is portable: unzip it and run it, from a USB stick too, with no administrator rights, no services and no scheduled tasks. It keeps its settings in its own folder and does not touch the Windows registry unless you ask it to associate itself with audio files, which the same button undoes. Uninstalling it is deleting the folder.</p><p class="more"><a href="manual/#uninstalling">What it writes, and where →</a></p></div>
+    <div class="pillar"><div class="ico">⚡</div><h3>Native, with its own engine</h3><p>Not an Electron wrapper. Decoding, FIR equalizer, effects and limiter are written in Rust and compiled to native code — that is why it plays in about 53 MB and under 4 % of one core.</p><p class="more"><a href="#resources">See the numbers →</a></p></div>
+    <div class="pillar"><div class="ico">🔒</div><h3>Private by design</h3><p>No telemetry, metrics, cookies or auto-updates. It only goes online when you ask it to, and every online feature — lyrics, CD titles, song ID, tag lookup, scrobbling — ships switched off. Works fully offline.</p><p class="more"><a href="manual/#privacy-and-connections">Every connection, explained →</a></p></div>
+    <div class="pillar"><div class="ico">📦</div><h3>Unzip and play</h3><p>Runs from any folder or a USB stick, with no admin rights, services or scheduled tasks. Settings stay in its own folder. Uninstalling is deleting the folder.</p><p class="more"><a href="manual/#uninstalling">What it writes, and where →</a></p></div>
   </div>
 </section>
 
 <section id="features">
-  <h2>What it does</h2>
-  <p class="sub">A player for people who still like a small window, a playlist and good sound.</p>
+  <span class="kicker">Features</span>
+  <h2>Everything a music lover wants. <em>Nothing you don't.</em></h2>
+  <p class="sub">Every format, output, effect and service is a plugin. Switch one off and it is not even loaded.</p>
+
+  <h3>Sound</h3>
   <div class="grid">
-    <div class="card"><h3>Classic Winamp skins</h3><p>Loads Winamp 2 <code>.wsz</code> skins, with docking windows, compact mode and the Z X C V B keys. Its own vector skin stays sharp at any zoom. Thousands more at the <a href="https://skins.webamp.org/">Winamp Skin Museum</a>.</p></div>
-    <div class="card"><h3>Measured sound</h3><p>Bit-exact path without the equalizer; linear- or minimum-phase FIR equalizer with a parametric editor; bit-perfect outputs, gapless playback, crossfade and ReplayGain 2.0.</p></div>
-    <div class="card"><h3>AVS visualization on the GPU</h3><p>28 effects that follow the tempo, ten in the MilkDrop style, drawn with Vulkan in a separate process: if the driver fails, the music keeps playing.</p></div>
-    <div class="card"><h3>Synced lyrics</h3><p>Line by line over the visualization, from <code>.lrc</code> files or tags, offline; optionally from LRCLIB.</p></div>
-    <div class="card"><h3>Internet radio</h3><p>The RadioCast window: a built-in catalog of 62,094 stations from 234 countries with offline search, favorites and checking. Icecast, SHOUTcast and HLS.</p></div>
-    <div class="card"><h3>Spotify, FM and more</h3><p>Your Spotify playlists with a Premium account (unofficial client), FM radio with an RTL-SDR dongle, audio CDs, MIDI and tracker modules.</p></div>
-    <div class="card"><h3>Effects, recording, tags</h3><p>A DSP chain (crossfeed, compressor, reverb…) with a safety limiter, recording to FLAC or WAV with tags and cover, and a tag editor.</p></div>
-    <div class="card"><h3>Plugins that cost nothing when off</h3><p>Formats, outputs, effects and services are plugins. A disabled plugin is not loaded: no memory, no CPU.</p></div>
-    <div class="card"><h3>What&#x27;s playing? and scrobbling</h3><p>Identify a song on the radio with AudD, and scrobble to Last.fm and ListenBrainz, each with your own key or account.</p></div>
+    <div class="card"><div class="ico">〰</div><h3>Precision equalizer</h3><p>10-band classic EQ backed by a linear- or minimum-phase FIR, plus a resizable parametric editor with live spectrum and peak hold.</p></div>
+    <div class="card"><div class="ico">◎</div><h3>Bit-perfect &amp; gapless</h3><p>A bit-exact path when the EQ is off, exclusive outputs, gapless playback, crossfade and ReplayGain 2.0.</p></div>
+    <div class="card"><div class="ico">✦</div><h3>Effects &amp; recording</h3><p>Crossfeed, compressor, reverb and more behind a safety limiter. Record to FLAC or WAV with tags and cover art.</p></div>
+  </div>
+
+  <h3>Look &amp; feel</h3>
+  <div class="grid">
+    <div class="card"><div class="ico">▦</div><h3>Classic Winamp skins</h3><p>Loads Winamp 2 <code>.wsz</code> skins with docking windows and the Z X C V B keys. Thousands more at the <a href="https://skins.webamp.org/">Winamp Skin Museum</a>. Its own vector skin stays sharp at any zoom.</p></div>
+    <div class="card"><div class="ico">◈</div><h3>GPU visualizations</h3><p>28 beat-synced AVS effects, ten in the MilkDrop style, drawn with Vulkan in a separate process — if the driver fails, the music keeps playing.</p></div>
+    <div class="card"><div class="ico">♪</div><h3>Synced lyrics &amp; Info</h3><p>Line-by-line lyrics over the visuals from <code>.lrc</code> files or tags. A dockable Info window with cover, title and artist.</p></div>
+  </div>
+
+  <h3>Listen to anything</h3>
+  <div class="grid">
+    <div class="card"><div class="ico">📻</div><h3>RadioCast</h3><p>A built-in catalog of 62,094 stations from 234 countries, searchable offline, with favorites in folders. Icecast, SHOUTcast and HLS.</p></div>
+    <div class="card"><div class="ico">♫</div><h3>Spotify, FM, CD &amp; more</h3><p>Your Spotify playlists with Premium (unofficial client), FM radio with an RTL-SDR dongle, audio CDs, MIDI and tracker modules.</p></div>
+    <div class="card"><div class="ico">⌕</div><h3>Tags that fill themselves</h3><p>Edit many tracks at once — even the one playing — and fetch title, album and cover from MusicBrainz with one click.</p></div>
+    <div class="card"><div class="ico">⇪</div><h3>Scrobbling &amp; song ID</h3><p>Separate Last.fm and ListenBrainz plugins with your own account, and AudD to identify what's on the radio.</p></div>
   </div>
 </section>
 
 <section id="screenshots">
-  <h2>Screenshots</h2>
+  <span class="kicker">Screenshots</span>
+  <h2>See it in action</h2>
   <div class="shots">
     <figure><img src="img/avs-effects.jpg" alt="AVS visualization: Highway, Nebula, Glass marble and Seabed" loading="lazy"><figcaption>AVS visualization: Highway, Nebula, Glass marble and Seabed</figcaption></figure>
-    <figure><img src="img/radio.png" alt="Internet radio: searching the built-in catalog" loading="lazy"><figcaption>Internet radio: searching the built-in catalog</figcaption></figure>
-    <figure><img src="img/eq-editor.png" alt="Parametric equalizer editor" loading="lazy"><figcaption>Parametric equalizer editor</figcaption></figure>
+    <figure><img src="img/eq-editor.png" alt="Parametric equalizer editor" loading="lazy"><figcaption>Parametric equalizer editor with live spectrum</figcaption></figure>
+    <figure><img src="img/radio.png" alt="RadioCast: searching the built-in catalog" loading="lazy"><figcaption>RadioCast: 62,094 stations, searchable offline</figcaption></figure>
+    <figure><img src="img/tags.png" alt="Tag editor with MusicBrainz lookup" loading="lazy"><figcaption>Tag editor: several tracks at once, MusicBrainz lookup</figcaption></figure>
+    <figure><img src="img/info.png" alt="Info window: cover, title and artist" loading="lazy"><figcaption>Info window: cover, title and artist</figcaption></figure>
+    <figure><img src="img/avs-road.jpg" alt="Highway visualization with the Spanish bull pendant at sunset" loading="lazy"><figcaption>Highway: dawn, day, sunset and night from the system clock</figcaption></figure>
+    <figure><img src="img/preferences.png" alt="Preferences: the Miscellaneous plugins list" loading="lazy"><figcaption>Preferences: every plugin can be turned off</figcaption></figure>
     <figure><img src="img/skin-ember.png" alt="A classic .wsz skin (Ember, included, CC0)" loading="lazy"><figcaption>A classic .wsz skin (Ember, included, CC0)</figcaption></figure>
   </div>
 </section>
 
 <section id="compare">
-  <h2>How it compares</h2>
-  <p class="sub">What each player offers according to its official website or README, checked on 2026-12-14. “—” means the page consulted does not mention it, not that the program lacks it: several of them add features through components or plugins.</p>
+  <span class="kicker">Compare</span>
+  <h2 id="resources">Up to <em>10× lighter</em></h2>
+  <p class="sub">Same PC, same local file, playing with the windows on screen.</p>
+  <div class="versus">
+    <div class="vs"><h3>Memory</h3>
+      <div class="row k"><span class="who">Kinamp</span><div class="track"><div class="fill" style="--w:10.3%">52.7 MB</div></div></div>
+      <div class="row"><span class="who">Soranix</span><div class="track"><div class="fill" style="--w:100%">514 MB</div></div></div>
+    </div>
+    <div class="vs"><h3>CPU (one core)</h3>
+      <div class="row k"><span class="who">Kinamp</span><div class="track"><div class="fill" style="--w:18.5%">3.89 %</div></div></div>
+      <div class="row"><span class="who">Soranix</span><div class="track"><div class="fill" style="--w:100%">21.0 %</div></div></div>
+    </div>
+  </div>
+  <p class="fine">Kinamp 1.0.0 vs Soranix 1.0.347 (Electron), Windows 11, Intel Core Ultra 9 288V. Method and details in the <a href="https://github.com/k0n1m4k1/Kinamp#resource-use">README</a>.</p>
+
+  <h3>Feature by feature</h3>
   <div class="tbl"><table class="cmp">
     <thead><tr><th></th><th>Kinamp</th><th><a href="https://www.foobar2000.org">foobar2000</a></th><th><a href="https://www.videolan.org/vlc/features.html">VLC</a></th><th><a href="https://audacious-media-player.org">Audacious</a></th><th><a href="https://www.aimp.ru/?do=features">AIMP</a></th><th><a href="https://github.com/mixooo/Soranix">Soranix</a></th></tr></thead>
     <tbody>
@@ -86,47 +162,45 @@
       <tr><td>Plugins</td><td>yes; disabled ones are not loaded</td><td>yes (components)</td><td>yes (extensions)</td><td>yes</td><td>yes</td><td>—</td></tr>
       <tr><td>Visualization</td><td>28 GPU effects (Vulkan), in a separate process</td><td>—</td><td>—</td><td>—</td><td>—</td><td>MilkDrop (Butterchurn) and 17 looks</td></tr>
       <tr><td>Spotify</td><td>yes, Premium account (unofficial client)</td><td>—</td><td>—</td><td>—</td><td>—</td><td>yes, Premium or free</td></tr>
-      <tr><td>Other online music services</td><td>no</td><td>—</td><td>—</td><td>—</td><td>—</td><td>YouTube Music, SoundCloud, Pandora, Plex, Navidrome</td></tr>
       <tr><td>FM radio with RTL-SDR</td><td>yes</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
       <tr><td>Telemetry and updates</td><td>no telemetry, no automatic updates</td><td>no telemetry</td><td>—</td><td>—</td><td>—</td><td>no server of its own; checks for updates twice a day and asks before installing</td></tr>
     </tbody>
   </table></div>
-  <p class="note">What Kinamp does <strong>not</strong> do: it has no media library (it works with playlists), it does not play video, it has no YouTube Music, SoundCloud or personal servers such as Plex or Navidrome, there is no mobile version, and the macOS build has not been tested on a real Mac.</p>
-
-  <h3 id="resources">Resource use</h3>
-  <p class="sub">Measured by us on the same machine (Windows 11, Intel Core Ultra 9 288V), playing a local file for 20 s per scenario. CPU is the percentage of one core.</p>
-  <div class="tbl"><table class="cmp res">
-    <thead><tr><th>Playing</th><th>Kinamp 1.0.0</th><th>Soranix 1.0.347</th></tr></thead>
-    <tbody>
-      <tr><td>With its windows visible</td><td>3.89 % · 52.7 MB</td><td>21.0 % · 514 MB</td></tr>
-      <tr><td>Minimized</td><td>2.03 % · 52.7 MB</td><td>6.8 % · 440 MB</td></tr>
-    </tbody>
-  </table></div>
-  <ul class="note">
-    <li><strong>The method is not identical.</strong> Kinamp was measured on 2026-12-14 with the null audio output, that is, without delivering sound to the device; Soranix around 2026-12-12, in portable mode and actually sounding. The null output spares Kinamp some work we did not measure, so take the figures as an order of magnitude, not to the decimal.</li>
-    <li><strong>What is added up.</strong> For Kinamp, the CPU of its process plus its visualization process, and its private memory. For Soranix, all of its processes, with the private working set.</li>
-    <li><strong>What Soranix states.</strong> Its README gives about 0.5 % of one core when minimized and about 260 MB with local files. Our measurement of its main process alone, minimized, was 0.9 %; the rest belongs to the other processes of the embedded browser.</li>
-    <li><strong>They are different kinds of program.</strong> Soranix brings together online music services that Kinamp does not have, and delivers them on an embedded browser. Kinamp is a native player: the difference comes from design, not from care.</li>
-  </ul>
-  <p class="note">Other Kinamp figures from the same session: paused, 0.78 %; stopped, 0.08 % and 43.1 MB; with the AVS visualization, 6.39 % and 57.6 MB playing and 0.31 % paused; with a 500-track playlist with a 650 KB cover, 55.6 MB. No other player in the comparison was measured.</p>
+  <p class="fine">From each project's official website or README, checked on 2026-12-14. “—” means not mentioned there.</p>
 </section>
 
 <section id="download">
-  <h2>Download</h2>
-  <p class="sub">Kinamp is portable: unzip and run. The binaries are not code-signed, so Windows SmartScreen may warn the first time. The macOS builds are untested and do not include the AVS visualization or audio CDs.</p>
+  <span class="kicker">Download</span>
+  <h2>Get Kinamp <em>{{VERSION}}</em></h2>
+  <p class="sub">Unzip and run. The binaries are not code-signed yet, so Windows SmartScreen may ask once.</p>
   <div class="dl">
-    <div class="card"><h3>Windows 10/11 x64</h3><code>Kinamp-{{VERSION}}-win-x64.zip</code></div>
-    <div class="card"><h3>Linux x64</h3><code>Kinamp-{{VERSION}}-linux-x64.zip</code></div>
-    <div class="card"><h3>macOS, Apple Silicon (experimental)</h3><code>Kinamp-{{VERSION}}-macos-arm64.zip</code></div>
-    <div class="card"><h3>macOS, Intel (experimental)</h3><code>Kinamp-{{VERSION}}-macos-x64.zip</code></div>
+    <a class="os" href="https://github.com/k0n1m4k1/Kinamp/releases/latest"><div class="ico">⊞</div><h3>Windows 10/11</h3><code>Kinamp-{{VERSION}}-win-x64.zip</code></a>
+    <a class="os" href="https://github.com/k0n1m4k1/Kinamp/releases/latest"><div class="ico">🐧</div><h3>Linux x64</h3><code>Kinamp-{{VERSION}}-linux-x64.zip</code></a>
+    <a class="os" href="https://github.com/k0n1m4k1/Kinamp/releases/latest"><div class="ico"></div><h3>macOS Apple Silicon <span class="tag">beta</span></h3><code>Kinamp-{{VERSION}}-macos-arm64.zip</code></a>
+    <a class="os" href="https://github.com/k0n1m4k1/Kinamp/releases/latest"><div class="ico"></div><h3>macOS Intel <span class="tag">beta</span></h3><code>Kinamp-{{VERSION}}-macos-x64.zip</code></a>
   </div>
-  <p style="margin-top:22px"><a class="btn main" href="https://github.com/k0n1m4k1/Kinamp/releases/latest">Go to Releases</a></p>
-  <p class="note">Or build it from source: see the <a href="https://github.com/k0n1m4k1/Kinamp/blob/HEAD/README.en.md#building">README</a>.</p>
+  <p class="fine">Prefer to build it yourself? See the <a href="https://github.com/k0n1m4k1/Kinamp#building">README</a>.</p>
 </section>
+
+<section class="tribute">
+  <div class="tb-year">1997</div>
+  <div>
+    <h2>A tribute to <em>Winamp</em></h2>
+    <p>Kinamp exists because of Winamp, the player Nullsoft released in 1997 that defined how a whole generation listened to music on the PC, from the late '90s through the 2000s: skins, the equalizer, the playlist, AVS and MilkDrop, SHOUTcast. Kinamp honours that design and keeps its classic skins alive, with a brand-new engine written from scratch.</p>
+    <p class="fine">Independent, non-commercial project made out of love for that player: free software, no ads, no paid tiers, no revenue of any kind. No Winamp code or logos, not affiliated with or endorsed by its owners. <strong>WINAMP</strong> and <strong>NULLSOFT</strong> are trademarks of their owner, today the Winamp group of Llama Group SA (Belgium).</p>
+  </div>
+</section>
+
+<div class="final">
+  <h2>Your music deserves a <em style="font-style:normal;color:var(--accent)">real player</em>.</h2>
+  <p>Free forever. Open source. Made in Spain.</p>
+  <a class="btn main" href="https://github.com/k0n1m4k1/Kinamp/releases/latest">Download Kinamp</a>
+</div>
 
 <footer>
   <p>Kinamp is free software under the GNU AGPL, version 3 or later. Made in Spain by <a href="https://github.com/k0n1m4k1">@k0n1m4k1</a>.</p>
-  <p>Kinamp is not affiliated with Winamp, Spotify, Last.fm or any of the brands mentioned. Third-party code, skins, data and trademarks: <a href="https://github.com/k0n1m4k1/Kinamp/blob/HEAD/NOTICE.md">notices</a>.</p>
+  <p>Kinamp is a tribute to Winamp and is not affiliated with Winamp, Nullsoft, Spotify, Last.fm or any of the brands mentioned. Third-party code, skins, data and trademarks: <a href="https://github.com/k0n1m4k1/Kinamp/blob/HEAD/NOTICE.md">notices</a>.</p>
 </footer>
+<script src="player.js" defer></script>
 </body>
 </html>

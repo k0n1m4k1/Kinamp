@@ -1,7 +1,7 @@
 # Kinamp: notas técnicas
 
 Arquitectura, cifras medidas y limitaciones. Para usar el programa, vea el
-[manual](manual.md) ([English](manual.en.md)); para compilarlo, el [README](../README.md).
+[manual](manual.es.md) ([English](manual.md)); para compilarlo, el [README](../README.es.md).
 
 ## Arquitectura
 
@@ -47,7 +47,9 @@ crates/
     vis_avs                         visualización AVS: 28 efectos en GPU (Vulkan) en el proceso
                                     aparte vis_avs-render (crates vis_avs_proto y vis_avs_render)
     misc_audd                       «¿Qué suena?»: identifica el tema con AudD
-    misc_scrobble                   scrobbling a Last.fm y ListenBrainz
+    misc_lastfm, misc_listenbrainz  scrobbling a Last.fm y a ListenBrainz (un plugin por servicio,
+                                    desactivados por defecto); base común en scrobble_common
+                                    (seguimiento, umbrales, cola sin conexión, HTTPS)
     ext_tone                        ejemplo de plugin de terceros (.tone → seno)
 skins/            skins incluidos (se copian junto al ejecutable)
 ```
@@ -95,7 +97,7 @@ Copie `skins/` junto al ejecutable para tener los skins incluidos.
 
 ## Detalle de funciones
 
-El [manual](manual.md) es la referencia de uso; aquí queda el detalle técnico de cada función.
+El [manual](manual.es.md) es la referencia de uso; aquí queda el detalle técnico de cada función.
 
 - GUI: `kinamp [ficheros|carpetas|.m3u8…]`. Arrastrar y soltar en la ventana.
   Instancia única por carpeta de configuración: «Abrir con» sobre 1 fichero lo reproduce;
@@ -206,6 +208,14 @@ El [manual](manual.md) es la referencia de uso; aquí queda el detalle técnico 
 - Plugins misceláneos (`misc_*`, Preferencias → Miscelánea): servicios que no son entrada,
   salida, efecto ni visualización (los «General Purpose» de Winamp). Pueden recibir el audio que
   suena (mono, tras el EQ) desde un hilo de Kinamp, sin tocar la reproducción.
+- Scrobbling (`misc_lastfm`, `misc_listenbrainz`): `MiscPlugin::wants_tracks` solo es `true` con
+  credenciales completas, y el host solo manda `track`/`state` a plugins activos; sin eso no se
+  crea el hilo de trabajo ni se hace ninguna petición. Hasta el 15-12-2026 eran un solo plugin,
+  `misc_scrobble`: `Config::load` reparte sus ajustes (`lf_*` → Last.fm, `lb_*` → ListenBrainz,
+  `now_playing` y `radio` a los dos) y deja activo cada uno solo si `misc_scrobble` lo estaba y
+  tenía credenciales; cada plugin recoge al recibir `kinamp.config_dir` su parte de
+  `<config>/scrobble/` (sesión `lastfm.txt` → `lastfm/session.txt`, líneas de `pendientes.tsv`).
+  El host ignora un `misc_scrobble.dll` que quede en `plugins/` o en `target/` (`extplug::OBSOLETE`).
 
 - CLI: `kinamp-cli devices | info F… | play [--device N] [--eq] [--rec] F… | render [--format flac16|flac24|wav16|wav24|wavf32] [--dir D] [--eq] F…`
 

@@ -84,14 +84,15 @@ impl App {
             }
         }
         rt.draw(cv, "MAIN_CLUTTER_BAR_BACKGROUND", L::CLUTTER.0, L::CLUTTER.1);
-        // Estado: A (siempre encima) y D (tamaño doble) fijos; O, I, V mientras se pulsan.
+        // Estado: A (siempre encima), I (ventana «Info» abierta) y D (tamaño doble) fijos;
+        // O y V mientras se pulsan.
         // D alterna entre zoom automático (0) y el doble del actual: activo = zoom fijado.
         // «D» encendida = tamaño grande (3×); apagada = 2×.
         let doubled = self.z >= 3.0;
         for (i, letter, dy, on) in [
             (0u8, "O", 3, false),
             (1, "A", 11, self.st.cfg.always_on_top),
-            (2, "I", 18, false),
+            (2, "I", 18, self.win(Kind::Info).is_some()),
             (3, "D", 25, doubled),
             (4, "V", 33, false),
         ] {
@@ -459,7 +460,8 @@ impl App {
             Ctl::Clutter(i) => match i {
                 0 => Action::OptionsMenu,
                 1 => Action::AlwaysOnTop,
-                2 => Action::PlFileInfo,
+                // «I»: muestra/oculta la ventana «Info» (lo que suena).
+                2 => Action::ToggleInfo,
                 // «D» conmuta entre 2× y 3× (decisión del usuario, 15-12-2026).
                 3 => Action::Zoom(if self.z >= 3.0 { 2.0 } else { 3.0 }),
                 _ => Action::VisMode,

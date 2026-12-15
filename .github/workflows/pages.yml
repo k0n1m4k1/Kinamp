@@ -8,7 +8,7 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'docs/**', 'tools/build_site.py', 'Cargo.toml', '.github/workflows/pages.yml']
+    paths: ['site/**', 'docs/**', 'tools/build_site.py', 'assets/intro.mp3', 'Cargo.toml', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:

@@ -17,6 +17,7 @@ pub mod musicbrainz;
 pub mod net;
 pub mod playlist;
 pub mod presets;
+pub mod shape;
 pub mod sysreg;
 pub mod tempo;
 pub mod ui;

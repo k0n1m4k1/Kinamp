@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://k0n1m4k1.github.io/Kinamp/sitemap.xml

@@ -62,10 +62,13 @@ const PLUGIN_KEYS: &[&str] = &[
     n_("se conecta al usar Spotify"),
     // out_disk
     n_("Salida activa = convertir · Ctrl+R = grabar mientras suena"),
+    // misc_musicbrainz
+    n_("MusicBrainz: datos y portadas para etiquetas"),
+    n_("Escriba al menos el título o el artista"),
+    n_("MusicBrainz está ocupado; vuelva a intentarlo en unos segundos"),
     // misc_audd
     n_("AudD: ¿qué suena?"),
-    // misc_scrobble (nombre y estados)
-    n_("Scrobbling: Last.fm y ListenBrainz"),
+    // misc_lastfm, misc_listenbrainz y scrobble_common (estados)
     n_("Last.fm: falta la clave y el secreto de API"),
     n_("Last.fm: esperando la autorización en el navegador…"),
     n_("Last.fm: no se pudo autorizar; vuelva a intentarlo"),
@@ -92,6 +95,9 @@ const PLUGIN_KEYS: &[&str] = &[
 pub struct Pack {
     pub code: String,
     pub name: String,
+    /// Escritura que pide una fuente de reserva (`hans`, `jpan`, `arab`, `hebr`, `deva`; vacío =
+    /// basta la del sistema). `[language] script` del paquete.
+    pub script: String,
     map: HashMap<&'static str, &'static str>,
     fallback: Option<&'static Pack>,
     /// Etiquetas de menú compuestas (`texto\tatajo`) ya traducidas.
@@ -213,7 +219,11 @@ fn set_active(p: Option<&'static Pack>) {
 fn build(code: &str, texts: &[String], fallback: Option<&'static Pack>, default_name: &str) -> &'static Pack {
     let mut map = HashMap::new();
     let mut name = None;
+    let mut script = String::new();
     for t in texts {
+        if let Some(sc) = toml::from_str::<toml::Table>(t).ok().and_then(|t| t.get("language")?.get("script")?.as_str().map(str::to_string)) {
+            script = sc;
+        }
         match parse_pack(t) {
             Ok((n, _, strings)) => {
                 name = n.or(name);
@@ -227,6 +237,7 @@ fn build(code: &str, texts: &[String], fallback: Option<&'static Pack>, default_
     Box::leak(Box::new(Pack {
         code: code.to_string(),
         name: name.unwrap_or_else(|| default_name.to_string()),
+        script,
         map,
         fallback,
         composed: Mutex::new(HashMap::new()),
@@ -297,6 +308,11 @@ pub fn tr_setting(mut d: kinamp_core::SettingDef) -> kinamp_core::SettingDef {
 /// Coma decimal en los números de `s` («0.5» → «0,5»), salvo en inglés (punto decimal).
 pub fn decimal_comma(s: String) -> String {
     if current() == "en" { s } else { s.replace('.', ",") }
+}
+
+/// Escritura del idioma activo que necesita fuente de reserva (vacío = ninguna).
+pub fn script() -> String {
+    active().map(|p| p.script.clone()).unwrap_or_default()
 }
 
 /// Código del idioma activo (`es`, `en`, …).
@@ -382,15 +398,37 @@ fn win_ui_language() -> String {
     }
 }
 
-/// Idioma que se usa para una etiqueta del sistema: `es*` → español; otro con paquete
-/// externo instalado → ese; si no, inglés.
+/// Idioma que se usa para una etiqueta del sistema: `es*` → español; si hay paquete externo,
+/// el más concreto (`pt-BR` → `pt-br` y si no `pt`; `zh-Hans-CN` → `zh-cn`); si no, inglés.
 pub fn resolve(tag: &str) -> String {
-    let base: String = tag.chars().take_while(|c| c.is_ascii_alphabetic()).collect::<String>().to_ascii_lowercase();
+    let codes: Vec<String> = pack_dirs().iter().flat_map(|d| pack_files(d)).map(|(c, _)| c).collect();
+    resolve_in(tag, &codes)
+}
+
+fn resolve_in(tag: &str, codes: &[String]) -> String {
+    // `es_ES.UTF-8@euro` → [`es`, `es`]; `zh-Hans-CN` → [`zh`, `hans`, `cn`].
+    let parts: Vec<String> = tag.split(['.', '@']).next().unwrap_or("").split(['-', '_']).filter(|p| !p.is_empty()).map(|p| p.to_ascii_lowercase()).collect();
+    let Some(base) = parts.first().cloned() else { return "en".into() };
     if base == "es" {
         return "es".into();
     }
-    if !base.is_empty() && base != "en" && pack_dirs().iter().any(|d| pack_files(d).iter().any(|(c, _)| *c == base)) {
+    if base == "en" {
+        return "en".into();
+    }
+    let has = |c: &str| codes.iter().any(|x| x == c);
+    // Región (o escritura) concreta primero, luego el idioma base.
+    for p in parts.iter().skip(1) {
+        let c = format!("{base}-{p}");
+        if has(&c) {
+            return c;
+        }
+    }
+    if has(&base) {
         return base;
+    }
+    // Chino: cualquier variante usa el paquete chino que haya.
+    if let Some(c) = codes.iter().find(|c| c.split('-').next() == Some(base.as_str())) {
+        return c.clone();
     }
     "en".into()
 }
@@ -572,6 +610,21 @@ mod tests {
         assert_eq!(format("ñ {} ü", &[&"á"]), "ñ á ü");
         let n = 3;
         assert_eq!(crate::trf!("Cambio automático cada {} s", n), format(tr("Cambio automático cada {} s"), &[&3]));
+    }
+
+    #[test]
+    fn resolve_tags() {
+        let codes: Vec<String> = ["ca", "zh-cn", "pt", "pt-br"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(resolve_in("es-ES", &codes), "es");
+        assert_eq!(resolve_in("ca-ES-valencia", &codes), "ca");
+        assert_eq!(resolve_in("ca_ES.UTF-8", &codes), "ca");
+        assert_eq!(resolve_in("zh-CN", &codes), "zh-cn");
+        assert_eq!(resolve_in("zh-Hans-CN", &codes), "zh-cn");
+        assert_eq!(resolve_in("zh_TW.UTF-8", &codes), "zh-cn");
+        assert_eq!(resolve_in("pt-BR", &codes), "pt-br");
+        assert_eq!(resolve_in("pt-PT", &codes), "pt");
+        assert_eq!(resolve_in("fr-FR", &codes), "en");
+        assert_eq!(resolve_in("", &codes), "en");
     }
 
     #[test]

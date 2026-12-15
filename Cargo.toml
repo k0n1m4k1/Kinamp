@@ -31,14 +31,17 @@ members = [
     "crates/plugins/out_null",
     "crates/plugins/dsp_koni",
     "crates/plugins/misc_audd",
-    "crates/plugins/misc_scrobble",
+    "crates/plugins/scrobble_common",
+    "crates/plugins/misc_lastfm",
+    "crates/plugins/misc_listenbrainz",
+    "crates/plugins/misc_musicbrainz",
     "crates/plugins/vis_avs",
     "crates/vis_avs_proto",
     "crates/vis_avs_render",
 ]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 

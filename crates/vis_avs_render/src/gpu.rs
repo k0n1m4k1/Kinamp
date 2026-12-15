@@ -24,7 +24,7 @@ const FMT: vk::Format = vk::Format::B8G8R8A8_UNORM;
 
 /// Datos del UBO (std140: arrays de vec4 = floats contiguos): onda, espectro, picos y 6 vec4
 /// (`info`, `band`, `tinfo`, `extra`, `cfg`, `tempo`; ver `shaders/fx/common.glsl`).
-pub const UBO_FLOATS: usize = vis_avs_proto::WAVE_N + 2 * vis_avs_proto::SPEC_N + 24;
+pub const UBO_FLOATS: usize = vis_avs_proto::WAVE_N + 2 * vis_avs_proto::SPEC_N + 28;
 /// Offset del primer vec4 de datos tras onda, espectro y picos.
 pub const UBO_INFO: usize = vis_avs_proto::WAVE_N + 2 * vis_avs_proto::SPEC_N;
 

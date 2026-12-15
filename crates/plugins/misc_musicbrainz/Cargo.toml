@@ -1,0 +1,20 @@
+[package]
+name = "misc_musicbrainz"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# cdylib → plugins/<nombre>.dll|lib<nombre>.so (carga en tiempo de ejecución); rlib → tests.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kinamp-core.workspace = true
+# HTTPS con rustls + graviola (sin compilador C), como misc_audd; JSON de MusicBrainz.
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls-graviola = "0.4"
+webpki-roots = "1"
+serde_json = "1"
+
+[build-dependencies]
+kinamp-winres = { path = "../../kinamp-winres" }

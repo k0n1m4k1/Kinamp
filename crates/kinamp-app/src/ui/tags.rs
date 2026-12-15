@@ -191,6 +191,11 @@ impl App {
             self.st.msg(tr("SELECCIONE UNA PISTA"));
             return;
         }
+        self.open_tags_paths(ps);
+    }
+
+    /// Abre el editor con `ps` (también desde la ventana «Info»: la pista que suena).
+    pub(super) fn open_tags_paths(&mut self, ps: Vec<PathBuf>) {
         self.tags_load(ps);
         if let Some(w) = self.win(Kind::TagEd) {
             w.window.focus_window();
@@ -328,10 +333,19 @@ impl App {
         });
     }
 
+    /// Plugin `misc_musicbrainz`, si está cargado y activo.
+    fn mb_plugin(&self) -> Option<std::sync::Arc<dyn kinamp_core::MiscPlugin>> {
+        self.st.reg.misc.iter().find(|p| p.id() == musicbrainz::PLUGIN && self.st.reg.is_enabled(p.id())).cloned()
+    }
+
     fn tags_search(&mut self) {
         if self.tags.searching || !self.tags.editable {
             return;
         }
+        let Some(plug) = self.mb_plugin() else {
+            self.tags.info = tr("Active el plugin «MusicBrainz» en Preferencias → Miscelánea para buscar en línea").into();
+            return;
+        };
         let f = |i: usize| self.tags.fields[i].text.trim().to_string();
         let multi = self.tags.multi();
         let mut title = if multi { String::new() } else { f(0) };
@@ -346,7 +360,7 @@ impl App {
         self.tags.hit_sel = None;
         self.tags.info = tr("Buscando en MusicBrainz…").into();
         std::thread::spawn(move || {
-            let _ = tx.send(Job::Search(musicbrainz::search(&title, &artist, &album)));
+            let _ = tx.send(Job::Search(musicbrainz::search(&plug, &title, &artist, &album)));
         });
     }
 
@@ -371,15 +385,17 @@ impl App {
             }
         }
         self.tags.warned = false;
-        if h.release.is_empty() {
+        let plug = self.mb_plugin();
+        if h.release.is_empty() || plug.is_none() {
             self.tags.info = tr("Datos aplicados (pulse Guardar)").into();
             return;
         }
+        let plug = plug.unwrap();
         let (tx, rx) = channel();
         self.tags.jobs.push(rx);
         let rel = h.release.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(Job::Cover(musicbrainz::cover(&rel)));
+            let _ = tx.send(Job::Cover(musicbrainz::cover(&plug, &rel)));
         });
         self.tags.info = tr("Datos aplicados (pulse Guardar). Descargando portada…").into();
     }
@@ -413,7 +429,7 @@ impl App {
             }
             Job::Search(Err(e)) => {
                 self.tags.searching = false;
-                self.tags.info = e;
+                self.tags.info = tr(&e).to_string();
             }
             Job::Cover(Ok(Some(d))) => {
                 let z = self.menu_scale();
@@ -461,7 +477,7 @@ impl App {
     fn tags_step(&mut self, d: i32) {
         if self.tags.dirty() && !self.tags.warned {
             self.tags.warned = true;
-            self.tags.info = tr("Hay cambios sin guardar: Guardar, o vuelva a pulsar para descartarlos").into();
+            self.tags.info = tr("Hay cambios sin guardar: pulse «Guardar» o «Descartar y cerrar»").into();
             return;
         }
         let next = {
@@ -490,7 +506,7 @@ impl App {
             Hit::TClose => {
                 if self.tags.dirty() && !self.tags.warned {
                     self.tags.warned = true;
-                    self.tags.info = tr("Hay cambios sin guardar: Guardar, o vuelva a pulsar para descartarlos").into();
+                    self.tags.info = tr("Hay cambios sin guardar: pulse «Guardar» o «Descartar y cerrar»").into();
                 } else {
                     self.close_win(Kind::TagEd);
                 }
@@ -562,7 +578,7 @@ impl App {
                 let ph = if self.tags.mixed[i] { varios } else { "" };
                 self.gen_field(cv, k, Rect::new(fx, y, fw, 20), i as u8, &f, ph, z);
             } else {
-                self.label_sz(cv, &f.text, fx, y, 20, z, with_alpha(st.win_fg, 140), 12.0);
+                self.label_sz(cv, &f.text, fx, y, 20, z, with_alpha(st.win_fg, 215), 12.0);
             }
             y += ROW;
         }
@@ -580,7 +596,7 @@ impl App {
             None => {
                 let t = if self.tags.cover_mixed { tr("Portadas distintas") } else { tr("Sin portada") };
                 let tw = self.text_w(t, z, 12.0);
-                self.label_sz(cv, t, cr.x + (cov - tw) / 2, cr.y, cov, z, with_alpha(st.list_fg, 130), 12.0);
+                self.label_sz(cv, t, cr.x + (cov - tw) / 2, cr.y, cov, z, with_alpha(st.list_fg, 210), 12.0);
             }
         }
         let by = cr.y + cov + 6;
@@ -589,14 +605,17 @@ impl App {
         self.gen_button(cv, k, Rect::new(cr.x + (cov + 6) / 2, by, (cov - 6) / 2, 20), tr("Quitar"), z, editable && (has_cover || self.tags.cover_mixed), Hit::TCoverDel);
         if let Some((d, m)) = &self.tags.cover {
             let t = format!("{} · {} KB", m.as_ref().map(|m| m.as_str()).unwrap_or("?"), d.len().div_ceil(1024));
-            self.label_sz(cv, &t, cr.x, by + 24, 16, z, with_alpha(st.win_fg, 160), 11.0);
+            self.label_sz(cv, &t, cr.x, by + 24, 16, z, with_alpha(st.win_fg, 225), 12.0);
         }
         // Búsqueda en línea y coincidencias.
         let sy = fields_end.max(by + 44) + 6;
         let label = if self.tags.searching { tr("Buscando…") } else { tr("Buscar en MusicBrainz") };
-        self.gen_button(cv, k, Rect::new(c.x + 8, sy, 190, 20), label, z, editable && !self.tags.searching, Hit::TSearch);
-        let hint = if multi { tr("datos del álbum y portada; se envían artista y álbum") } else { tr("datos y portada; se envían título, artista y álbum") };
-        self.label_sz(cv, hint, c.x + 206, sy, 20, z, with_alpha(st.win_fg, 150), 11.0);
+        let mb_on = self.mb_plugin().is_some();
+        self.gen_button(cv, k, Rect::new(c.x + 8, sy, 190, 20), label, z, editable && mb_on && !self.tags.searching, Hit::TSearch);
+        let hint = if !mb_on {
+            tr("plugin «MusicBrainz» desactivado: actívelo en Preferencias → Miscelánea")
+        } else if multi { tr("datos del álbum y portada; se envían artista y álbum") } else { tr("datos y portada; se envían título, artista y álbum") };
+        self.label_sz(cv, hint, c.x + 206, sy, 20, z, with_alpha(st.win_fg, 225), 12.0);
         let ly = sy + 26;
         let lh = (c.y + c.h - 58) - ly;
         if lh > RES_ROW {
@@ -629,20 +648,26 @@ impl App {
             }
             if hits.is_empty() {
                 let t = tr("Pulse «Buscar» para ver coincidencias; al elegir una se rellenan los campos.");
-                self.label_sz(cv, t, lr.x + 8, ly + 4, RES_ROW, z, with_alpha(st.list_fg, 120), 11.5);
+                self.label_sz(cv, t, lr.x + 8, ly + 4, RES_ROW, z, with_alpha(st.list_fg, 200), 12.0);
             }
         }
         // Pie: estado y botones.
         let fy = c.y + c.h - 52;
         let info = self.tags.info.clone();
         let info = self.ellipsize_left(&info, (c.w - 16) as f32, z);
-        self.label_sz(cv, &info, c.x + 8, fy, 18, z, st.win_fg, 11.5);
+        // Aviso de cambios sin guardar: en rojo y más grande, y «Cerrar» pasa a «Descartar».
+        let warn = self.tags.warned && self.tags.dirty();
+        let icol = if warn { 0xFFB0_1020 } else { st.win_fg };
+        self.label_sz(cv, &info, c.x + 8, fy, 18, z, icol, if warn { 13.0 } else { 12.0 });
         let by = c.y + c.h - 28;
         let dirty = self.tags.dirty();
         self.gen_button(cv, k, Rect::new(c.x + 8, by, 90, 20), tr("« Anterior"), z, true, Hit::TPrev);
         self.gen_button(cv, k, Rect::new(c.x + 104, by, 90, 20), tr("Siguiente »"), z, true, Hit::TNext);
-        self.gen_button(cv, k, Rect::new(c.x + c.w - 8 - 196, by, 90, 20), tr("Guardar"), z, editable && dirty && self.tags.saving.is_none(), Hit::TSave);
-        self.gen_button(cv, k, Rect::new(c.x + c.w - 8 - 100, by, 100, 20), tr("Cerrar"), z, true, Hit::TClose);
+        let sx = if warn { 246 } else { 196 };
+        self.gen_button(cv, k, Rect::new(c.x + c.w - 8 - sx, by, 90, 20), tr("Guardar"), z, editable && dirty && self.tags.saving.is_none(), Hit::TSave);
+        let cl = if warn { tr("Descartar y cerrar") } else { tr("Cerrar") };
+        let cw = if warn { 150 } else { 100 };
+        self.gen_button(cv, k, Rect::new(c.x + c.w - 8 - cw, by, cw, 20), cl, z, true, Hit::TClose);
         // Esquina de redimensionado.
         let (gx1, gy1) = (w as f32 * z, h as f32 * z);
         for i in 1..=3 {

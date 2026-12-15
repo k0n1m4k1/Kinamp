@@ -9,6 +9,7 @@ mod band_ed;
 mod eq_win;
 mod fxpage;
 mod genwin;
+mod info_win;
 mod radio;
 mod tags;
 mod text;
@@ -18,6 +19,7 @@ mod main_win;
 mod menu;
 mod pl_win;
 mod prefs;
+mod scroll;
 mod shade;
 mod vis_win;
 mod identify;
@@ -73,9 +75,13 @@ pub enum Kind {
     Toast = 10,
     /// Visualización acoplada (plugin `vis_*`, Ctrl+Shift+K).
     Vis = 11,
+    /// «Info»: portada y etiquetas de lo que suena (acoplable, botón «I»).
+    Info = 12,
+    /// Submenú en cascada del menú emergente (`menu.rs`).
+    SubMenu = 13,
 }
 
-const KINDS: usize = 12;
+const KINDS: usize = 14;
 
 /// Ventanas de diálogo (escala del sistema, regiones `Hit`, Esc cierra).
 fn is_dialog(k: Kind) -> bool {
@@ -119,6 +125,8 @@ pub enum Ctl {
     EqPresets,
     EqClose,
     EqSlider(u8),
+    /// Rótulos +12 / 0 / −12 de la escala: todas las bandas a ese valor (como Winamp).
+    EqScale(i8),
     EqGraph,
     // playlist
     PlClose,
@@ -137,14 +145,22 @@ pub enum Ctl {
     Band(u8),
     // preferencias / diálogos (índice en la lista de regiones)
     Ui(u16),
+    /// Barra de desplazamiento de Preferencias o del diálogo de plugin (`scroll.rs`).
+    VScroll,
     // visualización
     VisClose,
     VisResize,
     VisArea,
     // RadioCast: esquina de redimensionado
     RadioResize,
+    /// RadioCast: barra de desplazamiento (0 = lista, 1 = carpetas de la izquierda).
+    RadioScroll(u8),
     BandResize,
     TagResize,
+    PrefsResize,
+    // ventana «Info»
+    InfoClose,
+    InfoResize,
 }
 
 /// Acciones (botones, teclado y menús pasan por aquí).
@@ -167,6 +183,8 @@ pub enum Action {
     OpenUrl,
     /// Ventana de radio por Internet (Alt+R).
     Radio,
+    /// Menú contextual de RadioCast (emisoras y carpetas de favoritos).
+    RadioAct(radio::RAct),
     /// Editor de etiquetas de la pista seleccionada (Alt+3, como en Winamp).
     Tags,
     About,
@@ -233,6 +251,10 @@ pub enum Action {
     Identify,
     /// Abrir el historial `identificadas.txt`.
     IdentifyHistory,
+    /// Mostrar/ocultar la ventana «Info» (botón «I» de la principal).
+    ToggleInfo,
+    /// Editor de etiquetas de la pista que muestra «Info».
+    InfoTags,
 }
 
 pub enum UserEv {
@@ -316,13 +338,17 @@ pub struct App {
     pub fades: HashMap<(Kind, Ctl), f32>,
     /// Menú de sprites de la playlist abierto: (menú, armado).
     pub pl_menu: Option<(u8, bool)>,
-    pub menu_items: Vec<MenuItem>,
-    pub menu_hover: Option<usize>,
-    /// Posición de cada elemento del menú (columna, y lógica) y ancho de columna: el menú se
-    /// reparte en columnas si no cabe en el alto de la pantalla (sin submenús).
-    pub menu_pos: Vec<(u16, f32)>,
-    pub menu_col_w: f32,
+    /// Niveles del menú en cascada: 0 = menú, 1 = submenú (`menu.rs`).
+    pub menus: [menu::MenuLevel; 2],
     pub menu_pending: bool,
+    /// Fila del menú cuyo submenú está abierto (o por crear: `sub_pending`).
+    pub sub_owner: Option<usize>,
+    pub sub_pending: bool,
+    /// Apertura/cambio (fila con submenú) o cierre (otra fila) del submenú programado por el
+    /// puntero, y su plazo.
+    pub sub_timer: Option<(Option<usize>, Instant)>,
+    /// Plazo para comprobar si el foco salió del menú (`menu_timer`).
+    pub menu_blur: Option<Instant>,
     pub band_pending: bool,
     pub prefs_pending: bool,
     pub dlg_pending: bool,
@@ -344,6 +370,8 @@ pub struct App {
     pub toast: toast::ToastUi,
     pub vis: vis_win::VisUi,
     pub vis_pending: bool,
+    pub info: info_win::InfoUi,
+    pub info_pending: bool,
     /// «¿Qué suena?» en curso.
     identify: Option<identify::Pending>,
     /// Campo de texto con foco: (ventana, índice).
@@ -452,11 +480,12 @@ pub fn run(files: Vec<PathBuf>) -> Result<(), String> {
         shot: std::env::var_os("KINAMP_SCREENSHOT").map(PathBuf::from),
         fades: HashMap::new(),
         pl_menu: None,
-        menu_items: Vec::new(),
-        menu_hover: None,
-        menu_pos: Vec::new(),
-        menu_col_w: 0.0,
+        menus: Default::default(),
         menu_pending: false,
+        sub_owner: None,
+        sub_pending: false,
+        sub_timer: None,
+        menu_blur: None,
         band_pending: false,
         prefs_pending: false,
         dlg_pending: false,
@@ -475,6 +504,8 @@ pub fn run(files: Vec<PathBuf>) -> Result<(), String> {
         toast: toast::ToastUi::default(),
         vis: vis_win::VisUi::default(),
         vis_pending: false,
+        info: info_win::InfoUi::default(),
+        info_pending: false,
         identify: None,
         focus: None,
         gen_src: None,
@@ -585,6 +616,10 @@ impl App {
         if kind == Kind::Menu {
             a = a.with_window_level(winit::window::WindowLevel::AlwaysOnTop);
         }
+        // Submenú: encima y sin activarse al mostrarse (el menú conserva el foco y el teclado).
+        if kind == Kind::SubMenu {
+            a = a.with_window_level(winit::window::WindowLevel::AlwaysOnTop).with_active(false);
+        }
         // Aviso: encima, sin activarse al mostrarse, sin dueño (una «owned» se ocultaría con
         // la principal minimizada o en la bandeja) y sin entrada en la barra de tareas.
         if kind == Kind::Toast {
@@ -600,7 +635,7 @@ impl App {
                 a = a.with_x11_window_type(vec![WindowType::Notification]);
             }
         }
-        if kind != Kind::Main && kind != Kind::Toast && !(kind == Kind::Menu && main_hidden) {
+        if kind != Kind::Main && kind != Kind::Toast && !(matches!(kind, Kind::Menu | Kind::SubMenu) && main_hidden) {
             a = self.owner_attrs(a);
         }
 
@@ -636,8 +671,8 @@ impl App {
     /// Crea un menú o el editor de bandas junto al cursor, dentro del monitor.
     fn spawn_popup(&mut self, el: &ActiveEventLoop, k: Kind) {
         let (lw, lh) = match k {
-            Kind::Menu => self.menu_size(),
-            Kind::Prefs => prefs::PREFS_SIZE,
+            Kind::Menu => self.menu_size(0, self.last_screen),
+            Kind::Prefs => self.prefs_size(),
             Kind::PlugDlg => self.dlg_size(),
             Kind::Radio => self.radio_size(),
             Kind::TagEd => self.tags_size(),
@@ -646,22 +681,9 @@ impl App {
         };
         let existing = self.win(k).map(|w| w.pos);
         self.close_win(k);
-        let zs = self.scale_for(k);
-        let (pw, ph) = ((lw as f32 * zs) as i32, (lh as f32 * zs) as i32);
-        let mut p = existing.filter(|_| k == Kind::Band).unwrap_or(self.last_screen);
-        let mon = self.win(Kind::Main).and_then(|w| w.window.current_monitor()).or_else(|| el.primary_monitor());
-        if let Some(m) = mon {
-            let (mp, ms) = (m.position(), m.size());
-            if matches!(k, Kind::Prefs | Kind::Radio | Kind::TagEd | Kind::About) {
-                p = (mp.x + (ms.width as i32 - pw) / 2, mp.y + (ms.height as i32 - ph) / 2);
-            } else if k == Kind::PlugDlg
-                && let Some(pw0) = self.win(Kind::Prefs)
-            {
-                p = (pw0.pos.0 + (40.0 * pw0.zs) as i32, pw0.pos.1 + (60.0 * pw0.zs) as i32);
-            }
-            p.0 = p.0.min(mp.x + ms.width as i32 - pw).max(mp.x);
-            p.1 = p.1.min(mp.y + ms.height as i32 - ph).max(mp.y);
-        }
+        // Dentro del área de trabajo del monitor; Preferencias y el diálogo de plugin se
+        // acortan si no caben (scroll.rs).
+        let (lh, p) = self.popup_place(el, k, lw, lh, existing);
         let title = match k {
             Kind::Menu => tr("Kinamp menú"),
             Kind::Prefs => tr("Preferencias de Kinamp"),
@@ -681,7 +703,7 @@ impl App {
 
     /// Escala de una ventana: el menú usa el factor DPI del sistema (1× legible).
     pub fn scale_for(&self, k: Kind) -> f32 {
-        if matches!(k, Kind::Menu | Kind::Band | Kind::Toast) || is_dialog(k) { self.menu_scale() } else { self.z }
+        if matches!(k, Kind::Menu | Kind::SubMenu | Kind::Band | Kind::Toast) || is_dialog(k) { self.menu_scale() } else { self.z }
     }
 
     pub fn menu_scale(&self) -> f32 {
@@ -690,6 +712,14 @@ impl App {
 
     pub fn close_win(&mut self, k: Kind) {
         self.wins[k as usize] = None;
+        // Cerrar el menú cierra también su submenú.
+        if k == Kind::Menu {
+            self.wins[Kind::SubMenu as usize] = None;
+            self.menu_blur = None;
+        }
+        if matches!(k, Kind::Menu | Kind::SubMenu) {
+            self.reset_sub();
+        }
     }
 
     fn kind_of(&self, id: WindowId) -> Option<Kind> {
@@ -699,7 +729,7 @@ impl App {
     /// Nivel de ventana de principal, EQ y playlist según `always_on_top`.
     fn apply_window_level(&self) {
         let lvl = if self.st.cfg.always_on_top { winit::window::WindowLevel::AlwaysOnTop } else { winit::window::WindowLevel::Normal };
-        for k in [Kind::Main, Kind::Eq, Kind::Pl, Kind::Vis] {
+        for k in [Kind::Main, Kind::Eq, Kind::Pl, Kind::Vis, Kind::Info] {
             if let Some(w) = self.win(k) {
                 w.window.set_window_level(lvl);
             }
@@ -795,7 +825,7 @@ impl App {
         let z = self.z;
         let main_pos = self.win(Kind::Main).map(|w| w.pos).unwrap_or((0, 0));
         for w in self.wins.iter_mut().flatten() {
-            if matches!(w.kind, Kind::Menu | Kind::Band | Kind::Toast) || is_dialog(w.kind) {
+            if matches!(w.kind, Kind::Menu | Kind::SubMenu | Kind::Band | Kind::Toast) || is_dialog(w.kind) {
                 continue;
             }
             // Posición relativa a la principal escalada con el zoom (el grupo se mantiene unido).
@@ -836,7 +866,7 @@ impl App {
         let mut i = 0;
         while i < g.len() {
             let a = self.rect(g[i]);
-            for k in [Kind::Eq, Kind::Pl, Kind::Vis, Kind::Radio] {
+            for k in [Kind::Eq, Kind::Pl, Kind::Vis, Kind::Info, Kind::Radio] {
                 if !g.contains(&k)
                     && let (Some(a), Some(b)) = (a, self.rect(k))
                     && touch(a, b)
@@ -869,7 +899,7 @@ impl App {
         let members: Vec<Kind> = mv.group.iter().map(|g| g.0).collect();
         let snap = (10.0 * z) as i32;
         let mut targets: Vec<(i32, i32, i32, i32)> =
-            [Kind::Main, Kind::Eq, Kind::Pl, Kind::Vis, Kind::Radio].into_iter().filter(|g| !members.contains(g)).filter_map(|g| self.rect(g)).collect();
+            [Kind::Main, Kind::Eq, Kind::Pl, Kind::Vis, Kind::Info, Kind::Radio].into_iter().filter(|g| !members.contains(g)).filter_map(|g| self.rect(g)).collect();
         if let Some(m) = w.window.current_monitor() {
             let (p, s) = (m.position(), m.size());
             targets.push((p.x, p.y, s.width as i32, s.height as i32));
@@ -939,6 +969,12 @@ impl App {
             self.st.cfg.vis_pos = Some([w.pos.0, w.pos.1]);
             self.st.dirty_cfg = true;
         }
+        if let Some(w) = self.win(Kind::Info)
+            && self.st.cfg.info_pos != Some([w.pos.0, w.pos.1])
+        {
+            self.st.cfg.info_pos = Some([w.pos.0, w.pos.1]);
+            self.st.dirty_cfg = true;
+        }
     }
 
     // ------------------------------------------------------------ dibujo
@@ -950,15 +986,15 @@ impl App {
             Kind::Main => self.draw_main(cv),
             Kind::Eq => self.draw_eq(cv),
             Kind::Pl => self.draw_pl(cv),
-            Kind::Menu => self.draw_menu(cv),
+            Kind::Menu | Kind::SubMenu => self.draw_menu(k, cv),
             Kind::Band => self.draw_band(cv),
-            Kind::Prefs => self.draw_prefs(cv),
-            Kind::PlugDlg => self.draw_dlg(cv),
+            Kind::Prefs | Kind::PlugDlg => self.draw_scrolled(k, cv),
             Kind::Radio => self.draw_radio(cv),
             Kind::TagEd => self.draw_tags(cv),
             Kind::About => self.draw_about(cv),
             Kind::Toast => self.draw_toast(cv),
             Kind::Vis => self.draw_vis_win(cv),
+            Kind::Info => self.draw_info(cv),
         }
     }
 
@@ -1038,7 +1074,7 @@ impl App {
 
     /// Captura de depuración: compone las ventanas visibles en un PNG.
     fn screenshot(&mut self, path: &std::path::Path) {
-        let ws: Vec<&Win> = [Kind::Main, Kind::Eq, Kind::Pl, Kind::Vis, Kind::Band, Kind::Prefs, Kind::PlugDlg, Kind::Radio, Kind::TagEd, Kind::About, Kind::Menu, Kind::Toast].iter().filter_map(|k| self.win(*k)).filter(|w| w.shown).collect();
+        let ws: Vec<&Win> = [Kind::Main, Kind::Eq, Kind::Pl, Kind::Vis, Kind::Info, Kind::Band, Kind::Prefs, Kind::PlugDlg, Kind::Radio, Kind::TagEd, Kind::About, Kind::Menu, Kind::SubMenu, Kind::Toast].iter().filter_map(|k| self.win(*k)).filter(|w| w.shown).collect();
         if ws.is_empty() {
             return;
         }
@@ -1100,13 +1136,15 @@ impl App {
             Kind::Main => main_win::hit(x, y),
             Kind::Eq => eq_win::hit(x, y),
             Kind::Pl => self.pl_hit(x, y),
-            Kind::Menu => self.menu_hit(x, y),
+            Kind::Menu | Kind::SubMenu => self.menu_hit(k, x, y),
             Kind::Band => self.band_hit(x, y),
-            Kind::Radio if self.radio_grip(x, y) => Ctl::RadioResize,
+            Kind::Radio => self.radio_ctl(x, y),
             Kind::TagEd if self.tags_grip(x, y) => Ctl::TagResize,
-            Kind::Prefs | Kind::PlugDlg | Kind::Radio | Kind::TagEd | Kind::About => self.ui_hit(k, x, y),
+            Kind::Prefs if self.prefs_grip(x, y) => Ctl::PrefsResize,
+            Kind::Prefs | Kind::PlugDlg | Kind::TagEd | Kind::About => self.ui_hit(k, x, y),
             Kind::Toast => Ctl::None,
             Kind::Vis => self.vis_hit(x, y),
+            Kind::Info => self.info_hit(x, y),
         }
     }
 
@@ -1129,6 +1167,8 @@ impl App {
                 Kind::Pl => self.pl_context(x, y),
                 Kind::Band => self.band_right(x, y),
                 Kind::Vis => self.vis_menu(),
+                Kind::Info => self.info_menu(),
+                Kind::Radio => self.radio_context(x, y),
                 _ => {}
             }
             return;
@@ -1186,13 +1226,8 @@ impl App {
             w.cursor = (x, y);
         }
         let Some(p) = &mut self.press else {
-            if k == Kind::Menu {
-                let h = self.menu_hit(x, y);
-                let nh = if let Ctl::MenuItem(i) = h { Some(i as usize) } else { None };
-                if nh != self.menu_hover {
-                    self.menu_hover = nh;
-                    self.mark(Kind::Menu);
-                }
+            if matches!(k, Kind::Menu | Kind::SubMenu) {
+                self.menu_hover_at(k, x, y);
             }
             if (k == Kind::Pl && self.pl_menu.is_some()) || k == Kind::Band || is_dialog(k) {
                 self.mark(k);
@@ -1236,8 +1271,10 @@ impl App {
             Kind::Vis => self.vis_press(ctl, x, y, dbl),
             Kind::Radio => self.radio_press(ctl, x, y),
             Kind::TagEd => self.tags_press(ctl, x, y),
-            Kind::Prefs => self.prefs_pointer(ctl, x, y, false),
-            Kind::Menu | Kind::PlugDlg | Kind::About | Kind::Toast => {}
+            Kind::Prefs if ctl == Ctl::PrefsResize => self.prefs_resize(true, x, y),
+            Kind::Prefs | Kind::PlugDlg => self.prefs_pointer(k, ctl, x, y, false),
+            Kind::Info => self.info_press(ctl, x, y),
+            Kind::Menu | Kind::SubMenu | Kind::About | Kind::Toast => {}
         }
     }
 
@@ -1253,8 +1290,10 @@ impl App {
             Kind::Vis => self.vis_drag(ctl, x, y),
             Kind::Radio => self.radio_drag(ctl, x, y),
             Kind::TagEd => self.tags_drag(ctl, x, y),
-            Kind::Prefs => self.prefs_pointer(ctl, x, y, false),
-            Kind::Menu | Kind::PlugDlg | Kind::About | Kind::Toast => {}
+            Kind::Prefs if ctl == Ctl::PrefsResize => self.prefs_resize(false, x, y),
+            Kind::Prefs | Kind::PlugDlg => self.prefs_pointer(k, ctl, x, y, false),
+            Kind::Info => self.info_drag(ctl, x, y),
+            Kind::Menu | Kind::SubMenu | Kind::About | Kind::Toast => {}
         }
     }
 
@@ -1273,20 +1312,25 @@ impl App {
                 }
             }
             Kind::Prefs | Kind::PlugDlg | Kind::Radio | Kind::TagEd | Kind::About => {
+                // RadioCast: soltar lo arrastrado (emisoras o carpetas) no es un clic.
+                if k == Kind::Radio && self.radio_release(x, y, moved) {
+                    return;
+                }
                 if k == Kind::Prefs && self.tint_dirty {
                     self.apply_tint();
                 }
                 self.ui_release(k, ctl, inside)
             }
-            Kind::Menu => {
+            Kind::Menu | Kind::SubMenu => {
                 if let Ctl::MenuItem(i) = ctl
                     && inside
                 {
-                    self.menu_pick(i as usize);
+                    self.menu_pick(k, i as usize);
                 }
             }
             Kind::Toast => {}
             Kind::Vis => self.vis_release(ctl, inside, moved),
+            Kind::Info => self.info_release(ctl, inside),
         }
     }
 
@@ -1298,18 +1342,10 @@ impl App {
             Kind::Eq => self.eq_wheel(x, y, d),
             Kind::Pl => self.pl_wheel(d),
             Kind::Band => self.band_wheel(x, y, d),
-            Kind::Prefs if matches!(self.prefs.page, 1 | 2 | 6) => {
-                let i = match self.prefs.page {
-                    1 => 0,
-                    2 => 1,
-                    _ => 2,
-                };
-                let s = &mut self.prefs.scroll[i];
-                *s = if d > 0.0 { s.saturating_sub(1) } else { *s + 1 };
-                self.mark(Kind::Prefs);
-            }
+            // Listas de plugins y skins, o la ventana entera si no cabe (scroll.rs).
+            Kind::Prefs | Kind::PlugDlg => self.dlg_wheel(k, x, y, d),
             Kind::Radio => self.radio_wheel(d),
-            Kind::Menu | Kind::Prefs | Kind::PlugDlg | Kind::TagEd | Kind::About | Kind::Toast | Kind::Vis => {}
+            Kind::Menu | Kind::SubMenu | Kind::TagEd | Kind::About | Kind::Toast | Kind::Vis | Kind::Info => {}
         }
     }
 
@@ -1338,7 +1374,13 @@ impl App {
                 Kind::TagEd => self.tags_submit(id),
                 _ => {}
             },
-            text::FieldKey::Cancel => self.focus = None,
+            text::FieldKey::Cancel => {
+                self.focus = None;
+                // Esc al renombrar una carpeta de RadioCast: deja el nombre como estaba.
+                if k == Kind::Radio {
+                    self.radio.editing = None;
+                }
+            }
             text::FieldKey::Ignored if matches!(key, Key::Named(NamedKey::Tab)) && k == Kind::TagEd => {
                 let n = self.tags.fields.len() as u8;
                 let back = self.mods.shift_key();
@@ -1353,13 +1395,14 @@ impl App {
 
         let ctrl = self.mods.control_key();
         let alt = self.mods.alt_key();
-        if k == Kind::Menu {
-            if matches!(key, Key::Named(NamedKey::Escape)) {
-                self.close_win(Kind::Menu);
-            }
+        if matches!(k, Kind::Menu | Kind::SubMenu) {
+            self.menu_key(key);
             return;
         }
         if k == Kind::Pl && self.pl_key(key) {
+            return;
+        }
+        if self.dlg_scroll_key(k, key) {
             return;
         }
         if k == Kind::Radio && ctrl && matches!(key, Key::Character(c) if c.eq_ignore_ascii_case("c")) {
@@ -1484,6 +1527,7 @@ impl App {
                 }
             }
             Action::Radio => self.open_radio(),
+            Action::RadioAct(a) => self.radio_act(a),
             Action::PlCopy => self.pl_copy(),
             Action::Tags => self.open_tags(),
             Action::About => self.open_about(),
@@ -1547,10 +1591,10 @@ impl App {
             #[cfg(windows)]
             Action::HideToTray if self.tray.is_some() => {
                 let tip = self.tray_tip();
-                for k in [Kind::Menu, Kind::Band, Kind::PlugDlg, Kind::Prefs, Kind::Radio, Kind::TagEd, Kind::About] {
+                for k in [Kind::Menu, Kind::SubMenu, Kind::Band, Kind::PlugDlg, Kind::Prefs, Kind::Radio, Kind::TagEd, Kind::About] {
                     self.close_win(k);
                 }
-                for k in [Kind::Main, Kind::Eq, Kind::Pl, Kind::Vis] {
+                for k in [Kind::Main, Kind::Eq, Kind::Pl, Kind::Vis, Kind::Info] {
                     if let Some(w) = self.win(k) {
                         w.window.set_visible(false);
                     }
@@ -1564,7 +1608,7 @@ impl App {
                 if let Some(t) = self.tray.as_mut() {
                     t.hide();
                 }
-                let vis = [(Kind::Main, true), (Kind::Eq, self.st.cfg.show_eq), (Kind::Pl, self.st.cfg.show_playlist), (Kind::Vis, true)];
+                let vis = [(Kind::Main, true), (Kind::Eq, self.st.cfg.show_eq), (Kind::Pl, self.st.cfg.show_playlist), (Kind::Vis, true), (Kind::Info, true)];
                 for (k, v) in vis {
                     if let Some(w) = self.win_mut(k) {
                         w.window.set_visible(v);
@@ -1613,7 +1657,14 @@ impl App {
             }
             Action::EqAuto => {
                 st.cfg.eq_auto = !st.cfg.eq_auto;
-                let eq = st.cfg.eq.clone();
+                let mut eq = st.cfg.eq.clone();
+                // Al activarlo se guarda el preamp manual; al desactivarlo vuelve ese valor
+                // (no el último calculado, que confunde).
+                if st.cfg.eq_auto {
+                    st.cfg.eq_manual_preamp = eq.preamp_db;
+                } else {
+                    eq.preamp_db = st.cfg.eq_manual_preamp;
+                }
                 st.set_eq(eq);
                 st.sync_eq_sliders(false);
                 st.msg(if st.cfg.eq_auto { tr("PREAMP AUTOMÁTICO: SÍ") } else { tr("PREAMP AUTOMÁTICO: NO") });
@@ -1819,6 +1870,8 @@ impl App {
             }
             Action::ToggleVis => self.toggle_vis(),
             Action::Vis(a) => self.vis_act(a),
+            Action::ToggleInfo => self.toggle_info(),
+            Action::InfoTags => self.info_edit_tags(),
             Action::Identify => self.identify(),
             Action::IdentifyHistory => {
                 let p = crate::config::config_dir().join("identificadas.txt");
@@ -1878,6 +1931,7 @@ impl App {
             MenuItem::sep(),
             // Ventanas y vista.
             MenuItem::check(tr("Visualización (AVS)\tCtrl+Shift+K"), self.win(Kind::Vis).is_some(), Action::ToggleVis),
+            MenuItem::check(tr("Info: lo que suena"), self.win(Kind::Info).is_some(), Action::ToggleInfo),
             MenuItem::new(tr("Editor paramétrico del EQ…"), Action::BandEditor(self.band_sel)),
             MenuItem::check(tr("Tiempo restante"), st.cfg.time_remaining, Action::TimeMode),
             MenuItem::sep(),
@@ -1960,6 +2014,7 @@ impl App {
         if self.tags_tick() {
             self.mark(Kind::TagEd);
         }
+        self.prefs_fit();
         let hidden = self.player_hidden();
         let st = &mut self.st;
         let vis = !hidden && st.update_vis(dt);
@@ -2007,6 +2062,7 @@ impl App {
             self.mark(Kind::Pl);
         }
         self.vis_tick();
+        self.info_tick();
         self.identify_tick();
         self.media_tick();
         anim |= main_anim || eq_anim || pl_anim || self.st.eq_pending || self.press.is_some();
@@ -2083,6 +2139,17 @@ impl ApplicationHandler<UserEv> for App {
         // Visualización abierta al cerrar: se reabre (si el plugin sigue activo).
         if self.st.cfg.vis_show && self.st.reg.active_vis().is_some() {
             self.vis_pending = true;
+        }
+        // Ventana «Info» abierta al cerrar: se reabre. KINAMP_DEBUG_INFO=<ancho>x<alto> (o
+        // vacío) la abre siempre (capturas con KINAMP_SCREENSHOT).
+        if let Ok(v) = std::env::var("KINAMP_DEBUG_INFO") {
+            if let Some((w, h)) = v.split_once('x').and_then(|(w, h)| Some((w.trim().parse().ok()?, h.trim().parse().ok()?))) {
+                self.st.cfg.info_size = [w, h];
+            }
+            self.info_pending = true;
+        }
+        if self.st.cfg.info_show {
+            self.info_pending = true;
         }
         if let Some(e) = self.st.errors.first() {
             let e = e.clone();
@@ -2267,12 +2334,15 @@ impl ApplicationHandler<UserEv> for App {
                 if let Some(w) = self.win_mut(k) {
                     w.focused = f;
                 }
-                if !f && k == Kind::Menu && self.shot.is_none() {
-                    self.close_win(Kind::Menu);
+                // El foco puede pasar entre el menú y su submenú: se cierra si no queda en
+                // ninguno (`menu_timer`).
+                if !f && matches!(k, Kind::Menu | Kind::SubMenu) {
+                    self.menu_focus_lost();
                 }
                 self.mark(Kind::Main);
                 self.mark(Kind::Eq);
                 self.mark(Kind::Pl);
+                self.mark(Kind::Info);
             }
             WindowEvent::ScaleFactorChanged { .. } => {
                 if self.st.cfg.zoom == 0.0 {
@@ -2291,8 +2361,8 @@ impl ApplicationHandler<UserEv> for App {
                     w.cursor = (-1.0, -1.0);
                     w.dirty = true;
                 }
-                if k == Kind::Menu {
-                    self.menu_hover = None;
+                if matches!(k, Kind::Menu | Kind::SubMenu) {
+                    self.menu_left(k);
                 }
             }
             WindowEvent::MouseInput { state, button, .. } => match (state, button) {
@@ -2361,9 +2431,15 @@ impl ApplicationHandler<UserEv> for App {
             self.next_tick = (self.next_tick + Duration::from_millis(ms)).max(now);
         }
         let anim = self.anim;
+        let menu_wake = self.menu_timer(now);
         if self.menu_pending {
             self.menu_pending = false;
             self.spawn_popup(el, Kind::Menu);
+            self.menu_spawned();
+        }
+        if self.sub_pending {
+            self.sub_pending = false;
+            self.spawn_submenu(el);
         }
         if self.band_pending {
             self.band_pending = false;
@@ -2393,7 +2469,14 @@ impl ApplicationHandler<UserEv> for App {
             self.vis_pending = false;
             self.spawn_vis(el);
         }
-        let toast_wake = self.toast_step(el);
+        if self.info_pending {
+            self.info_pending = false;
+            self.spawn_info(el);
+        }
+        let toast_wake = match (self.toast_step(el), menu_wake) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
         self.fm_poll();
         if self.radio.poll() {
             // Depuración: KINAMP_DEBUG_RADIO_CHECK comprueba las emisoras al llegar los resultados.
@@ -2422,10 +2505,10 @@ impl ApplicationHandler<UserEv> for App {
         // marcado y se pinta al volver.
         let hidden = self.player_hidden();
         for w in self.wins.iter().flatten() {
-            if hidden && !matches!(w.kind, Kind::Toast | Kind::Menu) {
+            if hidden && !matches!(w.kind, Kind::Toast | Kind::Menu | Kind::SubMenu) {
                 continue;
             }
-            if (w.dirty || !w.damage.is_empty()) && (w.shown || w.kind == Kind::Menu || w.kind == Kind::Band) {
+            if (w.dirty || !w.damage.is_empty()) && (w.shown || matches!(w.kind, Kind::Menu | Kind::SubMenu | Kind::Band)) {
                 w.window.request_redraw();
             }
         }
@@ -2433,7 +2516,7 @@ impl ApplicationHandler<UserEv> for App {
             && self.started.elapsed().as_millis() > std::env::var("KINAMP_SHOT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(2500)
 
         {
-            for k in [Kind::Main, Kind::Eq, Kind::Pl, Kind::Vis, Kind::Band, Kind::Prefs, Kind::PlugDlg, Kind::Radio, Kind::TagEd, Kind::About, Kind::Menu, Kind::Toast] {
+            for k in [Kind::Main, Kind::Eq, Kind::Pl, Kind::Vis, Kind::Info, Kind::Band, Kind::Prefs, Kind::PlugDlg, Kind::Radio, Kind::TagEd, Kind::About, Kind::Menu, Kind::SubMenu, Kind::Toast] {
                 self.redraw(k);
             }
             self.screenshot(&p);

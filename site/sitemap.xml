@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url><loc>https://k0n1m4k1.github.io/Kinamp/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://k0n1m4k1.github.io/Kinamp/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://k0n1m4k1.github.io/Kinamp/es/"/>
+  </url>
+  <url><loc>https://k0n1m4k1.github.io/Kinamp/es/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://k0n1m4k1.github.io/Kinamp/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://k0n1m4k1.github.io/Kinamp/es/"/>
+  </url>
+  <url><loc>https://k0n1m4k1.github.io/Kinamp/manual/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://k0n1m4k1.github.io/Kinamp/manual/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://k0n1m4k1.github.io/Kinamp/es/manual/"/>
+  </url>
+  <url><loc>https://k0n1m4k1.github.io/Kinamp/es/manual/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://k0n1m4k1.github.io/Kinamp/manual/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://k0n1m4k1.github.io/Kinamp/es/manual/"/>
+  </url>
+</urlset>

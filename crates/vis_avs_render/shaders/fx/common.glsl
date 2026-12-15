@@ -24,6 +24,7 @@ layout(set = 0, binding = 0, std140) uniform Audio {
     vec4 extra;     // x = s desde el cambio de efecto, y = semilla, z = fase musical (avanza con graves/tempo), w = golpe detectado (sin tempo)
     vec4 cfg;       // x = persistencia de estelas (0..1), y = desenfoque de movimiento, z = velocidad, w = BPM (0 = desconocido)
     vec4 tempo;     // x = tiempos transcurridos (fract = posición en el tiempo), y = pulso del tempo, z = fila del título en el mapa, w = compases (x/4)
+    vec4 clock;     // x = hora local (0..24, con fracción); y, z, w libres
 } a;
 
 layout(set = 0, binding = 1) uniform texture2D prev_tex;

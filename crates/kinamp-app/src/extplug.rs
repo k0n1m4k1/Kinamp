@@ -499,13 +499,20 @@ pub fn plugin_dir() -> Option<PathBuf> {
 /// plugin (`in_*`, `out_*`, `ext_*`, `dsp_*`, `vis_*`, `misc_*`, con o sin prefijo `lib`): evita abrir cualquier
 /// otra DLL/.so que haya junto al exe.
 fn plugin_named(dir: &Path, f: &Path) -> bool {
+    let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = stem.strip_prefix("lib").unwrap_or(&stem);
+    // Plugins retirados que pueden quedar en una instalación copiada encima o en `target/`.
+    if OBSOLETE.contains(&stem) {
+        return false;
+    }
     if dir.file_name().is_some_and(|n| n == "plugins") {
         return true;
     }
-    let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let stem = stem.strip_prefix("lib").unwrap_or(&stem);
     ["in_", "out_", "ext_", "dsp_", "vis_", "misc_"].iter().any(|p| stem.starts_with(p))
 }
+
+/// `misc_scrobble` se partió en `misc_lastfm` y `misc_listenbrainz` (15-12-2026).
+const OBSOLETE: &[&str] = &["misc_scrobble"];
 
 /// Resultado del escaneo: proxies, errores y nº de bibliotecas cargadas para leer metadatos.
 pub struct Scan {

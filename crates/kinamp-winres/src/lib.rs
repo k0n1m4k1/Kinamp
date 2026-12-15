@@ -4,7 +4,7 @@
 //!
 //! Por qué: un binario sin VERSIONINFO ni manifiesto puntúa peor en la heurística en la nube
 //! de Defender (`Trojan:Win32/Bearfoos.B!ml` sobre kinamp.exe en otro equipo, 05-12-2026).
-//! Firma de código (Authenticode): no hecha; ver docs/manual.md (SmartScreen).
+//! Firma de código (Authenticode): no hecha; ver docs/manual.md / manual.es.md (SmartScreen).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

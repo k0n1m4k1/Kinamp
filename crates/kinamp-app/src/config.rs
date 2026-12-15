@@ -73,6 +73,8 @@ pub struct Config {
     pub tint_light: i32,
     /// Preamp automático anti-saturación (botón AUTO).
     pub eq_auto: bool,
+    /// Preamp manual de antes de activar AUTO (se recupera al desactivarlo).
+    pub eq_manual_preamp: f64,
     /// 0 = espectro, 1 = osciloscopio, 2 = apagado.
     pub vis_mode: u8,
     /// Posiciones (px físicos) de principal, EQ y playlist.
@@ -128,11 +130,22 @@ pub struct Config {
     pub vis_size: [i32; 2],
     /// Tamaño lógico de la ventana RadioCast (se redimensiona desde la esquina inferior derecha).
     pub radio_size: [i32; 2],
+    /// RadioCast: columna de orden (0 = natural, 1 nombre, 2 códec, 3 kbps, 4 país, 5 estado)
+    /// de las listas (directorio, Spotify, FM) y de los favoritos, y si es descendente.
+    pub radio_sort: [u8; 2],
+    pub radio_sort_desc: [bool; 2],
     /// Tamaño lógico del editor paramétrico del EQ (redimensionable desde la esquina inferior
     /// derecha; la gráfica crece con la ventana).
     pub band_size: [i32; 2],
     /// Tamaño lógico del editor de etiquetas (redimensionable).
     pub tags_size: [i32; 2],
+    /// Tamaño lógico de Preferencias elegido por el usuario (0 = ajustado a la página).
+    pub prefs_size: [i32; 2],
+    /// Ventana acoplada «Info» (lo que suena) visible, su posición (px físicos; `None` = a la
+    /// derecha de la principal) y su tamaño lógico (unidades de skin; redimensionable).
+    pub info_show: bool,
+    pub info_pos: Option<[i32; 2]>,
+    pub info_size: [i32; 2],
     /// Controles multimedia del sistema: panel de Windows (SMTC) y teclas multimedia, MPRIS en
     /// Linux, Now Playing en macOS; en Windows también botones y progreso en la barra de tareas.
     pub system_media: bool,
@@ -153,6 +166,10 @@ pub struct Config {
 /// Tamaño por defecto y mínimo (unidades de skin) de la ventana de visualización.
 pub const VIS_SIZE_DEFAULT: [i32; 2] = [275, 232];
 pub const VIS_SIZE_MIN: [i32; 2] = [125, 58];
+
+/// Tamaño por defecto y mínimo (unidades de skin) de la ventana «Info».
+pub const INFO_SIZE_DEFAULT: [i32; 2] = [275, 116];
+pub const INFO_SIZE_MIN: [i32; 2] = [160, 72];
 
 /// Tamaño por defecto y mínimo de la ventana RadioCast (por debajo, la fila de filtros no cabe).
 pub const RADIO_SIZE_DEFAULT: [i32; 2] = [760, 500];
@@ -218,6 +235,7 @@ impl Default for Config {
             tint_sat: 100,
             tint_light: 0,
             eq_auto: false,
+            eq_manual_preamp: 0.0,
             vis_mode: 0,
             win_pos: Vec::new(),
             pl_size: [275, 232],
@@ -242,8 +260,14 @@ impl Default for Config {
             vis_pos: None,
             vis_size: VIS_SIZE_DEFAULT,
             radio_size: RADIO_SIZE_DEFAULT,
+            radio_sort: [0, 0],
+            radio_sort_desc: [false, false],
             band_size: [0, 0],
             tags_size: [0, 0],
+            prefs_size: [0, 0],
+            info_show: false,
+            info_pos: None,
+            info_size: INFO_SIZE_DEFAULT,
             system_media: true,
             resume: true,
             resume_pos: None,
@@ -313,14 +337,65 @@ impl Config {
     pub fn load() -> (Config, Option<String>) {
         let p = Self::path();
         match std::fs::read_to_string(&p) {
-            Err(_) => (Config::default(), None),
-            Ok(t) => match toml::from_str(&t) {
-                Ok(c) => (c, None),
+            Err(_) => {
+                let mut c = Config::default();
+                c.migrate_scrobble();
+                c.off_by_default();
+                (c, None)
+            }
+            Ok(t) => match toml::from_str::<Config>(&t) {
+                Ok(mut c) => {
+                    c.migrate_scrobble();
+                    c.off_by_default();
+                    (c, None)
+                }
                 Err(e) => {
                     let _ = std::fs::rename(&p, p.with_extension("toml.bak"));
                     (Config::default(), Some(format!("config.toml inválido (guardado como .bak): {e}")))
                 }
             },
+        }
+    }
+
+    /// `misc_scrobble` (Last.fm y ListenBrainz en un plugin) se partió el 15-12-2026 en
+    /// `misc_lastfm` y `misc_listenbrainz`, desactivados por defecto. Mientras no haya ajustes
+    /// de ninguno de los dos (primer arranque o configuración anterior): cada uno recibe los
+    /// suyos de `misc_scrobble` y queda activo solo si `misc_scrobble` lo estaba y ese servicio
+    /// tenía credenciales. Siempre deja `now_playing` y `radio` escritos: así la sección
+    /// existe y no se repite (aunque el usuario active el plugin sin tocar nada más).
+    fn migrate_scrobble(&mut self) {
+        const NEW: [(&str, &str); 2] = [("misc_lastfm", "lf_"), ("misc_listenbrainz", "lb_")];
+        if NEW.iter().any(|(id, _)| self.plugin_settings.contains_key(*id)) {
+            return;
+        }
+        let old = self.plugin_settings.remove("misc_scrobble").unwrap_or_default();
+        let was_on = !self.disabled_plugins.iter().any(|x| x == "misc_scrobble");
+        self.disabled_plugins.retain(|x| x != "misc_scrobble");
+        for (id, pre) in NEW {
+            let mut kv: std::collections::BTreeMap<String, String> =
+                old.iter().filter(|(k, _)| k.starts_with(pre) || *k == "now_playing" || *k == "radio").map(|(k, v)| (k.clone(), v.clone())).collect();
+            let creds = kv.iter().any(|(k, v)| k.starts_with(pre) && !v.trim().is_empty());
+            kv.entry("now_playing".into()).or_insert_with(|| "true".into());
+            kv.entry("radio".into()).or_insert_with(|| "false".into());
+            if !(was_on && creds) && !self.disabled_plugins.iter().any(|x| x == id) {
+                self.disabled_plugins.push(id.to_string());
+            }
+            self.plugin_settings.insert(id.to_string(), kv);
+        }
+    }
+
+    /// Plugins que hacen peticiones a servicios y no piden credenciales: desactivados la primera
+    /// vez que se ven (después manda lo que elija el usuario). La marca `_seen` en sus ajustes
+    /// evita volver a desactivarlos.
+    fn off_by_default(&mut self) {
+        for id in ["misc_musicbrainz"] {
+            if self.plugin_settings.contains_key(id) {
+                continue;
+            }
+            if !self.disabled_plugins.iter().any(|x| x == id) {
+                self.disabled_plugins.push(id.to_string());
+            }
+            self.plugin_settings.insert(id.to_string(), [("_seen".to_string(), "1".to_string())].into_iter().collect());
         }
     }
 
@@ -368,5 +443,34 @@ mod tests {
         let e: Config = toml::from_str("volume = 0.5\n").unwrap();
         assert_eq!(e.volume, 0.5);
         assert_eq!(e.output, "out_cpal");
+    }
+
+    /// `misc_scrobble` → `misc_lastfm` + `misc_listenbrainz` (15-12-2026).
+    #[test]
+    fn scrobble_split() {
+        // Sin nada: los dos desactivados.
+        let mut c = Config::default();
+        c.migrate_scrobble();
+        assert!(c.disabled_plugins.iter().any(|x| x == "misc_lastfm") && c.disabled_plugins.iter().any(|x| x == "misc_listenbrainz"));
+        // Activo con token de ListenBrainz: ese sigue activo, con su token y sin claves ajenas.
+        let mut c: Config = toml::from_str("[plugin_settings.misc_scrobble]\nlb_token = \"T\"\nradio = \"true\"\n").unwrap();
+        c.migrate_scrobble();
+        assert!(!c.disabled_plugins.iter().any(|x| x == "misc_listenbrainz"));
+        assert!(c.disabled_plugins.iter().any(|x| x == "misc_lastfm"));
+        let lb = &c.plugin_settings["misc_listenbrainz"];
+        assert_eq!(lb.get("lb_token").map(String::as_str), Some("T"));
+        assert_eq!(lb.get("radio").map(String::as_str), Some("true"));
+        assert!(!c.plugin_settings["misc_lastfm"].contains_key("lb_token"));
+        assert!(!c.plugin_settings.contains_key("misc_scrobble"));
+        // Una vez migrado no se repite: el usuario puede activar el plugin.
+        c.disabled_plugins.clear();
+        let t = toml::to_string_pretty(&c).unwrap();
+        let mut d: Config = toml::from_str(&t).unwrap();
+        d.migrate_scrobble();
+        assert!(d.disabled_plugins.is_empty());
+        // Desactivado: los dos desactivados aunque hubiera credenciales.
+        let mut c: Config = toml::from_str("disabled_plugins = [\"misc_scrobble\"]\n[plugin_settings.misc_scrobble]\nlb_token = \"T\"\n").unwrap();
+        c.migrate_scrobble();
+        assert!(c.disabled_plugins.iter().any(|x| x == "misc_listenbrainz") && !c.disabled_plugins.iter().any(|x| x == "misc_scrobble"));
     }
 }

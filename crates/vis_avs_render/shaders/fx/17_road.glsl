@@ -47,23 +47,78 @@ float rel_x(float travel, float z) {
     return road_x(travel + z) - road_x(travel) - z * road_x1(travel) - LANE;
 }
 
+// ---- Hora del día (`a.clock.x`, hora local del sistema): altura del sol (−1…1, 0 = horizonte
+// a las 7 y a las 19 h), luz ambiente (0,12 de noche … 1 de día), noche (0…1) y atardecer.
+float sun_elev() {
+    return sin((a.clock.x - 7.0) / 24.0 * TAU * 1.0);
+}
+
+float night_k() {
+    return 1.0 - smoothstep(-0.18, 0.05, sun_elev());
+}
+
+float dusk_k() {
+    float e = sun_elev();
+    return exp(-e * e * 28.0);
+}
+
+// De noche no es negro: la luna da una luz fría y tenue.
+float ambient() {
+    return mix(1.0, 0.24, night_k());
+}
+
+vec3 moon_tint() {
+    return mix(vec3(1.0), vec3(0.62, 0.74, 1.05), night_k());
+}
+
+// Amanecer (mañana) frente a atardecer (tarde): tonos más rosados y fríos al salir el sol.
+float dawn_k() {
+    return step(a.clock.x, 12.0);
+}
+
 vec3 scenery(vec2 su, vec2 asp, float travel, float t) {
     float yaw = atan(road_x1(travel));
+    float elev = sun_elev();
+    float nk = night_k();
+    float dk = dusk_k();
     vec3 c;
     if (su.y < HZ) {
         float y = (HZ - su.y) / HZ;
-        c = mix(vec3(1.0, 0.55, 0.3), vec3(0.15, 0.12, 0.35), pow(y, 0.7));
+        // Cielo: día (azul), atardecer (naranja y violeta) y noche (azul marino).
+        vec3 day = mix(vec3(0.72, 0.84, 0.95), vec3(0.28, 0.5, 0.88), pow(y, 0.6));
+        vec3 dusk = mix(vec3(1.0, 0.55, 0.3), vec3(0.15, 0.12, 0.35), pow(y, 0.7));
+        vec3 dawn = mix(vec3(1.0, 0.72, 0.62), vec3(0.32, 0.38, 0.62), pow(y, 0.7));
+        dusk = mix(dusk, dawn, dawn_k());
+        vec3 night = mix(vec3(0.07, 0.08, 0.16), vec3(0.01, 0.015, 0.05), pow(y, 0.5));
+        c = mix(day, dusk, dk);
+        c = mix(c, night, nk);
         // El cielo y lo lejano giran con el rumbo.
         float sx = su.x + yaw * 0.9;
-        vec2 sun = vec2(0.62, HZ - 0.07);
-        float sd = length((vec2(fract(sx * 0.5) * 2.0, su.y) - sun) * asp);
-        c += vec3(1.0, 0.75, 0.4) * ((1.0 - smoothstep(0.065, 0.07, sd)) + exp(-sd * 7.0) * 0.6);
+        vec2 cel = vec2(fract(sx * 0.5) * 2.0, su.y);
+        // Sol (sube con la hora) o, de noche, luna y estrellas.
+        vec2 sun = vec2(0.62, HZ - 0.07 - 0.3 * max(elev, 0.0));
+        float sd = length((cel - sun) * asp);
+        vec3 sunc = mix(vec3(1.0, 0.95, 0.85), vec3(1.0, 0.75, 0.4), dk);
+        c += sunc * ((1.0 - smoothstep(0.065, 0.07, sd)) + exp(-sd * 7.0) * 0.6) * (1.0 - nk);
+        vec2 moon = vec2(0.35, HZ - 0.22);
+        float md = length((cel - moon) * asp);
+        float crescent = (1.0 - smoothstep(0.045, 0.05, md)) * smoothstep(0.035, 0.05, length((cel - moon - vec2(0.012, -0.008)) * asp));
+        c += vec3(0.95, 0.93, 0.82) * (crescent * 1.2 + exp(-md * 9.0) * 0.22) * nk;
+        // Estrellas: un punto pequeño y suave en algunas celdas (no la celda entera).
+        vec2 sgc = cel * vec2(160.0, 90.0);
+        vec2 sg = floor(sgc);
+        vec2 sp = vec2(hash(sg + 3.1), hash(sg + 5.7)) * 0.6 + 0.2;
+        float sdot = length((fract(sgc) - sp) * vec2(1.0, 0.56)) / 0.14;
+        float st = step(0.975, hash(sg)) * exp(-sdot * sdot) * (0.6 + 0.4 * sin(t * 3.0 + hash(sg + 7.0) * 40.0));
+        c += vec3(0.9, 0.92, 1.0) * st * nk * smoothstep(0.05, 0.4, y);
         float cl = smoothstep(0.55, 0.9, hills(sx * 3.0 + t * 0.01, 2.0, 0.0) * hills(su.y * 5.0, 3.0, 1.0));
-        c = mix(c, vec3(1.0, 0.7, 0.6), cl * 0.35 * y);
+        c = mix(c, mix(vec3(1.0, 0.7, 0.6), vec3(1.0), 1.0 - dk) * ambient(), cl * 0.35 * y);
         float m1 = HZ - 0.15 * hills(sx, 5.0, 1.0);
         float m2 = HZ - 0.07 * hills(sx * 1.3, 9.0, 4.0) - 0.04 * spec_f(fract(sx * 0.5));
-        c = mix(c, vec3(0.5, 0.33, 0.45), step(m1, su.y) * 0.85);
-        c = mix(c, vec3(0.22, 0.14, 0.25), step(m2, su.y));
+        vec3 far = mix(mix(vec3(0.55, 0.62, 0.75), vec3(0.5, 0.33, 0.45), dk), vec3(0.06, 0.06, 0.1), nk);
+        vec3 near = mix(mix(vec3(0.3, 0.4, 0.35), vec3(0.22, 0.14, 0.25), dk), vec3(0.02, 0.02, 0.04), nk);
+        c = mix(c, far, step(m1, su.y) * 0.85);
+        c = mix(c, near, step(m2, su.y));
         return c;
     }
     float yr = (su.y - HZ) / (1.0 - HZ);
@@ -84,8 +139,14 @@ vec3 scenery(vec2 su, vec2 asp, float travel, float t) {
     float dash = step(0.45, fract(zw / 3.0));
     c = mix(c, vec3(0.95), fill(abs(x) - 0.03, px) * dash);
     // Niebla de distancia.
-    c = mix(c, vec3(0.75, 0.5, 0.45), smoothstep(8.0, 60.0, z) * 0.85);
-    return c;
+    // Luz ambiente y, de noche, faros: cono sobre el carril y la calzada cercana.
+    float amb = ambient();
+    vec3 lit = c * amb * moon_tint();
+    float beam = exp(-max(z - 1.2, 0.0) * 0.16) * exp(-pow(max(abs(xw + 0.05) - 0.5, 0.0) / (0.35 + z * 0.08), 2.0));
+    lit += c * vec3(1.0, 0.92, 0.75) * beam * 1.25 * night_k();
+    // Niebla de distancia (color del horizonte según la hora).
+    vec3 fogc = mix(mix(vec3(0.72, 0.8, 0.88), vec3(0.75, 0.5, 0.45), dusk_k()), vec3(0.05, 0.05, 0.09), night_k());
+    return mix(lit, fogc, smoothstep(8.0, 60.0, z) * 0.85);
 }
 
 // Postes y cipreses de la cuneta (de lejos a cerca, delante de la calzada).
@@ -108,13 +169,18 @@ vec3 roadside(vec3 c, vec2 su, vec2 asp, float travel) {
                 float sx = 0.5 + xw / (asp.x * z * 0.9);
                 vec2 d = (su - vec2(sx, row)) * vec2(asp.x, 1.0);
                 float fog = smoothstep(8.0, 60.0, z) * 0.85;
+                // Luz: ambiente y, de noche, lo que alcanzan los faros.
+                vec3 lk = ambient() * moon_tint() + night_k() * exp(-z * 0.11) * 0.95;
+                vec3 fogc = mix(mix(vec3(0.72, 0.8, 0.88), vec3(0.75, 0.5, 0.45), dusk_k()), vec3(0.05, 0.05, 0.09), night_k());
                 if (k == 0) {
                     // Poste blanco con reflectante.
                     float post = sd_box(d, vec2(0.0, -sc * 0.45), vec2(sc * 0.035, sc * 0.45), 0.0);
-                    vec3 pc = mix(vec3(0.85), vec3(0.75, 0.5, 0.45), fog);
+                    vec3 pc = mix(vec3(0.85) * lk, fogc, fog);
                     c = mix(c, pc, fill(post, px));
                     float refl = sd_box(d, vec2(0.0, -sc * 0.78), vec2(sc * 0.03, sc * 0.06), 0.0);
-                    c = mix(c, mix(vec3(1.0, 0.55, 0.1) * (0.8 + 0.6 * spec_f(0.5)), vec3(0.75, 0.5, 0.45), fog), fill(refl, px));
+                    // El reflectante brilla más de noche (devuelve la luz de los faros).
+                    vec3 rc0 = vec3(1.0, 0.55, 0.1) * (0.8 + 0.6 * spec_f(0.5)) * (1.0 + night_k() * 0.8);
+                    c = mix(c, mix(rc0, fogc, fog * (1.0 - night_k() * 0.6)), fill(refl, px));
                 } else {
                     // Ciprés.
                     float h = sc * (2.6 + 0.8 * hash(vec2(floor((travel + z) / spacing), side + 3.0)));
@@ -122,11 +188,142 @@ vec3 roadside(vec3 c, vec2 su, vec2 asp, float travel) {
                     float wdt = sc * 0.42 * sin(PI * pow(yy, 0.8)) + sc * 0.02;
                     float tree = max(abs(d.x) - wdt, max(d.y, -d.y - h));
                     vec3 tc = mix(vec3(0.06, 0.16, 0.06), vec3(0.2, 0.3, 0.1), smoothstep(-wdt, wdt, d.x));
-                    c = mix(c, mix(tc, vec3(0.7, 0.48, 0.45), fog), fill(tree, px));
+                    c = mix(c, mix(tc * lk, fogc, fog), fill(tree, px));
                 }
             }
         }
     }
+    return c;
+}
+
+// ---- Colgante del retrovisor: placa con la bandera de España y el toro negro.
+// Silueta del toro de la pegatina (bandera con toro embistiendo), calcada del dibujo de
+// referencia y simplificada a un polígono. Coordenadas de la placa: x −1…1, y −0,75…0,75
+// (arriba +).
+const int BULL_N = 197;
+const vec2 BULL[197] = vec2[](
+    vec2(0.077, 0.674), vec2(0.092, 0.669), vec2(0.069, 0.656), vec2(0.042, 0.624),
+    vec2(0.042, 0.579), vec2(0.074, 0.540), vec2(0.145, 0.511), vec2(0.164, 0.511),
+    vec2(0.227, 0.537), vec2(0.303, 0.526), vec2(0.338, 0.540), vec2(0.414, 0.540),
+    vec2(0.454, 0.529), vec2(0.478, 0.511), vec2(0.525, 0.513), vec2(0.575, 0.537),
+    vec2(0.599, 0.569), vec2(0.596, 0.613), vec2(0.567, 0.661), vec2(0.596, 0.648),
+    vec2(0.631, 0.616), vec2(0.646, 0.582), vec2(0.641, 0.540), vec2(0.612, 0.500),
+    vec2(0.533, 0.445), vec2(0.583, 0.421), vec2(0.551, 0.387), vec2(0.517, 0.379),
+    vec2(0.544, 0.328), vec2(0.565, 0.249), vec2(0.567, 0.168), vec2(0.599, 0.051),
+    vec2(0.596, -0.057), vec2(0.628, -0.096), vec2(0.660, -0.204), vec2(0.673, -0.228),
+    vec2(0.710, -0.263), vec2(0.734, -0.334), vec2(0.757, -0.358), vec2(0.805, -0.379),
+    vec2(0.831, -0.410), vec2(0.871, -0.431), vec2(0.910, -0.484), vec2(0.894, -0.495),
+    vec2(0.863, -0.492), vec2(0.847, -0.500), vec2(0.802, -0.489), vec2(0.792, -0.482),
+    vec2(0.786, -0.450), vec2(0.776, -0.437), vec2(0.757, -0.431), vec2(0.699, -0.368),
+    vec2(0.625, -0.323), vec2(0.609, -0.286), vec2(0.594, -0.270), vec2(0.551, -0.252),
+    vec2(0.541, -0.292), vec2(0.512, -0.318), vec2(0.449, -0.307), vec2(0.404, -0.310),
+    vec2(0.364, -0.299), vec2(0.361, -0.326), vec2(0.375, -0.355), vec2(0.409, -0.392),
+    vec2(0.422, -0.437), vec2(0.536, -0.521), vec2(0.578, -0.563), vec2(0.575, -0.574),
+    vec2(0.528, -0.584), vec2(0.472, -0.574), vec2(0.443, -0.532), vec2(0.420, -0.529),
+    vec2(0.412, -0.495), vec2(0.385, -0.466), vec2(0.327, -0.439), vec2(0.303, -0.400),
+    vec2(0.195, -0.336), vec2(0.082, -0.350), vec2(-0.024, -0.334), vec2(-0.037, -0.352),
+    vec2(0.000, -0.397), vec2(-0.008, -0.421), vec2(-0.174, -0.476), vec2(-0.174, -0.492),
+    vec2(-0.158, -0.508), vec2(-0.084, -0.534), vec2(-0.069, -0.561), vec2(-0.042, -0.574),
+    vec2(0.005, -0.632), vec2(0.003, -0.648), vec2(-0.077, -0.648), vec2(-0.084, -0.642),
+    vec2(-0.090, -0.613), vec2(-0.145, -0.584), vec2(-0.179, -0.545), vec2(-0.203, -0.529),
+    vec2(-0.266, -0.513), vec2(-0.282, -0.500), vec2(-0.274, -0.466), vec2(-0.232, -0.442),
+    vec2(-0.195, -0.402), vec2(-0.201, -0.384), vec2(-0.219, -0.365), vec2(-0.251, -0.352),
+    vec2(-0.340, -0.344), vec2(-0.435, -0.352), vec2(-0.464, -0.336), vec2(-0.475, -0.313),
+    vec2(-0.509, -0.313), vec2(-0.573, -0.321), vec2(-0.662, -0.350), vec2(-0.691, -0.381),
+    vec2(-0.731, -0.402), vec2(-0.768, -0.439), vec2(-0.784, -0.487), vec2(-0.807, -0.508),
+    vec2(-0.807, -0.550), vec2(-0.815, -0.569), vec2(-0.852, -0.574), vec2(-0.876, -0.566),
+    vec2(-0.905, -0.577), vec2(-0.913, -0.563), vec2(-0.894, -0.521), vec2(-0.868, -0.489),
+    vec2(-0.858, -0.455), vec2(-0.823, -0.439), vec2(-0.778, -0.397), vec2(-0.744, -0.328),
+    vec2(-0.734, -0.281), vec2(-0.718, -0.268), vec2(-0.681, -0.257), vec2(-0.644, -0.199),
+    vec2(-0.586, -0.152), vec2(-0.551, -0.096), vec2(-0.509, -0.070), vec2(-0.472, -0.059),
+    vec2(-0.446, -0.038), vec2(-0.443, -0.028), vec2(-0.454, -0.015), vec2(-0.515, 0.020),
+    vec2(-0.546, 0.051), vec2(-0.554, 0.099), vec2(-0.541, 0.131), vec2(-0.517, 0.152),
+    vec2(-0.478, 0.165), vec2(-0.340, 0.175), vec2(-0.314, 0.189), vec2(-0.306, 0.202),
+    vec2(-0.309, 0.220), vec2(-0.332, 0.241), vec2(-0.435, 0.273), vec2(-0.470, 0.302),
+    vec2(-0.475, 0.339), vec2(-0.464, 0.368), vec2(-0.449, 0.373), vec2(-0.446, 0.392),
+    vec2(-0.430, 0.379), vec2(-0.422, 0.387), vec2(-0.430, 0.416), vec2(-0.454, 0.442),
+    vec2(-0.422, 0.439), vec2(-0.393, 0.423), vec2(-0.375, 0.389), vec2(-0.385, 0.328),
+    vec2(-0.369, 0.321), vec2(-0.369, 0.334), vec2(-0.361, 0.331), vec2(-0.327, 0.281),
+    vec2(-0.314, 0.294), vec2(-0.298, 0.260), vec2(-0.282, 0.268), vec2(-0.264, 0.207),
+    vec2(-0.277, 0.165), vec2(-0.309, 0.144), vec2(-0.459, 0.139), vec2(-0.488, 0.128),
+    vec2(-0.507, 0.109), vec2(-0.512, 0.075), vec2(-0.488, 0.046), vec2(-0.385, -0.004),
+    vec2(-0.259, 0.049), vec2(-0.135, 0.075), vec2(0.013, 0.178), vec2(0.095, 0.210),
+    vec2(0.119, 0.234), vec2(0.166, 0.299), vec2(0.174, 0.342), vec2(0.142, 0.400),
+    vec2(0.092, 0.405), vec2(0.055, 0.429), vec2(0.050, 0.442), vec2(0.087, 0.460),
+    vec2(0.026, 0.511), vec2(0.000, 0.571), vec2(0.000, 0.603), vec2(0.016, 0.640),
+    vec2(0.037, 0.661)
+);
+
+// Distancia con signo al polígono (negativa dentro).
+float bull(vec2 p) {
+    if (p.y > 0.7 || p.y < -0.72 || abs(p.x) > 0.96) {
+        return 0.05;
+    }
+    float d = dot(p - BULL[0], p - BULL[0]);
+    float s = 1.0;
+    int j = BULL_N - 1;
+    for (int i = 0; i < BULL_N; i++) {
+        vec2 vi = BULL[i];
+        vec2 vj = BULL[j];
+        vec2 e = vj - vi;
+        vec2 w = p - vi;
+        vec2 b = w - e * clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+        d = min(d, dot(b, b));
+        bool c1 = p.y >= vi.y;
+        bool c2 = p.y < vj.y;
+        bool c3 = e.x * w.y > e.y * w.x;
+        if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) {
+            s = -s;
+        }
+        j = i;
+    }
+    return s * sqrt(d);
+}
+
+// Dibuja el colgante. pivot = punto de cuelgue (unidades qa); vaivén según la curva y el ritmo.
+vec3 pendant(vec3 c, vec2 qa, vec2 pivot, float steer, float t, float px) {
+    // En curva la inercia lo echa hacia fuera; los golpes del ritmo y los baches lo balancean.
+    float th = clamp(-steer * 0.3, -0.55, 0.55)
+             + (0.07 + 0.12 * a.band.w) * sin(t * 2.7 + 0.6 * sin(t * 0.83))
+             + 0.05 * a.band.x * sin(t * 6.1);
+    float tw = 0.75 * sin(t * 0.7 + 0.4 * steer) + 0.25 * sin(t * 1.9);    // giro sobre el cordón
+    float xs = cos(tw);
+    const float L = 0.13;      // del brazo del retrovisor, por delante del espejo      // cordón
+    const float HY = 0.065;    // media altura de la placa (4:3)
+    vec2 l = rot(qa - pivot, th);
+    // Cordón trenzado rojo y gualda, con su nudo.
+    if (l.y > -0.004 && l.y < L + 0.004) {
+        float cd = abs(l.x) - 0.0016;
+        vec3 cc = mix(vec3(0.75, 0.05, 0.08), vec3(1.0, 0.78, 0.1), step(0.5, fract(l.y * 260.0 + l.x * 400.0)));
+        c = mix(c, cc * 0.9, fill(cd, px * 0.8));
+    }
+    // Lazo atado al brazo del retrovisor y nudo sobre la placa.
+    vec2 lp = qa - pivot;
+    c = mix(c, vec3(0.75, 0.05, 0.08), fill(abs(length(lp * vec2(1.0, 1.8)) - 0.011) - 0.0016, px * 0.8));
+    c = mix(c, vec3(0.8, 0.62, 0.2), fill(length(l - vec2(0.0, L - 0.002)) - 0.004, px));
+    // Placa: ancho aparente según el giro (las dos caras iguales, en espejo).
+    vec2 pl = (l - vec2(0.0, L + HY)) / HY;
+    float w = max(abs(xs), 0.06);
+    vec2 pp = vec2(pl.x / w * sign(xs + 1e-4), -pl.y);
+    float pxp = px / HY;
+    float box = sd_box(pp, vec2(0.0), vec2(1.333, 1.0), 0.08) * min(w, 1.0);
+    if (box > pxp * 2.0) {
+        return c;
+    }
+    // Rojo, gualda (doble), rojo; el toro encima.
+    vec3 f = abs(pp.y) < 0.5 ? vec3(0.96, 0.74, 0.08) : vec3(0.78, 0.06, 0.1);
+    float bd = bull(pp / 1.333) * 1.333;
+    f = mix(f, vec3(0.02), fill(bd, pxp / w));
+    // Brillo plastificado y luz según hacia dónde mira.
+    float shade = 0.72 + 0.28 * abs(xs) + 0.12 * xs * pp.x * 0.3;
+    f *= shade * (ambient() * moon_tint() + vec3(0.18, 0.2, 0.26) * night_k());
+    f += vec3(1.0, 0.9, 0.8) * pow(max(1.0 - abs(pp.x * 0.6 + pp.y * 0.8 - 0.4 * sin(tw)) * 2.2, 0.0), 6.0) * 0.16;
+    // Canto y sombra.
+    c = mix(c, c * 0.55, fill(sd_box(pp - vec2(0.06, -0.08), vec2(0.0), vec2(1.333, 1.0), 0.08) * min(w, 1.0), pxp * 3.0) * 0.5);
+    c = mix(c, vec3(0.92, 0.9, 0.85), fill(box - 0.03, pxp));
+    c = mix(c, f, fill(box + 0.03, pxp));
+    // Ojal metálico arriba.
+    c = mix(c, vec3(0.85, 0.7, 0.3), fill(abs(length(l - vec2(0.0, L + 0.006)) - 0.003) - 0.001, px));
     return c;
 }
 
@@ -148,7 +345,7 @@ void main() {
         float k = (q.y - hood) * 12.0;
         vec3 hc = mix(vec3(0.55, 0.06, 0.06), vec3(0.2, 0.02, 0.03), clamp(k, 0.0, 1.0));
         hc += vec3(1.0, 0.6, 0.4) * exp(-k * 6.0) * 0.5 + vec3(1.0, 0.8, 0.6) * pow(max(1.0 - abs(q.x - 0.62) * 6.0, 0.0), 4.0) * 0.25;
-        c = hc;
+        c = hc * mix(0.25, 1.0, ambient() * 1.0 / 1.0) + vec3(1.0, 0.9, 0.7) * exp(-k * 10.0) * 0.08 * night_k();
     }
     // ---- Salpicadero.
     float dash_y = 0.7 + 0.025 * sin((q.x - 0.5) * PI);
@@ -157,6 +354,12 @@ void main() {
         vec3 dc = mix(vec3(0.11, 0.1, 0.11), vec3(0.04, 0.04, 0.045), smoothstep(0.0, 0.12, k));
         dc += vec3(0.9, 0.6, 0.4) * exp(-k * 160.0) * 0.18;
         dc *= 0.95 + 0.05 * hash(floor(qa * 300.0));
+        // Luz interior de ambiente: tira LED tenue bajo el borde del salpicadero y un halo
+        // cálido hacia la consola, más presente cuanto más de noche.
+        float nk = night_k();
+        float strip = exp(-abs(k - 0.012) * 260.0);
+        dc += vec3(0.25, 0.55, 0.9) * strip * 0.35 * nk;
+        dc += vec3(0.9, 0.55, 0.3) * exp(-length((q - vec2(0.71, 0.86)) * vec2(1.3, 2.0)) * 6.0) * 0.07 * nk;
         c = dc;
     }
     // Rejillas de ventilación.
@@ -311,11 +514,23 @@ void main() {
     vec2 mc = vec2(0.5, 0.1) * asp;
     float mirror = sd_box(qa, mc, vec2(0.13, 0.035), 0.02);
     vec2 ml = (qa - mc) / vec2(0.13, 0.035);
+    // Lo que se ve detrás: cielo, montes y la carretera que queda atrás, que se curva al revés
+    // que el volante (espejo) y se desplaza con el giro.
+    float myaw = atan(road_x1(travel - 6.0)) - atan(road_x1(travel));
     vec3 mv = mix(vec3(0.85, 0.45, 0.35), vec3(0.3, 0.2, 0.35), ml.y * 0.5 + 0.5);
-    mv = mix(mv, vec3(0.15, 0.14, 0.16), step(0.2, ml.y) * step(abs(ml.x - 0.1), (ml.y - 0.2) * 0.9));
+    mv = mix(mix(vec3(0.62, 0.76, 0.92), vec3(0.4, 0.55, 0.85), ml.y * 0.5 + 0.5), mv, dusk_k());
+    mv = mix(mv, vec3(0.04, 0.05, 0.1), night_k());
+    float mh = 0.15 - 0.25 * hills(ml.x * 0.6 - myaw * 2.0, 3.0, 2.0);
+    mv = mix(mv, mix(mix(vec3(0.35, 0.45, 0.4), vec3(0.32, 0.2, 0.3), dusk_k()), vec3(0.03, 0.03, 0.05), night_k()), step(mh, ml.y));
+    float dy = max(ml.y - 0.2, 0.0);
+    float mrc = 0.1 - steer * 0.35 * dy * dy * 1.6 + myaw * 0.8 * (1.0 - dy);
+    float road = step(0.2, ml.y) * step(abs(ml.x - mrc), dy * 0.9 + 0.02);
+    mv = mix(mv, vec3(0.15, 0.14, 0.16), road);
+    mv = mix(mv, vec3(0.85), road * step(abs(ml.x - mrc), 0.012 + dy * 0.02) * step(0.5, fract(dy * 6.0 + travel * 0.5)));
     c = mix(c, vec3(0.05), fill(mirror - 0.006, px));
     c = mix(c, mv, fill(mirror, px));
     c = mix(c, vec3(0.05), fill(sd_box(qa, mc + vec2(0.0, -0.045), vec2(0.008, 0.012), 0.0), px));
-    c = title_overlay2(c, vec2(0.5, 0.235), 0.14, vec3(1.0, 0.85, 0.7), vec3(1.0));
+    c = pendant(c, qa, mc + vec2(0.0, -0.043), steer, t, px);
+    c = title_overlay2(c, vec2(0.5, 0.44), 0.14, vec3(1.0, 0.85, 0.7), vec3(1.0));
     color = vec4(c, 1.0);
 }

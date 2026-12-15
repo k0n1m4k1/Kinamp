@@ -4,7 +4,9 @@
 [LICENSE](LICENSE)). This file credits the third-party code, skins and data that ship with it,
 which keep their own licenses, and states the origin and ownership of the trademarks mentioned in
 the documentation. Kinamp is a European, free and open-source project, not affiliated with any of
-them.*
+them. **WINAMP and NULLSOFT** (names and logos) are trademarks of their owner, currently the
+Winamp group of Llama Group SA (Belgium); Kinamp is not Winamp, is not endorsed by its owners,
+and only mentions Winamp to describe compatibility with its classic skins and plugins.*
 
 Kinamp es un proyecto europeo (España), gratuito y de código abierto. Su código propio se
 distribuye bajo la [GNU Affero General Public License](LICENSE), versión 3 o posterior
@@ -60,16 +62,20 @@ logotipos y los contenidos son de sus emisoras.
 Servicios en línea que Kinamp puede consultar, cada uno con sus propias condiciones:
 [LRCLIB](https://lrclib.net) (letras), [gnudb](https://gnudb.org) (títulos de CD),
 [AudD](https://audd.io), [Last.fm](https://www.last.fm), [ListenBrainz](https://listenbrainz.org)
-y Spotify. El manual detalla [qué se envía y cuándo](docs/manual.md#privacidad-y-conexiones).
+y Spotify. El manual detalla [qué se envía y cuándo](docs/manual.es.md#privacidad-y-conexiones).
 
 ## Marcas
 
 Las marcas se citan solo para describir compatibilidad o para comparar funciones. Kinamp no
-está afiliado a ninguno de sus titulares, ni patrocinado o avalado por ellos.
+está afiliado a ninguno de sus titulares, ni patrocinado o avalado por ellos. En particular,
+**Kinamp no es Winamp ni un producto de Nullsoft**: es un homenaje sin ánimo de lucro (no se vende,
+no lleva publicidad ni genera ingresos), no usa sus logotipos ni su código, y cita
+Winamp para indicar que lee sus skins clásicos (`.wsz`) y sus formatos de visualización.
 
 | Marca | Origen y titular |
 |---|---|
-| Winamp | reproductor creado por Nullsoft (EE. UU., 1997); marca de Winamp Group SA, del grupo Llama Group (Bruselas, Bélgica) |
+| **WINAMP** (nombre y logotipos) | reproductor creado por Nullsoft (EE. UU., 1997); marca de Winamp Group SA, del grupo Llama Group (Bruselas, Bélgica) |
+| **NULLSOFT** (nombre y logotipo) | empresa creadora de Winamp (1997), comprada por AOL en 1999; la marca pasó con Winamp a Radionomy (2014) y hoy es del grupo Llama Group |
 | SHOUTcast | sistema de emisión por Internet creado por Nullsoft (1998); marca de su titular actual (shoutcast.com) |
 | AVS, MilkDrop | visualizadores de Winamp, de Nullsoft; MilkDrop es obra de Ryan Geiss |
 | Icecast, Ogg, Vorbis, Opus, FLAC | proyectos de la Xiph.Org Foundation (EE. UU.) |

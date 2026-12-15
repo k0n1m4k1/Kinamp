@@ -249,6 +249,11 @@ def main():
         shutil.copy2(out_dir / f"{b}{exe}", app / "plugins" / f"{b}{exe}")
     shutil.copytree(ROOT / "skins", app / "skins")
     shutil.copytree(ROOT / "data", app / "data")
+    # Paquetes de idioma externos (el inglés va incrustado en el ejecutable).
+    (app / "lang").mkdir()
+    for f in sorted((ROOT / "crates" / "kinamp-app" / "lang").glob("*.toml")):
+        if f.name != "en.toml":
+            shutil.copy2(f, app / "lang" / f.name)
     lic = licenses(pkgs)
     nl = "\r\n" if WIN else "\n"
     (app / "THIRD-PARTY-LICENSES.txt").write_text(lic.replace("\n", nl), encoding="utf-8-sig" if WIN else "utf-8")

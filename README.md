@@ -3,178 +3,187 @@
 [![CI](https://github.com/k0n1m4k1/Kinamp/actions/workflows/ci.yml/badge.svg)](https://github.com/k0n1m4k1/Kinamp/actions/workflows/ci.yml)
 [![Release](https://github.com/k0n1m4k1/Kinamp/actions/workflows/release.yml/badge.svg)](https://github.com/k0n1m4k1/Kinamp/actions/workflows/release.yml)
 [![Pages](https://github.com/k0n1m4k1/Kinamp/actions/workflows/pages.yml/badge.svg)](https://k0n1m4k1.github.io/Kinamp/)
-[![Última versión](https://img.shields.io/github/v/release/k0n1m4k1/Kinamp?label=versi%C3%B3n)](https://github.com/k0n1m4k1/Kinamp/releases/latest)
-[![Licencia](https://img.shields.io/badge/licencia-AGPL--3.0--or--later-blue)](#licencia)
+[![Latest release](https://img.shields.io/github/v/release/k0n1m4k1/Kinamp?label=release)](https://github.com/k0n1m4k1/Kinamp/releases/latest)
+[![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](#license)
 
-**Castellano** · [English](README.en.md)
+**English** · [Castellano](README.es.md)
 
-**[Web](https://k0n1m4k1.github.io/Kinamp/es/)** · **[Manual](docs/manual.md)** ·
-**[Descargas](https://github.com/k0n1m4k1/Kinamp/releases/latest)** ·
-[Notas técnicas](docs/tecnico.md) · [Avisos y marcas](NOTICE.md)
+**[Website](https://k0n1m4k1.github.io/Kinamp/)** · **[Manual](docs/manual.md)** ·
+**[Downloads](https://github.com/k0n1m4k1/Kinamp/releases/latest)** ·
+[Technical notes (Spanish)](docs/tecnico.md) · [Notices and trademarks (Spanish)](NOTICE.md)
 
-**Reproductor de audio nativo, escrito en Rust, con el aspecto y los skins del Winamp clásico.**
-Ecualizador paramétrico FIR, visualizaciones en GPU, letras sincronizadas, radio por Internet con
-más de 62 000 emisoras, Spotify, radio FM con RTL-SDR y un sistema de plugins en el que lo que no
-se usa no se carga. Libre y gratuito, para **Windows** y **Linux**; **macOS** en fase experimental.
+**A native audio player written in Rust, with the look and the skins of classic Winamp.** A
+parametric FIR equalizer, GPU visualizations, synced lyrics, Internet radio with more than 62,000
+stations, Spotify, FM radio with an RTL-SDR dongle, and a plugin system where what you do not use
+is not loaded. Free software, for **Windows** and **Linux**; **macOS** is experimental.
 
-![Kinamp: ventana principal, ecualizador, lista de reproducción y visualización AVS](docs/img/hero.png)
+![Kinamp: main window, equalizer, playlist and AVS visualization](docs/img/hero.png)
 
-## Nativo, privado y sin instalación
+> **A tribute to Winamp.** Kinamp exists because of [Winamp](https://www.winamp.com), the player
+> Nullsoft released in 1997 that defined how a generation listened to music on the PC through the
+> late '90s and the 2000s: skins, the equalizer, the playlist, AVS and MilkDrop, SHOUTcast. Kinamp
+> pays homage to that design and keeps its classic skins alive, with a new engine written from
+> scratch. It is an independent, non-commercial project, made out of love for that player: free
+> software, with no ads, no paid tiers and no revenue of any kind. It contains no Winamp code or
+> logos and is not affiliated
+> with or endorsed by its owners. **WINAMP** and **NULLSOFT** are trademarks of their owner, today
+> the Winamp group of Llama Group SA (Belgium); see [NOTICE.md](NOTICE.md#marcas).
 
-**Un reproductor nativo, con su propio motor de audio.** Kinamp no es una interfaz que abre un
-navegador por detrás (Electron/Chromium) para reproducir. Tiene su propio motor y su propia
-cadena de sonido —decodificación, ecualizador FIR, efectos y limitador—, escritos en Rust y
-compilados a código nativo. Esa decisión se nota en el consumo: mientras suena, con sus ventanas
-a la vista, ocupa unos **53 MB de memoria** y usa menos del **4 % de un núcleo**
-([cifras medidas](#consumo)).
+## Native, private and no installation
 
-**Privado por diseño.** Kinamp no recopila datos. No lleva telemetría, métricas ni cookies y no
-se actualiza solo. Tal como viene, no hace ninguna petición que usted no haya pedido: solo se
-conecta cuando reproduce una dirección o una emisora, pulsa un enlace o activa una función en
-línea. Las que consultan un servicio —letras en LRCLIB, títulos de CD en gnudb, identificar una
-canción, scrobbling— vienen desactivadas, y ninguna petición lleva identificadores suyos ni de
-su equipo. Funciona sin conexión a Internet: los ficheros locales, el ecualizador, los efectos, las visualizaciones, los skins, las letras `.lrc` y la búsqueda en el catálogo de más de 62 000 emisoras no necesitan red. El manual enumera
-[todas las conexiones, qué envían y cómo se activan](docs/manual.md#privacidad-y-conexiones).
+**A native player with its own audio engine.** Kinamp is not an interface that runs a browser
+behind the scenes (Electron/Chromium) to play music. It has its own engine and its own sound
+chain (decoding, FIR equalizer, effects and limiter), written in Rust and compiled to native
+code. That choice shows in what it uses: while playing, with its windows on screen, it takes
+about **53 MB of memory** and less than **4 % of one core** ([measured figures](#resource-use)).
 
-**Sin instalación.** Kinamp es portable: se descomprime el zip y se ejecuta, también desde un
-USB, sin permisos de administrador, sin servicios y sin tareas programadas. Guarda su
-configuración en su propia carpeta (o en la de configuración del usuario, si la suya no admite
-escritura) y no toca el registro de Windows salvo que usted le pida asociarse a los ficheros de
-audio, algo que el mismo botón deshace. Desinstalarlo es borrar la carpeta:
-[detalles en el manual](docs/manual.md#desinstalar).
+**Private by design.** Kinamp collects no data. It has no telemetry, no metrics and no cookies,
+and it does not update itself. Out of the box it makes no request you have not asked for: it only
+connects when you play an address or a station, click a link or turn on an online feature. The
+ones that query a service (lyrics on LRCLIB, CD titles on gnudb, identifying a song, scrobbling)
+are off by default, and no request carries an identifier of you or your computer. It works offline: local files, the equalizer, effects, visualizations, skins, `.lrc` lyrics and searching the bundled catalogue of over 62,000 stations need no network. The manual
+lists [every connection, what it sends and how it is enabled](docs/manual.md#privacy-and-connections).
 
-## Por qué Kinamp
+**No installation.** Kinamp is portable: unzip it and run it, from a USB stick too, with no
+administrator rights, no services and no scheduled tasks. It keeps its settings in its own
+folder (or in the user's settings folder, if its own is not writable) and does not touch the
+Windows registry unless you ask it to associate itself with audio files, which the same button
+undoes. Uninstalling it is deleting the folder:
+[details in the manual](docs/manual.md#uninstalling).
 
-- **El Winamp de siempre.** Carga los skins clásicos `.wsz` de Winamp 2, con sus ventanas
-  acoplables, el modo compacto y los atajos Z X C V B. Trae además un skin vectorial propio,
-  nítido a cualquier zoom.
-- **Sonido cuidado y medido.** Sin ecualizador, la ruta es bit a bit exacta. El ecualizador es
-  un FIR de fase lineal o mínima de hasta 131 071 taps (con 65 535, error de 0,012 dB frente al
-  prototipo analógico); hay salidas bit-perfect (WASAPI exclusivo, ALSA directo), reproducción
-  sin pausas, fundido cruzado y ReplayGain 2.0. Las cifras salen de los tests:
-  [notas técnicas](docs/tecnico.md).
-- **Todo son plugins, y los desactivados no pesan.** Formatos, salidas, efectos, visualización y
-  servicios son bibliotecas que se cargan al arrancar. Un plugin desactivado en Preferencias no
-  se carga: no ocupa memoria ni CPU.
-- **La visualización no puede tirar la música.** Los 28 efectos AVS se dibujan con Vulkan en un
-  proceso aparte; si el driver falla, el audio sigue.
-- **Software libre.** Código abierto bajo la AGPL: puede leerlo, compilarlo y cambiarlo.
+## Why Kinamp
 
-## Funciones
+- **The Winamp you remember.** It loads classic Winamp 2 `.wsz` skins, with docking windows,
+  compact mode and the Z X C V B keys. It also ships its own vector skin, sharp at any zoom.
+- **Careful, measured sound.** Without the equalizer the path is bit-exact. The equalizer is a
+  linear- or minimum-phase FIR with up to 131,071 taps (with 65,535, 0.012 dB error against the
+  analog prototype); there are bit-perfect outputs (WASAPI exclusive, ALSA direct), gapless
+  playback, crossfade and ReplayGain 2.0. The figures come from the tests:
+  [technical notes](docs/tecnico.md).
+- **Everything is a plugin, and disabled ones cost nothing.** Formats, outputs, effects,
+  visualization and services are libraries loaded at startup. A plugin disabled in Preferences is
+  not loaded: no memory, no CPU.
+- **The visualization cannot take the music down.** The 28 AVS effects are drawn with Vulkan in a
+  separate process; if the driver fails, audio keeps playing.
+- **Free software.** Open source under the AGPL: you can read it, build it and change it.
 
-| | |
-|---|---|
-| **Formatos** | MP3, FLAC, Ogg Vorbis, Opus, WAV, M4A/MP4 (AAC, ALAC), AAC, WMA (Windows), MIDI (SoundFont, GS Wavetable o puerto MIDI), módulos MOD/XM/S3M/IT y CD de audio |
-| **Skins** | clásicos de Winamp 2 (`.wsz`) y skin vectorial propio; zoom 1×–4×, suavizado Scale2x/3x y tinte de color. Miles más en el [Winamp Skin Museum](https://skins.webamp.org/) |
-| **Ecualizador** | 10 bandas rápidas y editor paramétrico (pico, shelves, paso alto/bajo, notch, paso banda), fase lineal o mínima, presets y loudness ISO 226 |
-| **Efectos (DSP)** | crossfeed bs2b, virtualizador para auriculares, ancho estéreo, compresor, reverb, realce de graves y excitador, en una cadena ordenable con limitador de seguridad al final |
-| **Visualización AVS** | 28 efectos en GPU (Vulkan) que siguen el tempo, diez de ellos al estilo MilkDrop; ventana acoplable y pantalla completa |
-| **Letras sincronizadas** | sobre la visualización, desde ficheros `.lrc` o las etiquetas, sin conexión; opcionalmente, de [LRCLIB](https://lrclib.net) |
-| **Radio por Internet** | ventana RadioCast con un catálogo incluido de 62 094 emisoras de 234 países ([Radio Browser](https://www.radio-browser.info)), búsqueda sin conexión, favoritos y comprobación; Icecast, SHOUTcast, HLS, MMS y RTSP |
-| **Spotify** | sus listas y enlaces con una cuenta Premium (librespot, cliente no oficial), a través del ecualizador y los efectos |
-| **Radio FM** | con un dongle RTL-SDR: estéreo, RDS y barrido de la banda |
-| **Grabación** | graba lo que suena o convierte a disco en FLAC o WAV, un fichero por pista con etiquetas y portada |
-| **¿Qué suena?** | identifica la canción de una emisora con [AudD](https://audd.io) (con su clave) |
-| **Scrobbling** | Last.fm y ListenBrainz, con cola sin conexión |
-| **Además** | editor de etiquetas y portadas, detección de BPM, controles multimedia del sistema (SMTC, MPRIS), aviso de cambio de pista, bandeja y barra de tareas en Windows, `kinamp-cli` |
-| **Idiomas** | español e inglés, y paquetes de idioma externos sin recompilar |
-
-Todo está explicado en el **[manual](docs/manual.md)**.
-
-## Capturas
+## Features
 
 | | |
 |---|---|
-| ![Cuatro efectos de la visualización AVS](docs/img/avs-effects.jpg) | ![Directorio de emisoras de radio](docs/img/radio.png) |
-| Visualización AVS: Carretera, Nebulosa, Canica de cristal y Fondo marino | Radio por Internet: búsqueda en el catálogo incluido |
-| ![Editor paramétrico del ecualizador](docs/img/eq-editor.png) | ![Skin clásico Ember](docs/img/skin-ember.png) |
-| Editor paramétrico del ecualizador | Un skin clásico `.wsz` (Ember, incluido, CC0) |
+| **Formats** | MP3, FLAC, Ogg Vorbis, Opus, WAV, M4A/MP4 (AAC, ALAC), AAC, WMA (Windows), MIDI (SoundFont, GS Wavetable or a MIDI port), MOD/XM/S3M/IT modules and audio CDs |
+| **Skins** | classic Winamp 2 (`.wsz`) and its own vector skin; 1×–4× zoom, Scale2x/3x smoothing and colour tint. Thousands more at the [Winamp Skin Museum](https://skins.webamp.org/) |
+| **Equalizer** | 10 quick bands and a parametric editor (peak, shelves, high/low-pass, notch, band-pass), linear or minimum phase, presets and ISO 226 loudness |
+| **Effects (DSP)** | bs2b crossfeed, headphone virtualizer, stereo width, compressor, reverb, bass enhancer and exciter, in a reorderable chain with a safety limiter at the end |
+| **AVS visualization** | 28 GPU effects (Vulkan) that follow the tempo, ten of them in the MilkDrop style; dockable window and full screen |
+| **Synced lyrics** | over the visualization, from `.lrc` files or tags, offline; optionally from [LRCLIB](https://lrclib.net) |
+| **Internet radio** | the RadioCast window, with a built-in catalog of 62,094 stations from 234 countries ([Radio Browser](https://www.radio-browser.info)), offline search, favorites and checking; Icecast, SHOUTcast, HLS, MMS and RTSP |
+| **Spotify** | your playlists and links with a Premium account (librespot, an unofficial client), through the equalizer and effects |
+| **FM radio** | with an RTL-SDR dongle: stereo, RDS and band scan |
+| **Recording** | records what is playing or converts to disk as FLAC or WAV, one file per track with tags and cover |
+| **What's playing?** | identifies the song on a station with [AudD](https://audd.io) (with your key) |
+| **Scrobbling** | Last.fm and ListenBrainz, with an offline queue |
+| **Also** | tag and cover editor, BPM detection, system media controls (SMTC, MPRIS), track change notification, tray and taskbar integration on Windows, `kinamp-cli` |
+| **Languages** | 14: Spanish, English, Catalan, Basque, Galician, French, German, Portuguese, Russian, Arabic, Hebrew, Hindi, Chinese and Japanese; more as packs, without recompiling |
 
-## Comparativa
+Everything is explained in the **[manual](docs/manual.md)**.
 
-Qué ofrece cada reproductor según su web o su README oficial, consultados el 14-12-2026. **«—»
-significa que la página consultada no lo menciona, no que el programa no lo tenga**: varios de
-ellos amplían funciones con componentes o plugins. La columna de Kinamp sale de este repositorio.
+## Screenshots
+
+| | |
+|---|---|
+| ![Four effects of the AVS visualization](docs/img/avs-effects.jpg) | ![Radio station directory](docs/img/radio.png) |
+| AVS visualization: Highway, Nebula, Glass marble and Seabed | Internet radio: searching the built-in catalog |
+| ![Parametric equalizer editor](docs/img/eq-editor.png) | ![Classic Ember skin](docs/img/skin-ember.png) |
+| Parametric equalizer editor | A classic `.wsz` skin (Ember, included, CC0) |
+| ![Highway visualization with the bull pendant](docs/img/avs-road.jpg) | ![Preferences: plugins list](docs/img/preferences.png) |
+| Highway: day, sunset and night from the system clock, with the bull pendant | Preferences: every plugin can be turned off |
+
+## Comparison
+
+What each player offers according to its official website or README, checked on 2026-12-14.
+**"—" means the page consulted does not mention it, not that the program lacks it**: several of
+them add features through components or plugins. The Kinamp column comes from this repository.
 
 | | Kinamp | [foobar2000](https://www.foobar2000.org) | [VLC](https://www.videolan.org/vlc/features.html) | [Audacious](https://audacious-media-player.org) | [AIMP](https://www.aimp.ru/?do=features) | [Soranix](https://github.com/mixooo/Soranix) |
 |---|---|---|---|---|---|---|
-| Licencia | código abierto (AGPL-3.0) | gratuito (freeware) | código abierto | código abierto | gratuito | código abierto (MIT) |
-| Tecnología | nativo (Rust), motor de audio propio | — | — | — | — | Electron (Chromium) |
-| Sistemas | Windows, Linux; macOS experimental | Windows, macOS, Android, iOS | Windows, macOS, Linux, Android, iOS | Linux, BSD, macOS, Windows | Windows (Linux con Wine) | Windows; macOS y Linux en pruebas |
-| Skins clásicos de Winamp (`.wsz`) | sí | — | skins propios (`.vlt`; no en macOS) | sí | skins propios | sí |
-| Sin pausas y ReplayGain | sí | sí | — | — | — | — |
-| Ecualizador | paramétrico FIR, fase lineal o mínima | — | — | — | 20 bandas | 10 bandas |
-| Radio por Internet | catálogo incluido de 62 094 emisoras, búsqueda sin conexión | — | flujos de red (HTTP, MMS…) | flujos de Internet | sí, y captura a fichero | Radio Browser, búsqueda en línea |
-| Letras | sincronizadas (`.lrc`, etiquetas, LRCLIB) | — | — | sí (plugin) | — | sincronizadas (`.lrc`, LRCLIB) |
+| License | open source (AGPL-3.0) | freeware | open source | open source | free | open source (MIT) |
+| Technology | native (Rust), own audio engine | — | — | — | — | Electron (Chromium) |
+| Systems | Windows, Linux; macOS experimental | Windows, macOS, Android, iOS | Windows, macOS, Linux, Android, iOS | Linux, BSD, macOS, Windows | Windows (Linux through Wine) | Windows; macOS and Linux as test builds |
+| Classic Winamp skins (`.wsz`) | yes | — | own skins (`.vlt`; not on macOS) | yes | own skins | yes |
+| Gapless and ReplayGain | yes | yes | — | — | — | — |
+| Equalizer | parametric FIR, linear or minimum phase | — | — | — | 20 bands | 10 bands |
+| Internet radio | built-in catalog of 62,094 stations, offline search | — | network streams (HTTP, MMS…) | Internet streams | yes, and capture to file | Radio Browser, online search |
+| Lyrics | synced (`.lrc`, tags, LRCLIB) | — | — | yes (plugin) | — | synced (`.lrc`, LRCLIB) |
 | Scrobbling | Last.fm, ListenBrainz | — | — | — | Last.fm, Libre.fm, ListenBrainz | Last.fm |
-| Plugins | sí; los desactivados no se cargan | sí (componentes) | sí (extensiones) | sí | sí | — |
-| Visualización | 28 efectos en GPU (Vulkan), en proceso aparte | — | — | — | — | MilkDrop (Butterchurn) y 17 estilos |
-| Spotify | sí, cuenta Premium (cliente no oficial) | — | — | — | — | sí, Premium o gratuita |
-| Otros servicios de música en línea | no | — | — | — | — | YouTube Music, SoundCloud, Pandora, Plex, Navidrome |
-| Radio FM con RTL-SDR | sí | — | — | — | — | — |
-| Telemetría y actualizaciones | sin telemetría ni actualizaciones automáticas | sin telemetría | — | — | — | sin servidor propio; busca actualizaciones dos veces al día y pregunta antes de instalar |
+| Plugins | yes; disabled ones are not loaded | yes (components) | yes (extensions) | yes | yes | — |
+| Visualization | 28 GPU effects (Vulkan), in a separate process | — | — | — | — | MilkDrop (Butterchurn) and 17 looks |
+| Spotify | yes, Premium account (unofficial client) | — | — | — | — | yes, Premium or free |
+| Other online music services | no | — | — | — | — | YouTube Music, SoundCloud, Pandora, Plex, Navidrome |
+| FM radio with RTL-SDR | yes | — | — | — | — | — |
+| Telemetry and updates | no telemetry, no automatic updates | no telemetry | — | — | — | no server of its own; checks for updates twice a day and asks before installing |
 
-Lo que Kinamp **no** hace: no tiene biblioteca multimedia (trabaja con listas de reproducción), no
-reproduce vídeo, no trae YouTube Music, SoundCloud ni servidores propios como Plex o Navidrome, no
-hay versión para móviles y la de macOS no se ha probado en un Mac real.
+What Kinamp does **not** do: it has no media library (it works with playlists), it does not play
+video, it has no YouTube Music, SoundCloud or personal servers such as Plex or Navidrome, there is
+no mobile version, and the macOS build has not been tested on a real Mac.
 
-### Consumo
+### Resource use
 
-Medido por nosotros en el mismo equipo (Windows 11, Intel Core Ultra 9 288V), reproduciendo un
-fichero local durante 20 s por escenario. La CPU es el porcentaje de **un** núcleo.
+Measured by us on the same machine (Windows 11, Intel Core Ultra 9 288V), playing a local file
+for 20 s per scenario. CPU is the percentage of **one** core.
 
-| Sonando | Kinamp 1.0.0 | Soranix 1.0.347 |
+| Playing | Kinamp 1.0.0 | Soranix 1.0.347 |
 |---|---|---|
-| Con las ventanas visibles | **3,89 %** · **52,7 MB** | 21,0 % · 514 MB |
-| Minimizado | **2,03 %** · **52,7 MB** | 6,8 % · 440 MB |
+| With its windows visible | **3.89 %** · **52.7 MB** | 21.0 % · 514 MB |
+| Minimized | **2.03 %** · **52.7 MB** | 6.8 % · 440 MB |
 
-Para leer la tabla con justicia:
+To read the table fairly:
 
-- **El método no es idéntico.** Kinamp se midió el 14-12-2026 con la salida de audio nula
-  (`out_null`), es decir, sin entregar el sonido al dispositivo; Soranix, en torno al 12-12-2026,
-  en modo portable y sonando de verdad. La salida nula ahorra a Kinamp un trabajo que no hemos
-  medido, así que las cifras valen como orden de magnitud, no al decimal.
-- **Qué se suma.** En Kinamp, la CPU del proceso `kinamp` más la de su proceso de visualización,
-  y la memoria privada de `kinamp`. En Soranix, todos sus procesos, con el conjunto de trabajo
-  privado.
-- **Lo que declara Soranix.** Su README indica alrededor de un 0,5 % de un núcleo minimizado y
-  unos 260 MB con ficheros locales. Nuestra medida de su proceso principal, minimizado, fue del
-  0,9 %; el resto corresponde a los demás procesos del navegador embebido.
-- **No son el mismo tipo de programa.** Soranix reúne servicios de música en línea que Kinamp no
-  tiene, y los ofrece sobre un navegador embebido. Kinamp es un reproductor nativo: de ahí la
-  diferencia, que es de diseño y no de cuidado.
+- **The method is not identical.** Kinamp was measured on 2026-12-14 with the null audio output
+  (`out_null`), that is, without delivering sound to the device; Soranix around 2026-12-12, in
+  portable mode and actually sounding. The null output spares Kinamp some work we did not
+  measure, so take the figures as an order of magnitude, not to the decimal.
+- **What is added up.** For Kinamp, the CPU of the `kinamp` process plus its visualization
+  process, and the private memory of `kinamp`. For Soranix, all of its processes, with the
+  private working set.
+- **What Soranix states.** Its README gives about 0.5 % of one core when minimized and about
+  260 MB with local files. Our measurement of its main process alone, minimized, was 0.9 %; the
+  rest belongs to the other processes of the embedded browser.
+- **They are different kinds of program.** Soranix brings together online music services that
+  Kinamp does not have, and delivers them on an embedded browser. Kinamp is a native player: the
+  difference comes from design, not from care.
 
-Otras cifras de Kinamp en la misma sesión: en pausa, 0,78 %; parado, 0,08 % y 43,1 MB; con la
-visualización AVS, 6,39 % y 57,6 MB sonando y 0,31 % en pausa; con una lista de 500 pistas con
-carátula de 650 KB, 55,6 MB. No se ha medido ningún otro reproductor de la comparativa.
+Other Kinamp figures from the same session: paused, 0.78 %; stopped, 0.08 % and 43.1 MB; with
+the AVS visualization, 6.39 % and 57.6 MB playing and 0.31 % paused; with a 500-track playlist
+with a 650 KB cover, 55.6 MB. No other player in the comparison was measured.
 
-## Descargar
+## Download
 
-Los zips de cada versión están en **[Releases](https://github.com/k0n1m4k1/Kinamp/releases/latest)**:
+The zips for each version are in **[Releases](https://github.com/k0n1m4k1/Kinamp/releases/latest)**:
 
-| Sistema | Fichero |
+| System | File |
 |---|---|
-| Windows 10/11 x64 | `Kinamp-<versión>-win-x64.zip` |
-| Linux x64 (Ubuntu 24.04 o similar) | `Kinamp-<versión>-linux-x64.zip` |
-| macOS, Apple Silicon (experimental, sin probar) | `Kinamp-<versión>-macos-arm64.zip` |
-| macOS, Intel (experimental, sin probar) | `Kinamp-<versión>-macos-x64.zip` |
+| Windows 10/11 x64 | `Kinamp-<version>-win-x64.zip` |
+| Linux x64 (Ubuntu 24.04 or similar) | `Kinamp-<version>-linux-x64.zip` |
+| macOS, Apple Silicon (experimental, untested) | `Kinamp-<version>-macos-arm64.zip` |
+| macOS, Intel (experimental, untested) | `Kinamp-<version>-macos-x64.zip` |
 
-Descomprima y ejecute `kinamp`. Los binarios no llevan firma de código: en Windows, SmartScreen
-puede avisar la primera vez («Más información» → «Ejecutar de todas formas»). Cada versión
-incluye `SHA256SUMS.txt` y una atestación de procedencia
-(`gh attestation verify <zip> --repo k0n1m4k1/Kinamp`). La versión de macOS no incluye la
-visualización AVS ni el CD de audio. Más detalles en el [manual](docs/manual.md#instalación).
+Unzip and run `kinamp`. The binaries are not code-signed: on Windows, SmartScreen may warn the
+first time ("More info" → "Run anyway"). Each release includes `SHA256SUMS.txt` and a provenance
+attestation (`gh attestation verify <zip> --repo k0n1m4k1/Kinamp`). The macOS build does not
+include the AVS visualization or audio CDs. More details in the
+[manual](docs/manual.md#installation).
 
-## Compilar
+## Building
 
-Hace falta **Rust 1.85 o posterior** (edición 2024); está probado con Rust 1.100.1. El ejecutable
-y los plugins deben compilarse juntos, con el mismo compilador (comparten ABI).
+You need **Rust 1.85 or later** (edition 2024); it is tested with Rust 1.100.1. The executable
+and the plugins must be built together, with the same compiler (they share an ABI).
 
 **Windows 10/11**
 
-1. [Visual Studio Build Tools](https://visualstudio.microsoft.com/es/downloads/) con la carga
-   «Desarrollo para el escritorio con C++» (MSVC y Windows SDK).
-2. [rustup](https://rustup.rs) con el toolchain `stable-msvc`.
+1. [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with the "Desktop
+   development with C++" workload (MSVC and the Windows SDK).
+2. [rustup](https://rustup.rs) with the `stable-msvc` toolchain.
 
 **Linux (Ubuntu 24.04)**
 
@@ -190,50 +199,51 @@ xcode-select --install
 curl https://sh.rustup.rs -sSf | sh
 ```
 
-**Órdenes**
+**Commands**
 
 ```bash
-cargo build --workspace --release     # ejecutable y plugins en target/release
+cargo build --workspace --release     # executable and plugins in target/release
 cargo test --workspace --release      # tests
-python tools/dist.py                  # zip de distribución en dist/ (python3 en Linux y macOS)
-python tools/build_site.py _site      # web de Pages (portada y manual en HTML)
+python tools/dist.py                  # distribution zip in dist/ (python3 on Linux and macOS)
+python tools/build_site.py _site      # the Pages site (landing page and manual as HTML)
 ```
 
-`target/release/kinamp` carga los plugins de su misma carpeta. Algunos tests leen ficheros de
-`testdata/gen`, que no está en el repositorio: en local fallan sin esa carpeta, y la integración
-continua los salta (lista en [`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+`target/release/kinamp` loads the plugins from its own folder. Some tests read files from
+`testdata/gen`, which is not in the repository: locally they fail without that folder, and
+continuous integration skips them (the list is in
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
-## Contribuir
+## Contributing
 
-| Rama | Para qué |
+| Branch | Purpose |
 |---|---|
-| `develop` | trabajo diario. Los *pull requests* van contra `develop` |
-| `main` | lo publicado. Recibe los cambios de `develop` cuando están listos; de aquí sale la web |
+| `develop` | day-to-day work. Pull requests target `develop` |
+| `main` | what is published. It receives `develop` when changes are ready; the website is built from it |
 
-- La integración continua compila y prueba en Windows, Linux y macOS en cada *push* y *pull
-  request* a `develop` y `main`.
-- Las versiones las publica el mantenedor a mano: una etiqueta `v<versión>` sobre `main` (la
-  misma versión que `Cargo.toml`) hace que GitHub Actions compile los zips y los adjunte a la
-  Release.
-- Las contribuciones se aceptan bajo la misma licencia del proyecto (AGPL-3.0-or-later).
+- Continuous integration builds and tests on Windows, Linux and macOS on every push and pull
+  request to `develop` and `main`.
+- Releases are published by hand by the maintainer: a `v<version>` tag on `main` (the same
+  version as `Cargo.toml`) makes GitHub Actions build the zips and attach them to the Release.
+- Contributions are accepted under the project's license (AGPL-3.0-or-later).
 
-## Documentación
+## Documentation
 
-- [Manual de usuario](docs/manual.md) ([English](docs/manual.en.md)): instalación, atajos,
-  ventanas, radio, visualización, plugins, privacidad y solución de problemas.
-- [Notas técnicas](docs/tecnico.md): arquitectura, cadena de audio con cifras medidas y limitaciones conocidas.
-- [Avisos](NOTICE.md): código y datos de terceros, skins y marcas.
-- [Paquetes de idioma](crates/kinamp-app/lang/README.md) · [Hoja de ruta](ROADMAP.md)
+- [User manual](docs/manual.md) ([Castellano](docs/manual.es.md)): installation, shortcuts,
+  windows, radio, visualization, plugins, privacy and troubleshooting.
+- [Technical notes](docs/tecnico.md) (Spanish): architecture, audio chain with measured figures
+  and known limitations.
+- [Notices](NOTICE.md) (Spanish): third-party code and data, skins and trademarks.
+- [Language packs](crates/kinamp-app/lang/README.md) · [Roadmap](ROADMAP.md) (Spanish)
 
-## Licencia
+## License
 
-Kinamp es software libre bajo la [GNU Affero General Public License](LICENSE), versión 3 o
-posterior (`AGPL-3.0-or-later`). Puede usarlo, estudiarlo, modificarlo y redistribuirlo; si
-distribuye una versión modificada, o la ofrece como servicio en red, debe publicar su código
-bajo la misma licencia. Se ofrece sin garantía.
+Kinamp is free software under the [GNU Affero General Public License](LICENSE), version 3 or
+later (`AGPL-3.0-or-later`). You may use, study, modify and redistribute it; if you distribute a
+modified version, or offer it as a network service, you must publish its source under the same
+license. It comes with no warranty.
 
-El código de terceros, los skins `.wsz`, el catálogo de emisoras y las marcas citadas conservan
-sus propias licencias y titulares: están en [NOTICE.md](NOTICE.md). Kinamp no está afiliado a
-Winamp, Spotify, Last.fm ni a ninguna de las marcas citadas.
+Third-party code, the `.wsz` skins, the station catalog and the trademarks mentioned keep their
+own licenses and owners: see [NOTICE.md](NOTICE.md). Kinamp is not affiliated with Winamp,
+Spotify, Last.fm or any of the brands mentioned.
 
-Hecho en España por [@k0n1m4k1](https://github.com/k0n1m4k1) 🇪🇸
+Made in Spain by [@k0n1m4k1](https://github.com/k0n1m4k1) 🇪🇸

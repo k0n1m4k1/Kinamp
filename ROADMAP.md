@@ -12,8 +12,10 @@
 - Skin propio gris plata con textura de aluminio, medallón con la bandera (abre «Acerca de»),
   hojas `gen`/`genex` propias (radio, etiquetas y editor paramétrico con su aspecto). Zoom
   automático 2×.
-- `misc_scrobble`: Last.fm (clave de API del usuario + autorización web) y ListenBrainz
-  (token), cola sin conexión. Sin probar contra los servicios reales.
+- Scrobbling en dos plugins independientes, desactivados por defecto (15-12-2026; antes
+  `misc_scrobble`, con migración de ajustes, sesión y cola): `misc_lastfm` (clave de API del
+  usuario + autorización web) y `misc_listenbrainz` (token), base común `scrobble_common`, cola
+  sin conexión. Sin probar contra los servicios reales.
 - Diez efectos AVS al estilo MilkDrop (propios, no ports de presets) y menú del AVS en
   columnas y en orden alfabético.
 - DSP: realce de graves con low-shelf, excitador sin hueco en 4–8 kHz, ancho normalizado por
@@ -25,7 +27,7 @@
 - macOS: nunca compilado. Hecho: relleno de `in_cdaudio`, plugins `.dylib`, fuentes y
   portapapeles. Falta: superficie Metal/MoltenVK del AVS (`vis_avs_render/src/gpu.rs`) y
   registro de tipos de fichero (`.app`).
-- Probar `misc_scrobble`, LRCLIB y AudD contra los servicios reales.
+- Probar `misc_lastfm`, `misc_listenbrainz`, LRCLIB y AudD contra los servicios reales.
 - La CI salta dos tests de tiempo real (`sequencer_timing_seek_pause` de `in_mid` y
   `heard_tracks_wall_clock_and_pause` de `kinamp-engine`): fallan en las máquinas virtuales de
   GitHub. Se ejecutan en local; en macOS, comprobarlos en un Mac real.

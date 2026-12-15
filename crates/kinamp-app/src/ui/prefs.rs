@@ -13,7 +13,7 @@ use crate::gfx::{Canvas, Color, Rect, lerp_color, with_alpha};
 use crate::i18n::{n_, tr};
 use crate::trf;
 
-pub const PREFS_SIZE: (i32, i32) = (640, 560);
+pub const PREFS_SIZE: (i32, i32) = (640, 440);
 /// Filas visibles de las listas de plugins (el resto con la rueda).
 const LIST_ROWS: usize = 8;
 /// Filas visibles de la lista de skins.
@@ -22,7 +22,7 @@ const SKIN_ROWS: usize = 7;
 const HELP_PX: f32 = 11.5;
 const HELP_LH: i32 = 16;
 pub(super) const TITLE_H: i32 = 30;
-const NAV_W: i32 = 160;
+pub(super) const NAV_W: i32 = 160;
 const ROW_H: i32 = 30;
 const FONT: f32 = 14.0;
 /// Duraciones de crossfade ofrecidas (s); 0 = gapless.
@@ -132,6 +132,8 @@ pub enum Hit {
     VisShow,
     // Miscelánea (plugins misc_*)
     MiscToggle(usize),
+    /// Fila de la lista de plugins misceláneos (selección; doble clic = configurar).
+    MiscRow(usize),
     MiscConfigure(usize),
     MiscReset(usize),
     /// Historial de identificaciones (plugin de «¿Qué suena?»).
@@ -179,6 +181,12 @@ pub enum Hit {
     RCat(i8),
     RNewCat,
     RCopy,
+    /// Cabecera de columna: ordenar por ella (1 nombre, 2 códec, 3 kbps, 4 país, 5 estado).
+    RCol(u8),
+    /// Favoritos: subir (−1) o bajar (+1) la emisora seleccionada.
+    RMove(i8),
+    /// «Mover a…»: menú de carpetas para la selección.
+    RMoveTo,
     // Etiquetas
     TSave,
     TClose,
@@ -194,8 +202,10 @@ pub enum Hit {
 pub struct PrefsUi {
     pub page: u8,
     pub sel: [usize; 2],
-    /// Primera fila visible de las listas: plugins de entrada, de salida y skins.
-    pub scroll: [usize; 3],
+    /// Primera fila visible de las listas: plugins de entrada, de salida, skins y misceláneos.
+    pub scroll: [usize; 4],
+    /// Plugin misceláneo seleccionado.
+    pub misc_sel: usize,
     /// Al mostrar la página de skins, desplazar la lista hasta la skin activa.
     pub skin_reveal: bool,
     /// Plugin del diálogo abierto: (salida?, índice).
@@ -212,6 +222,20 @@ pub struct PrefsUi {
     /// Efectos: módulo seleccionado y parámetro cuya ayuda se muestra.
     pub fx_sel: usize,
     pub fx_help: Option<usize>,
+    /// Desplazamiento vertical (unidades) y su máximo (0 = cabe entera) de Preferencias [0]
+    /// y del diálogo de plugin [1] cuando no caben en el monitor (`scroll.rs`).
+    pub vscroll: [i32; 2],
+    pub vmax: [i32; 2],
+    /// Alto del contenido de la página de Preferencias (medido al dibujarla) y si hay que
+    /// ajustar la ventana a él.
+    pub page_h: i32,
+    pub want_fit: bool,
+    /// Lienzos altos (uno por ventana) en los que se dibuja el contenido entero antes de
+    /// copiar la franja visible.
+    pub tall: [Option<Canvas>; 2],
+    /// Lista con desplazamiento propio de la página actual (unidades del contenido): la
+    /// rueda encima de ella mueve la lista y no la ventana.
+    pub list_area: Option<Rect>,
 }
 
 pub(super) struct Pal {
@@ -497,7 +521,16 @@ impl App {
     // ------------------------------------------------------------ entrada
 
     pub(super) fn ui_hit(&self, k: Kind, x: f32, y: f32) -> Ctl {
+        if self.on_vbar(k, x, y) {
+            return Ctl::VScroll;
+        }
+        // Ventana desplazada: en la barra de título solo cuentan sus controles (no lo que
+        // ha subido por debajo de ella).
+        let title_only = matches!(k, Kind::Prefs | Kind::PlugDlg) && self.prefs.vmax[super::scroll::vslot(k)] > 0 && y < TITLE_H as f32;
         for (i, (hk, r, _)) in self.prefs.hits.iter().enumerate() {
+            if title_only && r.y + r.h > TITLE_H {
+                continue;
+            }
             if *hk == k && x >= r.x as f32 && x < (r.x + r.w) as f32 && y >= r.y as f32 && y < (r.y + r.h) as f32 {
                 return Ctl::Ui(i as u16);
             }
@@ -505,8 +538,13 @@ impl App {
         if y < TITLE_H as f32 { Ctl::Move } else { Ctl::None }
     }
 
-    /// Pulsar/arrastrar en Preferencias: solo los controles arrastrables (selector de tinte).
-    pub(super) fn prefs_pointer(&mut self, ctl: Ctl, x: f32, y: f32, done: bool) {
+    /// Pulsar/arrastrar en Preferencias o en el diálogo de plugin: solo los controles
+    /// arrastrables (barra de desplazamiento, selector de tinte).
+    pub(super) fn prefs_pointer(&mut self, k: Kind, ctl: Ctl, x: f32, y: f32, done: bool) {
+        if ctl == Ctl::VScroll {
+            self.vbar_pointer(k, y);
+            return;
+        }
         let Ctl::Ui(i) = ctl else { return };
         if let Some((_, r, h @ (Hit::TintPad | Hit::TintBar))) = self.prefs.hits.get(i as usize).cloned() {
             self.tint_pointer(h, r, x, y, done);
@@ -549,6 +587,10 @@ impl App {
             Hit::Close => self.close_win(k),
 
             Hit::Nav(p) => {
+                if self.prefs.page != p {
+                    // Página nueva: desde arriba (si la ventana se desplaza).
+                    self.prefs.vscroll[0] = 0;
+                }
                 self.prefs.page = p;
                 self.prefs.skin_reveal = true;
             }
@@ -728,6 +770,18 @@ impl App {
                     self.st.dirty_cfg = true;
                 }
             }
+            Hit::MiscRow(i) => {
+                let now = std::time::Instant::now();
+                // `prefs_click` con «salida» = true e índice desplazado: no se confunde con las
+                // listas de entrada y salida (otra página).
+                let key = 10_000 + i;
+                let dbl = self.prefs_click.is_some_and(|(o, j, t)| o && j == key && now.duration_since(t).as_millis() < 400);
+                self.prefs.misc_sel = i;
+                self.prefs_click = Some((true, key, now));
+                if dbl {
+                    self.on_prefs_hit_misc_configure(i);
+                }
+            }
             Hit::MiscConfigure(i) => {
                 if self.st.reg.misc.get(i).is_some_and(|p| !p.settings().is_empty()) {
                     self.prefs.dlg = Some((false, i));
@@ -900,8 +954,11 @@ impl App {
     pub(super) fn draw_prefs(&mut self, cv: &mut Canvas) {
         let z = self.win(Kind::Prefs).map(|w| w.zs).unwrap_or(1.0);
         self.prefs.hits.retain(|h| h.0 != Kind::Prefs);
+        self.prefs.list_area = None;
         let p = pal();
-        let (w, h) = PREFS_SIZE;
+        let (w, h) = (self.prefs_w(), self.prefs_content_h());
+        // Borde inferior visible (si la ventana se ha acortado y se desplaza): mensajes y ayudas.
+        let vb = self.view_bottom(Kind::Prefs, h);
         cv.clear(p.bg);
         self.frame(cv, Kind::Prefs, tr("Preferencias de Kinamp"), z, w, h);
         // Navegación.
@@ -999,6 +1056,7 @@ impl App {
                 let top = self.prefs.scroll[out as usize].min(n - vis);
                 self.prefs.scroll[out as usize] = top;
                 let list = Rect::new(x0, y, cw, ROW_H * vis as i32 + 4);
+                self.prefs.list_area = Some(list);
                 cv.round_rect(list.scale(z), 4.0 * z, p.panel, p.panel);
                 if n > vis {
                     // Barra de desplazamiento (solo indicador; se mueve con la rueda).
@@ -1146,6 +1204,7 @@ impl App {
                 let top = self.prefs.scroll[2].min(n - vis);
                 self.prefs.scroll[2] = top;
                 let list = Rect::new(x0, y, cw, ROW_H * vis as i32 + 4);
+                self.prefs.list_area = Some(list);
                 cv.round_rect(list.scale(z), 4.0 * z, p.panel, p.panel);
                 if n > vis {
                     let th = (list.h - 8) * vis as i32 / n as i32;
@@ -1181,7 +1240,7 @@ impl App {
         }
         let msg = self.st.msg.as_ref().filter(|_| self.st.msg_active()).map(|m| m.0.clone());
         if let Some(m) = msg {
-            self.label_sz(cv, &m, NAV_W + 16, h - 30, 24, z, p.acc, 12.0);
+            self.label_sz(cv, &m, NAV_W + 16, vb - 30, 24, z, p.acc, 12.0);
         }
         // Ayuda del control bajo el puntero (sin botón pulsado). Depuración (capturas):
         // KINAMP_DEBUG_PREFS_HOVER=x,y simula el puntero.
@@ -1195,7 +1254,7 @@ impl App {
             && let Some((_, t)) = tips.iter().rev().find(|(r, _)| r.contains(cur.0 as i32, cur.1 as i32))
         {
             let t = t.clone();
-            self.draw_tip(cv, &t, cur, z, (w, h));
+            self.draw_tip(cv, &t, cur, z, (w, vb));
         }
     }
 
@@ -1232,6 +1291,19 @@ impl App {
     }
 
     /// Preferencias → Miscelánea.
+    /// Abre el diálogo de ajustes del plugin misceláneo `i` (si tiene).
+    fn on_prefs_hit_misc_configure(&mut self, i: usize) {
+        if self.st.reg.misc.get(i).is_some_and(|p| !p.settings().is_empty() && self.st.reg.is_enabled(p.id())) {
+            self.prefs.dlg = Some((false, i));
+            self.prefs.dlg_vis = false;
+            self.prefs.dlg_misc = true;
+            self.close_win(Kind::PlugDlg);
+            self.dlg_pending = true;
+        }
+    }
+
+    /// Preferencias → Miscelánea: lista con desplazamiento (como entrada y salida) y, debajo,
+    /// identificador, botones y descripción del plugin seleccionado.
     fn draw_misc_prefs(&mut self, cv: &mut Canvas, x0: i32, mut y: i32, cw: i32, z: f32, tips: &mut Vec<(Rect, String)>) {
         let p = pal();
         let plugins = self.st.reg.misc.clone();
@@ -1239,38 +1311,72 @@ impl App {
             self.wrap(cv, tr("No hay plugins misceláneos (misc_*) en la carpeta de plugins."), x0, y, cw, z, p.dim);
             return;
         }
-        self.wrap(cv, tr("Servicios que no son entrada, salida, efecto ni visualización."), x0, y, cw, z, p.dim);
-        y += 30;
-        for (i, pl) in plugins.iter().enumerate() {
-            let on = self.st.reg.is_enabled(pl.id());
-            let name = tr(pl.name());
-            self.checkbox(cv, x0, y, name, on, z, Hit::MiscToggle(i));
-            let wl = 26 + self.text_w(name, z, FONT) + 8;
-            tips.push((Rect::new(x0 - 4, y, wl, ROW_H), trf!("Activa o desactiva {}. Por defecto: activado.", pl.id())));
-            y += ROW_H + 2;
-            self.label_sz(cv, pl.id(), x0 + 26, y, 18, z, p.dim, 12.0);
-            y += 22;
-            let lines = self.wrap_lines(tr(pl.description()), cw - 26, 12.5);
-            for l in &lines {
-                self.label_sz(cv, l, x0 + 26, y, 18, z, p.dim, 12.5);
-                y += 18;
-            }
-            y += 8;
-            let defs = pl.settings();
-            let rc = Rect::new(x0 + 26, y, 120, 28);
-            self.button(cv, Kind::Prefs, rc, tr("Configurar…"), z, on && !defs.is_empty(), Hit::MiscConfigure(i));
-            let rr = Rect::new(rc.x + rc.w + 10, y, 150, 28);
-            self.button(cv, Kind::Prefs, rr, tr("Valores por defecto"), z, on, Hit::MiscReset(i));
-            let dl: Vec<String> = defs.iter().filter(|d| d.kind.stored() && !matches!(d.kind, SettingKind::Secret)).map(|d| format!("{}: {}", tr(d.label).to_lowercase(), tr(&d.default))).collect();
-            tips.push((rr, trf!("Restablece {} (las claves se conservan).", dl.join(", "))));
-            // El plugin de «¿Qué suena?»: historial de lo identificado (lo escribe Kinamp).
-            if pl.id() == "misc_audd" {
-                let rh = Rect::new(rr.x + rr.w + 10, y, 120, 28);
-                self.button(cv, Kind::Prefs, rh, tr("Ver historial"), z, true, Hit::MiscHistory);
-                tips.push((rh, tr("Abre identificadas.txt (carpeta de configuración): fecha, tema, álbum, enlace y lo que sonaba, separados por tabuladores.").into()));
-            }
-            y += 44;
+        self.label_sz(cv, tr("Servicios que no son entrada, salida, efecto ni visualización."), x0, y, 18, z, p.dim, 12.0);
+        y += 22;
+        let n = plugins.len();
+        let sel = self.prefs.misc_sel.min(n - 1);
+        self.prefs.misc_sel = sel;
+        let vis = n.min(LIST_ROWS);
+        let top = self.prefs.scroll[3].min(n - vis);
+        self.prefs.scroll[3] = top;
+        let list = Rect::new(x0, y, cw, ROW_H * vis as i32 + 4);
+        self.prefs.list_area = Some(list);
+        cv.round_rect(list.scale(z), 4.0 * z, p.panel, p.panel);
+        if n > vis {
+            let th = (list.h - 8) * vis as i32 / n as i32;
+            let ty = list.y + 4 + (list.h - 8 - th) * top as i32 / (n - vis) as i32;
+            cv.round_rect(Rect::new(list.x + list.w - 6, ty, 3, th).scale(z), 1.5 * z, p.dim, p.dim);
         }
+        for i in top..top + vis {
+            let pl = &plugins[i];
+            let on = self.st.reg.is_enabled(pl.id());
+            let ry = y + 2 + (i - top) as i32 * ROW_H;
+            let row = Rect::new(x0 + 2, ry, cw - 4, ROW_H);
+            if i == sel {
+                cv.round_rect(row.scale(z), 3.0 * z, p.sel, p.sel);
+            }
+            self.push_hit(Kind::Prefs, row, Hit::MiscRow(i));
+            let cx = x0 + 10;
+            self.check_box(cv, cx, ry + (ROW_H - 16) / 2, on, z);
+            let cb = Rect::new(cx - 4, ry, 26, ROW_H);
+            self.push_hit(Kind::Prefs, cb, Hit::MiscToggle(i));
+            tips.push((cb, trf!("Activa o desactiva {}.", pl.id())));
+            let idw = self.text_w(pl.id(), z, 12.0);
+            let name = self.ellipsize_right(tr(pl.name()), (cw - 60 - idw) as f32, z);
+            self.label(cv, &name, cx + 28, ry, ROW_H, z, if on { p.fg } else { p.dim });
+            self.label_sz(cv, pl.id(), x0 + cw - 14 - idw, ry, ROW_H, z, p.dim, 12.0);
+        }
+        // Casilla antes que fila.
+        let hs = &mut self.prefs.hits;
+        hs.sort_by_key(|h| matches!(h.2, Hit::MiscRow(..)));
+        y += list.h + 12;
+        // Detalle del seleccionado.
+        let pl = plugins[sel].clone();
+        let on = self.st.reg.is_enabled(pl.id());
+        let defs = pl.settings();
+        let rc = Rect::new(x0, y, 130, 28);
+        self.button(cv, Kind::Prefs, rc, tr("Configurar…"), z, on && !defs.is_empty(), Hit::MiscConfigure(sel));
+        let rr = Rect::new(rc.x + rc.w + 10, y, 160, 28);
+        self.button(cv, Kind::Prefs, rr, tr("Valores por defecto"), z, on, Hit::MiscReset(sel));
+        let dl: Vec<String> = defs.iter().filter(|d| d.kind.stored() && !matches!(d.kind, SettingKind::Secret)).map(|d| format!("{}: {}", tr(d.label).to_lowercase(), tr(&d.default))).collect();
+        tips.push((rr, trf!("Restablece {} (las claves se conservan).", dl.join(", "))));
+        let mut bx = rr.x + rr.w + 10;
+        // El plugin de «¿Qué suena?»: historial de lo identificado (lo escribe Kinamp).
+        if pl.id() == "misc_audd" {
+            let rh = Rect::new(bx, y, 120, 28);
+            self.button(cv, Kind::Prefs, rh, tr("Ver historial"), z, true, Hit::MiscHistory);
+            tips.push((rh, tr("Abre identificadas.txt (carpeta de configuración): fecha, tema, álbum, enlace y lo que sonaba, separados por tabuladores.").into()));
+            bx += 130;
+        }
+        // Estado junto a los botones solo si cabe (el id ya está en la lista y la casilla dice
+        // si está activado).
+        let st = if on { tr("activado") } else { tr("desactivado") };
+        let info = format!("{} · {}", pl.id(), st);
+        if bx + 6 + self.text_w(&info, z, 12.0) <= x0 + cw {
+            self.label_sz(cv, &info, bx + 6, y, 28, z, p.dim, 12.0);
+        }
+        y += 40;
+        self.wrap(cv, tr(pl.description()), x0, y, cw, z, p.dim);
     }
 
     /// Preferencias → Visualización.

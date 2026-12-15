@@ -30,6 +30,12 @@ pub fn hit(x: f32, y: f32) -> Ctl {
             return Ctl::EqSlider(i);
         }
     }
+    // Rótulos de la escala entre el preamp y la primera banda.
+    for (y0, v) in [(34, 1i8), (60, 0), (89, -1)] {
+        if inr((38, y0, 38, 14), x, y) {
+            return Ctl::EqScale(v);
+        }
+    }
     Ctl::Move
 }
 
@@ -191,6 +197,19 @@ impl App {
             Ctl::EqOn => self.act(Action::EqOn),
             Ctl::EqAuto => self.act(Action::EqAuto),
             Ctl::EqPresets => self.eq_presets_menu(),
+            Ctl::EqScale(v) => {
+                let db = v as f64 * EQ_SLIDER_DB;
+                let prev: Vec<f32> = self.st.eq_sl.iter().map(|s| s.v).collect();
+                for i in 1..=10u8 {
+                    self.set_slider(i, db);
+                }
+                // Animación del salto, como al pulsar un slider.
+                for i in 1..=10usize {
+                    self.st.eq_sl[i].v = prev[i];
+                    self.st.eq_sl[i].t = db as f32;
+                }
+                self.st.flush_eq(true);
+            }
             Ctl::EqGraph => self.act(Action::BandEditor(self.band_sel)),
             _ => {}
         }

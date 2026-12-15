@@ -1,0 +1,13 @@
+[package]
+name = "scrobble_common"
+description = "Base común de los plugins de scrobbling (misc_lastfm, misc_listenbrainz)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+kinamp-core.workspace = true
+# Ya en el árbol (in_http, misc_audd, librespot): HTTPS con rustls + graviola (sin compilador C).
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls-graviola = "0.4"
+webpki-roots = "1"

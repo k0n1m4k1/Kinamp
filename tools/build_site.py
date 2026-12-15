@@ -8,8 +8,9 @@ Qué monta en la carpeta de salida:
     index.html, es/index.html   portadas de site/ (inglés y castellano), con {{VERSION}} sustituida
     style.css                   de site/
     img/                        capturas de docs/img/
-    manual/index.html           docs/manual.en.md convertido a HTML
-    es/manual/index.html        docs/manual.md convertido a HTML
+    intro.mp3                   de assets/ (mini reproductor de la portada, player.js)
+    manual/index.html           docs/manual.md (inglés) convertido a HTML
+    es/manual/index.html        docs/manual.es.md convertido a HTML
 
 Los .md siguen siendo la fuente (se leen igual en GitHub). El conversor cubre el subconjunto de
 Markdown que usan los manuales: títulos #–####, párrafos, tablas con |, listas - y 1. anidadas
@@ -33,10 +34,13 @@ ROOT = Path(__file__).resolve().parent.parent
 REPO = "https://github.com/k0n1m4k1/Kinamp"
 # idioma -> (fuente, carpeta de salida relativa, prefijo hasta la raíz del sitio, textos)
 MANUALS = {
-    "en": ("docs/manual.en.md", "manual", "../", {"home": "Home", "toc": "Contents", "other": "Español", "other_url": "../es/manual/", "source": "Edit on GitHub", "download": "Download"}),
-    "es": ("docs/manual.md", "es/manual", "../../", {"home": "Inicio", "toc": "Contenido", "other": "English", "other_url": "../../manual/", "source": "Editar en GitHub", "download": "Descargar"}),
+    "en": ("docs/manual.md", "manual", "../", {"home": "Home", "toc": "Contents", "other": "Español", "other_url": "../es/manual/", "source": "Edit on GitHub", "download": "Download",
+           "desc": "Kinamp user manual: installation, shortcuts, equalizer, visualizations, radio, Spotify, plugins, privacy and every setting of the free Winamp-style audio player."}),
+    "es": ("docs/manual.es.md", "es/manual", "../../", {"home": "Inicio", "toc": "Contenido", "other": "English", "other_url": "../../manual/", "source": "Editar en GitHub", "download": "Descargar",
+           "desc": "Manual de Kinamp: instalación, atajos, ecualizador, visualizaciones, radio, Spotify, plugins, privacidad y todos los ajustes del reproductor libre estilo Winamp."}),
 }
-MANUAL_FILES = {"manual.md": "es/manual/", "manual.en.md": "manual/"}
+SITE = "https://k0n1m4k1.github.io/Kinamp/"
+MANUAL_FILES = {"manual.es.md": "es/manual/", "manual.md": "manual/"}
 
 
 def version():
@@ -181,7 +185,17 @@ PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title}</title>
+<title>{title} – Kinamp</title>
+<meta name="description" content="{desc}">
+<link rel="canonical" href="{site}{dest}/">
+<link rel="alternate" hreflang="en" href="{site}manual/">
+<link rel="alternate" hreflang="es" href="{site}es/manual/">
+<link rel="alternate" hreflang="x-default" href="{site}manual/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="{title} – Kinamp">
+<meta property="og:description" content="{desc}">
+<meta property="og:image" content="{site}img/hero.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="{prefix}img/logo.png">
 <link rel="stylesheet" href="{prefix}style.css">
 </head>
@@ -212,6 +226,8 @@ def build(out):
         shutil.rmtree(out)
     shutil.copytree(ROOT / "site", out)
     shutil.copytree(ROOT / "docs" / "img", out / "img")
+    # Intro del mini reproductor de la portada (site/player.js).
+    shutil.copy2(ROOT / "assets" / "intro.mp3", out / "intro.mp3")
     ver = version()
     for page in out.rglob("*.html"):
         page.write_text(page.read_text(encoding="utf-8").replace("{{VERSION}}", ver), encoding="utf-8", newline="\n")
@@ -220,7 +236,7 @@ def build(out):
         body = md.convert((ROOT / src).read_text(encoding="utf-8"))
         toc = "\n".join(f'<li class="l{lvl}"><a href="#{a}">{html.escape(t)}</a></li>' for lvl, a, t in md.toc)
         home_url = prefix if lang == "en" else prefix + "es/"
-        page = PAGE.format(lang=lang, title=html.escape(md.title), prefix=prefix, version=ver, repo=REPO, toc=toc, toc_title=tx["toc"], body=body,
+        page = PAGE.format(lang=lang, title=html.escape(md.title), prefix=prefix, site=SITE, dest=dest, desc=html.escape(tx["desc"]), version=ver, repo=REPO, toc=toc, toc_title=tx["toc"], body=body,
                            home=tx["home"], home_url=home_url, other=tx["other"], other_url=tx["other_url"], source=tx["source"], download=tx["download"], source_path=src)
         d = out / dest
         d.mkdir(parents=True, exist_ok=True)

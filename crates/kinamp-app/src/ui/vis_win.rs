@@ -425,31 +425,43 @@ impl App {
                     })
                     .collect()
             };
+            // Submenús: la lista de efectos (larga), el cambio de efecto, letras y título; el
+            // menú principal queda corto y cabe en pantallas pequeñas.
             let mut order: Vec<(usize, &String)> = names.iter().enumerate().collect();
             order.sort_by_cached_key(|(_, n)| fold(tr(n)));
+            let mut fx = Vec::with_capacity(order.len());
             for (i, n) in order {
                 let l = if favs.contains(n) { format!("{}  ♥", tr(n)) } else { tr(n).to_string() };
-                v.push(MenuItem::check(&l, cur == Some(i), Action::Vis(VisAct::Set(i))));
+                fx.push(MenuItem::check(&l, cur == Some(i), Action::Vis(VisAct::Set(i))));
             }
-            v.push(MenuItem::sep());
+            v.push(MenuItem::submenu(&trf!("Efectos ({})", names.len()), fx));
             let nf = favs.len();
             let ol = if nf == 0 { tr("Solo favoritos (marque alguno con F)").to_string() } else { trf!("Solo favoritos ({})", nf) };
-            v.push(MenuItem::check(&ol, only_favs, Action::Vis(VisAct::OnlyFavs)));
-            v.push(MenuItem::check(tr("Efecto nuevo con cada canción"), on_track, Action::Vis(VisAct::OnTrack)));
-            v.push(MenuItem::check(&trf!("Cambio automático cada {} s", secs), auto == "true", Action::Vis(VisAct::Auto)));
-            v.push(MenuItem::sep());
-            v.push(MenuItem::header(&self.lyric_status()));
-            v.push(MenuItem::check(tr("Mostrar la letra"), self.st.cfg.lyrics, Action::Vis(VisAct::Lyrics)));
-            v.push(MenuItem::check(tr("Buscar letras en LRCLIB (Internet)"), self.st.cfg.lyrics_online, Action::Vis(VisAct::LyricsOnline)));
+            v.push(MenuItem::submenu(
+                tr("Cambio de efecto"),
+                vec![
+                    MenuItem::check(&ol, only_favs, Action::Vis(VisAct::OnlyFavs)),
+                    MenuItem::check(tr("Efecto nuevo con cada canción"), on_track, Action::Vis(VisAct::OnTrack)),
+                    MenuItem::check(&trf!("Cambio automático cada {} s", secs), auto == "true", Action::Vis(VisAct::Auto)),
+                ],
+            ));
+            let mut ly = vec![
+                MenuItem::header(&self.lyric_status()),
+                MenuItem::check(tr("Mostrar la letra"), self.st.cfg.lyrics, Action::Vis(VisAct::Lyrics)),
+                MenuItem::check(tr("Buscar letras en LRCLIB (Internet)"), self.st.cfg.lyrics_online, Action::Vis(VisAct::LyricsOnline)),
+            ];
             if self.current_lyrics().is_some_and(|l| l.synced) {
-                v.push(MenuItem::new(tr("Letra: adelantar 0,5 s\t["), Action::Vis(VisAct::LyricShift(1))));
-                v.push(MenuItem::new(tr("Letra: retrasar 0,5 s\t]"), Action::Vis(VisAct::LyricShift(-1))));
+                ly.push(MenuItem::new(tr("Letra: adelantar 0,5 s\t["), Action::Vis(VisAct::LyricShift(1))));
+                ly.push(MenuItem::new(tr("Letra: retrasar 0,5 s\t]"), Action::Vis(VisAct::LyricShift(-1))));
             }
+            v.push(MenuItem::submenu(tr("Letra"), ly));
             let labels = [tr("Título: nunca"), tr("Título: al cambiar de tema"), tr("Título: siempre")];
+            let mut ti = Vec::new();
             for (i, o) in title_opts.iter().enumerate() {
                 let l = labels.get(i).map(|s| s.to_string()).unwrap_or_else(|| trf!("Título: {}", tr(o)));
-                v.push(MenuItem::check(&l, title == *o, Action::Vis(VisAct::Title(i))));
+                ti.push(MenuItem::check(&l, title == *o, Action::Vis(VisAct::Title(i))));
             }
+            v.push(MenuItem::submenu(tr("Título de lo que suena"), ti));
             v.push(MenuItem::sep());
         }
         v.push(MenuItem::check(tr("Pantalla completa\tF11"), fs, Action::Vis(VisAct::Fullscreen)));

@@ -1,7 +1,11 @@
 //! Ventana «Radio»: directorio de emisoras (plugins con `InputPlugin::search`, hoy
-//! `in_http` → catálogo JSON `data/emisoras/*.json` + `<config>/emisoras.json`), favoritos por categorías, filtros (texto, códec, bitrate
-//! mínimo, ocultar caídas), orden y comprobación de emisoras caídas.
+//! `in_http` → catálogo JSON `data/emisoras/*.json` + `<config>/emisoras.json`), favoritos en
+//! carpetas anidadas ([`fav`]: crear, renombrar, mover y ordenar con el menú contextual o
+//! arrastrando), filtros (texto, códec, bitrate mínimo, ocultar caídas), orden por columnas
+//! (clic en la cabecera; se recuerda en `config.toml`) y comprobación de emisoras caídas.
 //! Persistencia: `radio.toml` en la carpeta de configuración (escritura atómica).
+
+mod fav;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -11,9 +15,11 @@ use std::time::Instant;
 use kinamp_core::{DirEntry, PluginRegistry};
 use serde::{Deserialize, Serialize};
 
+pub use fav::{Folder, ROOT};
+use super::menu::MenuItem;
 use super::prefs::Hit;
 use super::text::TextField;
-use super::{App, Kind};
+use super::{Action, App, Ctl, Kind};
 use crate::config::{RADIO_SIZE_MIN, config_dir};
 use crate::gfx::{Canvas, Rect, lerp_color, with_alpha};
 use crate::i18n::{n_, tr};
@@ -23,9 +29,15 @@ use crate::trf;
 const GRIP: i32 = 12;
 const NAV_W: i32 = 160;
 const ROW: i32 = 18;
+/// Ancho de las barras de desplazamiento (unidades).
+const SB: i32 = 8;
+/// Recorrido mínimo del puntero (unidades) para que pulsar y mover sea arrastrar.
+const DRAG_MIN: f32 = 5.0;
 const CODECS: [&str; 6] = [n_("Todos"), "MP3", "AAC", "OGG", "OPUS", "FLAC"];
 const MIN_BR: [u32; 7] = [0, 64, 96, 128, 192, 256, 320];
-const SORTS: [&str; 4] = [n_("Popularidad"), n_("Nombre"), n_("Bitrate"), n_("Estado")];
+/// Columnas de orden: 0 = orden natural de la vista ([`natural_label`]), 1 nombre, 2 códec,
+/// 3 kbps, 4 país (y región), 5 estado.
+const SORT_COLS: [&str; 6] = ["", n_("Nombre"), n_("Códec"), "kbps", n_("País"), n_("Estado")];
 /// Emisoras comprobadas a la vez.
 const CHECK_PAR: usize = 8;
 /// Tope de resultados de Spotify y FM.
@@ -59,8 +71,11 @@ pub struct Station {
     pub codec: String,
     pub bitrate: Option<u32>,
     pub votes: u32,
-    /// Categoría del usuario (solo favoritos); vacía = «Sin categoría».
+    /// Ruta de la carpeta del favorito («A / B»; vacía = sin carpeta). Solo se escribe, para
+    /// las versiones anteriores (categorías); manda `folder`.
     pub category: String,
+    /// Carpeta del favorito ([`Folder::id`]; 0 = directamente en «Favoritos»).
+    pub folder: u32,
     pub status: Status,
     /// Fecha de `status` (segundos Unix, UTC); 0 = sin comprobar.
     pub checked_at: u64,
@@ -76,8 +91,12 @@ impl From<DirEntry> for Station {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Store {
+    /// Favoritos en su orden manual.
     pub favorites: Vec<Station>,
+    /// Formato antiguo (categorías planas): se lee al migrar y se escribe por compatibilidad.
     pub categories: Vec<String>,
+    /// Carpetas de favoritos ([`fav`]).
+    pub folders: Vec<Folder>,
 }
 
 use kinamp_stations::{now_unix, url_key};
@@ -118,9 +137,12 @@ fn store_path() -> PathBuf {
 
 impl Store {
     pub fn load() -> Store {
-        std::fs::read_to_string(store_path()).ok().and_then(|s| toml::from_str(&s).ok()).unwrap_or_default()
+        let mut s: Store = std::fs::read_to_string(store_path()).ok().and_then(|s| toml::from_str(&s).ok()).unwrap_or_default();
+        s.migrate();
+        s
     }
-    pub fn save(&self) -> std::io::Result<()> {
+    pub fn save(&mut self) -> std::io::Result<()> {
+        self.sync_legacy();
         let p = store_path();
         let tmp = p.with_extension("toml.tmp");
         std::fs::create_dir_all(config_dir())?;
@@ -139,8 +161,92 @@ pub enum View {
     Spotify,
     /// Emisoras FM del RTL-SDR (plugin in_sdr): caché del último barrido.
     Fm,
-    /// Favoritos; `Some(i)` = solo la categoría `categories[i]`.
-    Favorites(Option<usize>),
+    /// Favoritos; `Some(id)` = solo los de esa carpeta y sus subcarpetas.
+    Favorites(Option<u32>),
+}
+
+/// Etiqueta del orden natural (columna 0) de cada vista.
+fn natural_label(v: View) -> &'static str {
+    match v {
+        View::Directory => n_("Popularidad"),
+        View::Spotify => n_("Spotify"),
+        View::Fm => n_("Frecuencia"),
+        View::Favorites(_) => n_("Manual"),
+    }
+}
+
+/// Barra de desplazamiento dibujada (unidades): pista, elementos totales y visibles.
+#[derive(Clone, Copy)]
+pub struct Bar {
+    pub track: Rect,
+    pub total: usize,
+    pub vis: usize,
+}
+
+impl Bar {
+    fn max(&self) -> usize {
+        self.total.saturating_sub(self.vis)
+    }
+
+    /// Posición y alto del pulgar.
+    fn thumb(&self, scroll: usize) -> (i32, i32) {
+        let h = self.track.h.max(1);
+        let th = ((self.vis as f32 / self.total.max(1) as f32) * h as f32).clamp(14.0_f32.min(h as f32), h as f32) as i32;
+        let m = self.max().max(1);
+        let y = self.track.y + ((scroll.min(m) as f32 / m as f32) * (h - th) as f32).round() as i32;
+        (y, th)
+    }
+
+    /// Desplazamiento con el borde superior del pulgar en `top`.
+    fn scroll_at(&self, top: f32) -> usize {
+        let span = (self.track.h - self.thumb(0).1).max(1) as f32;
+        (((top - self.track.y as f32) / span).clamp(0.0, 1.0) * self.max() as f32).round() as usize
+    }
+}
+
+/// Lo que se arrastra con el ratón.
+#[derive(Clone)]
+pub enum Drag {
+    /// Filas (la pulsada o, si estaba marcada, todas las marcadas).
+    Stations(Vec<Station>),
+    Folder(u32),
+}
+
+/// Dónde se suelta lo arrastrado.
+#[derive(Clone, PartialEq)]
+enum Target {
+    /// Dentro de la carpeta (0 = «Favoritos»).
+    Into(u32),
+    /// Carpeta: entre las hijas de `parent`, antes de `before` (`None` = al final).
+    Among { parent: u32, before: Option<u32> },
+    /// Emisoras: junto a la de `url` (antes o después), en su carpeta.
+    Next { url: String, after: bool, folder: u32 },
+}
+
+/// Órdenes del menú contextual (y de algunos botones).
+#[derive(Clone, Debug)]
+pub enum RAct {
+    Play,
+    Add,
+    Copy,
+    /// Añadir (`true`) o quitar de favoritos la selección.
+    Fav(bool),
+    /// Menú «Mover a…» para la selección.
+    MoveMenu,
+    StationsTo(u32),
+    /// Carpeta nueva (en la abierta) con la selección dentro.
+    NewFolderWith,
+    /// Subir/bajar la emisora seleccionada en el orden manual.
+    Step(i8),
+    /// Carpeta nueva dentro de esta (0 = raíz).
+    NewFolder(u32),
+    Rename(u32),
+    /// Menú «Mover a…» para la carpeta.
+    FolderMenu(u32),
+    /// (carpeta, nueva madre).
+    FolderTo(u32, u32),
+    FolderStep(u32, i8),
+    DeleteFolder(u32),
 }
 
 pub enum Msg {
@@ -161,8 +267,8 @@ pub struct Row {
 
 pub struct RadioUi {
     pub view: View,
-    /// 0 = búsqueda / filtro; 1 = nombre de categoría nueva.
-    /// 0 = búsqueda / filtro; 1 = nombre de categoría nueva; 2 = lugar (país/región).
+    /// 0 = búsqueda / filtro; 1 = nombre de la carpeta que se renombra (en la columna
+    /// izquierda); 2 = lugar (país/región).
     pub fields: [TextField; 3],
     pub results: Vec<Station>,
     /// Listas de Spotify del usuario (cargadas al abrir esa vista).
@@ -189,7 +295,24 @@ pub struct RadioUi {
     pub scroll: usize,
     pub codec: usize,
     pub min_br: usize,
-    pub sort: usize,
+    /// (columna de [`SORT_COLS`], descendente) de las listas y de los favoritos
+    /// ([`RadioUi::sort_slot`]); copia de `radio_sort` de la configuración.
+    pub sort: [(u8, bool); 2],
+    /// Primera fila visible de la columna izquierda (vistas y carpetas).
+    pub nav_scroll: usize,
+    pub nav_rows: usize,
+    pub nav_total: usize,
+    pub nav_area: Option<Rect>,
+    /// Rectángulo de la lista del último dibujado (marca de arrastre).
+    pub list_area: Option<Rect>,
+    /// Barras de desplazamiento del último dibujado: 0 = lista, 1 = columna izquierda.
+    pub bars: [Option<Bar>; 2],
+    /// Arrastre en curso (desde que se pulsa una fila o una carpeta).
+    pub drag: Option<Drag>,
+    /// Carpeta que se está renombrando (campo 1, en su sitio de la columna izquierda).
+    pub editing: Option<u32>,
+    /// Desplazar la columna izquierda hasta la carpeta que se edita.
+    pub reveal_nav: bool,
     pub hide_offline: bool,
     pub busy: Option<String>,
     pub info: String,
@@ -226,7 +349,16 @@ impl Default for RadioUi {
             scroll: 0,
             codec: 0,
             min_br: 0,
-            sort: 0,
+            sort: [(0, false); 2],
+            nav_scroll: 0,
+            nav_rows: 1,
+            nav_total: 0,
+            nav_area: None,
+            list_area: None,
+            bars: [None; 2],
+            drag: None,
+            editing: None,
+            reveal_nav: false,
             hide_offline: false,
             busy: None,
             info: String::new(),
@@ -278,7 +410,7 @@ impl RadioUi {
     }
 
     /// Huella (hash) de todo lo que lee `rows()`: vista, filtros, orden, favoritos y
-    /// categorías completos, y resultados/estados por identidad (`rows_rev`, puntero y
+    /// carpetas completos, y resultados/estados por identidad (`rows_rev`, puntero y
     /// longitud). Coste: O(favoritos), no O(resultados).
     pub fn rows_key(&self) -> u64 {
         use std::hash::{Hash, Hasher};
@@ -302,11 +434,61 @@ impl RadioUi {
         for v in [&self.results, &self.spotify, &self.fm] {
             (v.as_ptr() as usize, v.len()).hash(&mut h);
         }
-        self.store.categories.hash(&mut h);
+        self.store.folders.hash(&mut h);
         for f in &self.store.favorites {
-            (&f.name, &f.url, &f.tags, &f.category, &f.codec, f.bitrate, st(f.status), f.checked_at).hash(&mut h);
+            (&f.name, &f.url, &f.tags, f.folder, &f.codec, f.bitrate, st(f.status), f.checked_at).hash(&mut h);
         }
         h.finish()
+    }
+
+    /// 0 = listas (directorio, Spotify, FM); 1 = favoritos: cada grupo recuerda su orden.
+    pub fn sort_slot(&self) -> usize {
+        matches!(self.view, View::Favorites(_)) as usize
+    }
+
+    /// (columna, descendente) de la vista actual.
+    pub fn sort_now(&self) -> (u8, bool) {
+        let (c, d) = self.sort[self.sort_slot()];
+        if (c as usize) < SORT_COLS.len() { (c, d) } else { (0, false) }
+    }
+
+    /// Clave de la columna «Estado» (ascendente = mejor primero): latencia; en FM, la
+    /// relación señal/ruido; en listas de Spotify, el nº de pistas.
+    fn status_key(&self, st: &Station) -> u64 {
+        match kinamp_core::url_scheme(std::path::Path::new(&st.url)) {
+            Some("spotify") => st.tags.split_whitespace().next().and_then(|n| n.parse().ok()).unwrap_or(u64::MAX),
+            Some("fm") if st.votes > 0 => u64::MAX - 1 - st.votes as u64,
+            Some("fm") => u64::MAX,
+            _ => match self.status_of(st) {
+                Status::Online(ms) => ms as u64,
+                Status::Unknown => u64::MAX - 1,
+                Status::Offline => u64::MAX,
+            },
+        }
+    }
+
+    /// Vista de la entrada `i` de la columna izquierda: 0 directorio, 1 Spotify, 2 FM,
+    /// 3 todos los favoritos, 4… carpetas en orden de árbol.
+    pub fn nav_view(&self, i: usize) -> Option<View> {
+        Some(match i {
+            0 => View::Directory,
+            1 => View::Spotify,
+            2 => View::Fm,
+            3 => View::Favorites(None),
+            _ => View::Favorites(Some(self.store.tree().get(i - 4)?.0)),
+        })
+    }
+
+    /// Carpeta abierta (0 = «Favoritos» o una vista que no es de favoritos).
+    pub fn cur_folder(&self) -> u32 {
+        match self.view {
+            View::Favorites(Some(id)) => id,
+            _ => ROOT,
+        }
+    }
+
+    pub fn scroll_mut(&mut self, bar: u8) -> &mut usize {
+        if bar == 1 { &mut self.nav_scroll } else { &mut self.scroll }
     }
 
     /// Filas visibles con filtros y orden aplicados.
@@ -314,103 +496,129 @@ impl RadioUi {
         let filt = self.fields[0].text.to_lowercase();
         let mut v: Vec<Row> = match self.view {
             View::Directory => self.results.iter().map(|s| Row { st: s.clone(), fav: None }).collect(),
-            View::Spotify => {
-                // Filtro local por nombre; orden de Spotify (o alfabético).
-                let mut v: Vec<Row> = self.spotify.iter().filter(|s| filt.is_empty() || s.name.to_lowercase().contains(&filt)).map(|s| Row { st: s.clone(), fav: None }).collect();
-                if self.sort == 1 {
-                    v.sort_by_key(|r| r.st.name.to_lowercase());
-                }
-                return v;
-            }
-            View::Fm => {
-                let mut v: Vec<Row> = self.fm.iter().filter(|s| filt.is_empty() || s.name.to_lowercase().contains(&filt) || s.tags.to_lowercase().contains(&filt)).map(|s| Row { st: s.clone(), fav: None }).collect();
-                match self.sort {
-                    1 => v.sort_by_cached_key(|r| r.st.name.to_lowercase()),
-                    2 => v.sort_by_key(|r| std::cmp::Reverse(r.st.votes)),
-                    _ => {}
-                }
-                return v;
-            }
-            View::Favorites(cat) => self
+            // Filtro local por nombre.
+            View::Spotify => self.spotify.iter().filter(|s| filt.is_empty() || s.name.to_lowercase().contains(&filt)).map(|s| Row { st: s.clone(), fav: None }).collect(),
+            View::Fm => self.fm.iter().filter(|s| filt.is_empty() || s.name.to_lowercase().contains(&filt) || s.tags.to_lowercase().contains(&filt)).map(|s| Row { st: s.clone(), fav: None }).collect(),
+            View::Favorites(folder) => self
                 .store
                 .favorites
                 .iter()
                 .enumerate()
-                .filter(|(_, f)| cat.is_none_or(|c| self.store.categories.get(c).is_some_and(|n| *n == f.category)))
-                .filter(|(_, f)| filt.is_empty() || f.name.to_lowercase().contains(&filt) || f.tags.to_lowercase().contains(&filt) || f.category.to_lowercase().contains(&filt))
+                .filter(|(_, f)| folder.is_none_or(|id| self.store.is_within(f.folder, id)))
+                .filter(|(_, f)| filt.is_empty() || f.name.to_lowercase().contains(&filt) || f.tags.to_lowercase().contains(&filt) || self.store.path(f.folder).to_lowercase().contains(&filt))
                 .filter(|(_, f)| place_match(f, &self.fields[2].text))
                 .map(|(i, f)| Row { st: f.clone(), fav: Some(i) })
                 .collect(),
         };
-        v.retain(|r| codec_match(&r.st, self.codec) && r.st.bitrate.unwrap_or(0) >= MIN_BR[self.min_br] && !(self.hide_offline && self.status_of(&r.st) == Status::Offline));
-        match self.sort {
-            1 => v.sort_by_cached_key(|r| r.st.name.to_lowercase()),
-            2 => v.sort_by_key(|r| std::cmp::Reverse(r.st.bitrate.unwrap_or(0))),
-            3 => v.sort_by_key(|r| match self.status_of(&r.st) {
-                Status::Online(ms) => ms as u64,
-                Status::Unknown => u64::MAX - 1,
-                Status::Offline => u64::MAX,
-            }),
-            _ => v.sort_by_key(|r| std::cmp::Reverse(r.st.votes)),
+        if matches!(self.view, View::Directory | View::Favorites(_)) {
+            v.retain(|r| codec_match(&r.st, self.codec) && r.st.bitrate.unwrap_or(0) >= MIN_BR[self.min_br] && !(self.hide_offline && self.status_of(&r.st) == Status::Offline));
+        }
+        let (col, desc) = self.sort_now();
+        match col {
+            1 => sort_dir(&mut v, desc, |r| r.st.name.to_lowercase()),
+            2 => sort_dir(&mut v, desc, |r| r.st.codec.to_ascii_lowercase()),
+            3 => sort_dir(&mut v, desc, |r| r.st.bitrate.unwrap_or(0)),
+            4 => sort_dir(&mut v, desc, |r| (r.st.country.to_lowercase(), r.st.region.to_lowercase())),
+            5 => sort_dir(&mut v, desc, |r| self.status_key(&r.st)),
+            // Natural: el directorio por popularidad; Spotify, FM (frecuencia) y favoritos
+            // (orden manual) tal cual.
+            _ if self.view == View::Directory => v.sort_by_key(|r| std::cmp::Reverse(r.st.votes)),
+            _ => {}
         }
         v
     }
 
-    fn save(&mut self) {
+    /// Guarda `radio.toml` (y vuelve a «Favoritos» si la carpeta abierta ya no existe).
+    pub fn save(&mut self) {
+        if let View::Favorites(Some(id)) = self.view
+            && self.store.folder(id).is_none()
+        {
+            self.view = View::Favorites(None);
+        }
         if let Err(e) = self.store.save() {
             self.info = trf!("No se pudo guardar radio.toml: {}", e);
         }
     }
 
-    /// Añade o quita de favoritos. La categoría inicial es la primera etiqueta.
+    /// Añade o quita de favoritos. Una emisora nueva va a la carpeta abierta o, si no hay,
+    /// a la de su primer género (carpeta automática: se borra sola al quedarse vacía).
     pub fn toggle_fav(&mut self, st: &Station) {
         if let Some(i) = self.store.favorites.iter().position(|f| f.url == st.url) {
             self.store.favorites.remove(i);
+            self.store.prune_auto();
         } else {
             let mut f = st.clone();
             f.status = self.status_of(st);
-            if f.category.is_empty() {
-                let first = st.tags.split(',').map(str::trim).find(|t| !t.is_empty()).unwrap_or("");
-                f.category = capitalize(first);
-            }
-            if !f.category.is_empty() && !self.store.categories.contains(&f.category) {
-                self.store.categories.push(f.category.clone());
-                self.store.categories.sort_by_key(|c| c.to_lowercase());
-            }
+            f.folder = match self.view {
+                View::Favorites(Some(id)) => id,
+                _ => {
+                    let first = st.tags.split(',').map(str::trim).find(|t| !t.is_empty()).unwrap_or("");
+                    self.store.auto_folder(&capitalize(first))
+                }
+            };
             self.store.favorites.push(f);
         }
         self.save();
     }
 
-    /// Quita categorías sin emisoras (tras mover o borrar).
-    fn prune_categories(&mut self) {
-        let used: Vec<String> = self.store.favorites.iter().map(|f| f.category.clone()).collect();
-        let before = self.store.categories.clone();
-        self.store.categories.retain(|c| used.contains(c));
-        if let View::Favorites(Some(i)) = self.view {
-            let name = before.get(i).cloned().unwrap_or_default();
-            self.view = View::Favorites(self.store.categories.iter().position(|c| *c == name));
+    /// Mueve (y añade a favoritos si no lo eran) emisoras a `folder`; `place` = junto a qué
+    /// emisora (URL, después). Devuelve cuántas.
+    pub fn move_to(&mut self, v: &[Station], folder: u32, place: Option<(&str, bool)>) -> usize {
+        for s in v {
+            if !self.store.is_fav(&s.url) {
+                let mut f = s.clone();
+                f.status = self.status_of(s);
+                f.folder = folder;
+                self.store.favorites.push(f);
+            }
         }
+        let urls: Vec<String> = v.iter().map(|s| s.url.clone()).collect();
+        let n = self.store.move_stations(&urls, folder, place);
+        self.store.prune_auto();
+        let dest = if folder == ROOT { tr("Favoritos").to_string() } else { self.store.path(folder) };
+        self.info = match v {
+            [one] => format!("«{}» → {dest}", one.name),
+            _ => trf!("{} emisoras → {}", n, dest),
+        };
+        self.save();
+        n
     }
 
-    pub fn set_category(&mut self, url: &str, cat: &str) {
-        let cat = cat.trim().to_string();
-        if !cat.is_empty() && !self.store.categories.contains(&cat) {
-            self.store.categories.push(cat.clone());
-            self.store.categories.sort_by_key(|c| c.to_lowercase());
+    /// Sube (`d < 0`) o baja la emisora seleccionada un puesto en la lista de favoritos
+    /// visible (orden manual).
+    pub fn station_step(&mut self, d: i8) -> bool {
+        if !matches!(self.view, View::Favorites(_)) || self.sort_now().0 != 0 {
+            self.info = tr("Para ordenar a mano, quite el orden por columna (Orden: Manual)").into();
+            return false;
         }
-        if let Some(f) = self.store.favorites.iter_mut().find(|f| f.url == url) {
-            f.category = cat;
+        let Some(u) = self.sel.clone() else { return false };
+        let Some(i) = self.rows_cache.iter().position(|r| r.st.url == u) else { return false };
+        let j = i as i64 + d.signum() as i64;
+        if j < 0 || j as usize >= self.rows_cache.len() {
+            return false;
         }
-        self.prune_categories();
+        let j = j as usize;
+        let (Some(a), Some(b)) = (self.rows_cache[i].fav, self.rows_cache[j].fav) else { return false };
+        let fav = &self.store.favorites;
+        if fav.get(a).is_none_or(|f| f.url != u) || fav.get(b).is_none_or(|f| f.url != self.rows_cache[j].st.url) {
+            return false;
+        }
+        self.store.favorites.swap(a, b);
+        // Que siga a la vista.
+        if j < self.scroll {
+            self.scroll = j;
+        } else if j >= self.scroll + self.list_rows {
+            self.scroll = j + 1 - self.list_rows;
+        }
         self.save();
+        true
     }
 
     /// Quita de favoritos las emisoras caídas de la vista actual. Devuelve cuántas.
     pub fn purge_offline(&mut self) -> usize {
         let urls: Vec<String> = self.rows().iter().filter(|r| r.fav.is_some() && self.status_of(&r.st) == Status::Offline).map(|r| r.st.url.clone()).collect();
         self.store.favorites.retain(|f| !urls.contains(&f.url));
-        self.prune_categories();
+        self.store.prune_auto();
         self.save();
         urls.len()
     }
@@ -498,6 +706,26 @@ impl RadioUi {
         }
         changed
 
+    }
+}
+
+/// Orden estable por una clave, ascendente o descendente.
+fn sort_dir<K: Ord>(v: &mut [Row], desc: bool, mut key: impl FnMut(&Row) -> K) {
+    if desc {
+        v.sort_by_cached_key(|r| std::cmp::Reverse(key(r)));
+    } else {
+        v.sort_by_cached_key(key);
+    }
+}
+
+/// Triángulo (▲ si `up`, si no ▼) centrado en (cx, cy); `s` = medio ancho en px. Dibujado:
+/// no depende de que la fuente tenga el glifo.
+fn tri(cv: &mut Canvas, cx: f32, cy: f32, s: f32, up: bool, c: u32) {
+    let h = s.round().max(2.0) as i32;
+    let (x, y0) = (cx.round() as i32, (cy - h as f32 / 2.0).round() as i32);
+    for k in 0..=h {
+        let half = if up { k } else { h - k };
+        cv.hline(x - half, x + half, y0 + k, c);
     }
 }
 
@@ -612,6 +840,8 @@ fn spawn_check(reg: PluginRegistry, urls: Vec<String>) -> Receiver<Msg> {
 
 impl App {
     pub fn open_radio(&mut self) {
+        let c = &self.st.cfg;
+        self.radio.sort = [(c.radio_sort[0], c.radio_sort_desc[0]), (c.radio_sort[1], c.radio_sort_desc[1])];
         if let Some(w) = self.win(Kind::Radio) {
             w.window.focus_window();
             self.mark(Kind::Radio);
@@ -780,18 +1010,201 @@ impl App {
             0 | 2 if self.radio.view == View::Directory => self.radio_search(),
             0 if self.radio.view == View::Fm && parse_mhz(&self.radio.fields[0].text).is_some() => self.fm_tune(None),
             1 => {
-                let name = self.radio.fields[1].text.trim().to_string();
-                if let (false, Some(s)) = (name.is_empty(), self.radio_selected()) {
-                    if !self.radio.store.is_fav(&s.url) {
-                        self.radio.toggle_fav(&s);
-                    }
-                    self.radio.set_category(&s.url, &name);
-                    self.radio.fields[1].set("");
-                    self.radio.info = format!("«{}» → {name}", s.name);
-                }
+                self.radio_commit_edit();
+                self.focus = None;
             }
             _ => {}
         }
+    }
+
+    /// Termina de renombrar la carpeta (nombre vacío = el de antes).
+    fn radio_commit_edit(&mut self) {
+        let Some(id) = self.radio.editing.take() else { return };
+        let t = self.radio.fields[1].text.clone();
+        if self.radio.store.rename_folder(id, &t).is_some() {
+            self.radio.info = trf!("Carpeta: {}", self.radio.store.path(id));
+            self.radio.save();
+        }
+        self.radio.fields[1].set("");
+        self.mark(Kind::Radio);
+    }
+
+    /// Campo de nombre en el sitio de la carpeta, con el nombre seleccionado.
+    fn radio_start_rename(&mut self, id: u32) {
+        self.radio_commit_edit();
+        let Some(name) = self.radio.store.folder(id).map(|f| f.name.clone()) else { return };
+        self.radio.editing = Some(id);
+        let f = &mut self.radio.fields[1];
+        f.set(&name);
+        f.all = true;
+        self.focus = Some((Kind::Radio, 1));
+        self.radio.reveal_nav = true;
+        if let Some(w) = self.win(Kind::Radio) {
+            w.window.focus_window();
+        }
+        self.mark(Kind::Radio);
+    }
+
+    fn radio_set_sort(&mut self, col: u8, desc: bool) {
+        let slot = self.radio.sort_slot();
+        self.radio.sort[slot] = (col, desc);
+        self.st.cfg.radio_sort[slot] = col;
+        self.st.cfg.radio_sort_desc[slot] = desc;
+        self.st.dirty_cfg = true;
+    }
+
+    /// Emisoras a las que se aplica una orden: las marcadas o, si no hay, la seleccionada.
+    fn radio_targets(&self) -> Vec<Station> {
+        let r = &self.radio;
+        if r.marked.is_empty() {
+            self.radio_selected().into_iter().collect()
+        } else {
+            r.rows_cache.iter().filter(|x| r.marked.contains(&x.st.url)).map(|x| x.st.clone()).collect()
+        }
+    }
+
+    /// Menú «Mover a…»: carpetas en árbol. `folder` = mover esa carpeta (sin ella ni sus
+    /// descendientes como destino); `None` = mover las emisoras de la selección.
+    fn radio_folder_menu(&mut self, folder: Option<u32>) {
+        let s = &self.radio.store;
+        let cur = match folder {
+            Some(src) => s.folder(src).map(|f| f.parent),
+            None => {
+                let t = self.radio_targets();
+                let fs: Vec<u32> = t.iter().filter_map(|x| s.favorites.iter().find(|f| f.url == x.url).map(|f| f.folder)).collect();
+                fs.first().copied().filter(|&f0| fs.len() == t.len() && fs.iter().all(|&f| f == f0))
+            }
+        };
+        let mk = |id: u32| Action::RadioAct(match folder {
+            Some(src) => RAct::FolderTo(src, id),
+            None => RAct::StationsTo(id),
+        });
+        let mut v = vec![MenuItem::header(tr("Mover a:")), MenuItem::check(tr("Favoritos (sin carpeta)"), cur == Some(ROOT), mk(ROOT))];
+        for (id, d) in s.tree() {
+            if folder.is_some_and(|src| s.is_within(id, src)) {
+                continue;
+            }
+            let name = s.folder(id).map(|f| f.name.clone()).unwrap_or_default();
+            v.push(MenuItem::check(&format!("{}{}", "      ".repeat(d + 1), name), cur == Some(id), mk(id)));
+        }
+        self.open_menu(v);
+    }
+
+    /// Clic derecho: menú de la emisora (o de las marcadas) o de la carpeta.
+    pub(super) fn radio_context(&mut self, x: f32, y: f32) {
+        let Ctl::Ui(i) = self.ui_hit(Kind::Radio, x, y) else { return };
+        let Some((_, _, h)) = self.prefs.hits.get(i as usize).cloned() else { return };
+        let a = Action::RadioAct;
+        let mut v: Vec<MenuItem> = Vec::new();
+        match h {
+            Hit::RRow(vi) | Hit::RStar(vi) => {
+                let Some(row) = self.radio.rows_cache.get(vi).cloned() else { return };
+                if !self.radio.marked.contains(&row.st.url) {
+                    self.radio.marked.clear();
+                    self.radio.sel = Some(row.st.url.clone());
+                }
+                let t = self.radio_targets();
+                let all_fav = t.iter().all(|s| self.radio.store.is_fav(&s.url));
+                v.push(MenuItem::header(&if t.len() == 1 { row.st.name.clone() } else { trf!("{} emisoras", t.len()) }));
+                v.push(MenuItem::new(tr("Reproducir"), a(RAct::Play)));
+                v.push(MenuItem::new(tr("Añadir a lista"), a(RAct::Add)));
+                v.push(MenuItem::new(tr("Copiar URL\tCtrl+C"), a(RAct::Copy)));
+                v.push(MenuItem::sep());
+                v.push(if all_fav { MenuItem::new(tr("Quitar de favoritos"), a(RAct::Fav(false))) } else { MenuItem::new(tr("Añadir a favoritos"), a(RAct::Fav(true))) });
+                v.push(MenuItem::new(tr("Mover a carpeta…"), a(RAct::MoveMenu)));
+                v.push(MenuItem::new(tr("Nueva carpeta con la selección"), a(RAct::NewFolderWith)));
+                if matches!(self.radio.view, View::Favorites(_)) && self.radio.sort_now().0 == 0 && all_fav && t.len() == 1 {
+                    v.push(MenuItem::sep());
+                    v.push(MenuItem::new(tr("Subir"), a(RAct::Step(-1))));
+                    v.push(MenuItem::new(tr("Bajar"), a(RAct::Step(1))));
+                }
+            }
+            Hit::RNav(n) => match self.radio.nav_view(n) {
+                Some(View::Favorites(None)) => {
+                    v.push(MenuItem::header(tr("Favoritos")));
+                    v.push(MenuItem::new(tr("Nueva carpeta"), a(RAct::NewFolder(ROOT))));
+                }
+                Some(View::Favorites(Some(id))) => {
+                    v.push(MenuItem::header(&self.radio.store.path(id)));
+                    v.push(MenuItem::new(tr("Nueva subcarpeta"), a(RAct::NewFolder(id))));
+                    v.push(MenuItem::new(tr("Renombrar"), a(RAct::Rename(id))));
+                    v.push(MenuItem::new(tr("Mover a…"), a(RAct::FolderMenu(id))));
+                    v.push(MenuItem::new(tr("Subir"), a(RAct::FolderStep(id, -1))));
+                    v.push(MenuItem::new(tr("Bajar"), a(RAct::FolderStep(id, 1))));
+                    v.push(MenuItem::sep());
+                    v.push(MenuItem::new(tr("Borrar carpeta (sus emisoras pasan a la superior)"), a(RAct::DeleteFolder(id))));
+                }
+                _ => return,
+            },
+            _ => return,
+        }
+        self.open_menu(v);
+        self.mark(Kind::Radio);
+    }
+
+    /// Órdenes del menú contextual y de los botones de carpetas.
+    pub(super) fn radio_act(&mut self, a: RAct) {
+        match a {
+            RAct::Play => self.radio_play(false),
+            RAct::Add => self.radio_play(true),
+            RAct::Copy => self.radio_copy(),
+            RAct::Fav(add) => {
+                for s in self.radio_targets() {
+                    if self.radio.store.is_fav(&s.url) != add {
+                        self.radio.toggle_fav(&s);
+                    }
+                }
+            }
+            RAct::MoveMenu => self.radio_folder_menu(None),
+            RAct::StationsTo(id) => {
+                let t = self.radio_targets();
+                if !t.is_empty() {
+                    self.radio.move_to(&t, id, None);
+                }
+            }
+            RAct::NewFolderWith => {
+                let t = self.radio_targets();
+                let parent = self.radio.cur_folder();
+                let id = self.radio.store.new_folder(parent, tr("Nueva carpeta"));
+                self.radio.move_to(&t, id, None);
+                self.radio_start_rename(id);
+            }
+            RAct::Step(d) => {
+                self.radio.station_step(d);
+            }
+            RAct::NewFolder(parent) => {
+                let id = self.radio.store.new_folder(parent, tr("Nueva carpeta"));
+                self.radio.save();
+                self.radio_start_rename(id);
+            }
+            RAct::Rename(id) => self.radio_start_rename(id),
+            RAct::FolderMenu(id) => self.radio_folder_menu(Some(id)),
+            RAct::FolderTo(id, parent) => {
+                if self.radio.store.move_folder(id, parent, None) {
+                    self.radio.save();
+                }
+            }
+            RAct::FolderStep(id, d) => {
+                if self.radio.store.folder_step(id, d) {
+                    self.radio.save();
+                }
+            }
+            RAct::DeleteFolder(id) => {
+                let parent = self.radio.store.folder(id).map(|f| f.parent);
+                let name = self.radio.store.path(id);
+                if self.radio.editing == Some(id) {
+                    self.radio.editing = None;
+                    self.focus = None;
+                }
+                let n = self.radio.store.delete_folder(id);
+                if self.radio.view == View::Favorites(Some(id)) {
+                    self.radio.view = View::Favorites(parent.filter(|&p| p != ROOT));
+                }
+                self.radio.save();
+                self.radio.info = trf!("Carpeta «{}» borrada; {} emisoras pasan a la carpeta superior", name, n);
+            }
+        }
+        self.mark(Kind::Radio);
     }
 
     pub(super) fn radio_hit(&mut self, h: Hit) {
@@ -799,13 +1212,19 @@ impl App {
         let r = &mut self.radio;
         match h {
             Hit::RNav(i) => {
-                r.view = match i {
-                    0 => View::Directory,
-                    1 => View::Spotify,
-                    2 => View::Fm,
-                    3 => View::Favorites(None),
-                    _ => View::Favorites(Some(i - 4)),
-                };
+                let Some(v) = r.nav_view(i) else { return };
+                // Doble clic en una carpeta: renombrarla.
+                if let View::Favorites(Some(id)) = v {
+                    let key = format!("\u{1}{id}");
+                    let now = Instant::now();
+                    let dbl = r.view == v && r.last_click.as_ref().is_some_and(|(u, t)| *u == key && now.duration_since(*t).as_millis() < 400);
+                    r.last_click = if dbl { None } else { Some((key, now)) };
+                    if dbl {
+                        self.radio_start_rename(id);
+                        return;
+                    }
+                }
+                r.view = v;
                 r.scroll = 0;
                 r.sel = None;
                 r.marked.clear();
@@ -889,19 +1308,41 @@ impl App {
             }
             Hit::RCodec(d) => r.codec = (r.codec as i32 + d as i32).rem_euclid(CODECS.len() as i32) as usize,
             Hit::RBitrate(d) => r.min_br = (r.min_br as i32 + d as i32).rem_euclid(MIN_BR.len() as i32) as usize,
-            Hit::RSort(d) => r.sort = (r.sort as i32 + d as i32).rem_euclid(SORTS.len() as i32) as usize,
+            Hit::RSort(d) => {
+                let c = (r.sort_now().0 as i32 + d as i32).rem_euclid(SORT_COLS.len() as i32) as u8;
+                self.radio_set_sort(c, c == 3);
+            }
+            Hit::RCol(c) => {
+                // Primer clic: ascendente (kbps: de más a menos); segundo: al revés; tercero:
+                // vuelve al orden natural de la vista.
+                let (cur, desc) = r.sort_now();
+                let def = c == 3;
+                let (nc, nd) = if cur != c {
+                    (c, def)
+                } else if desc == def {
+                    (c, !def)
+                } else {
+                    (0, false)
+                };
+                self.radio_set_sort(nc, nd);
+            }
             Hit::RHideOff => r.hide_offline = !r.hide_offline,
             Hit::RCat(d) => {
                 if let Some(s) = self.radio_selected().filter(|s| self.radio.store.is_fav(&s.url)) {
-                    let cats = &self.radio.store.categories;
-                    let cur = s.category.clone();
-                    let opts: Vec<String> = std::iter::once(String::new()).chain(cats.iter().cloned()).collect();
-                    let i = opts.iter().position(|c| *c == cur).unwrap_or(0) as i32;
-                    let n = opts[(i + d as i32).rem_euclid(opts.len() as i32) as usize].clone();
-                    self.radio.set_category(&s.url, &n);
+                    let st = &self.radio.store;
+                    let cur = st.favorites.iter().find(|f| f.url == s.url).map_or(ROOT, |f| f.folder);
+                    let opts: Vec<u32> = std::iter::once(ROOT).chain(st.tree().into_iter().map(|t| t.0)).collect();
+                    let i = opts.iter().position(|&c| c == cur).unwrap_or(0) as i32;
+                    let n = opts[(i + d as i32).rem_euclid(opts.len() as i32) as usize];
+                    self.radio.move_to(&[s], n, None);
                 }
             }
-            Hit::RNewCat => self.radio_submit(1),
+            Hit::RNewCat => {
+                let p = r.cur_folder();
+                self.radio_act(RAct::NewFolder(p));
+            }
+            Hit::RMove(d) => self.radio_act(RAct::Step(d)),
+            Hit::RMoveTo => self.radio_act(RAct::MoveMenu),
             Hit::RCopy => self.radio_copy(),
             _ => {}
         }
@@ -909,9 +1350,11 @@ impl App {
     }
 
     pub(super) fn radio_wheel(&mut self, d: f32) {
-        let n = self.radio.rows_cache.len();
-        let max = n.saturating_sub(self.radio.list_rows);
-        let s = &mut self.radio.scroll;
+        let cur = self.win(Kind::Radio).map(|w| w.cursor).unwrap_or((-1.0, -1.0));
+        let nav = self.radio.nav_area.is_some_and(|r| r.contains(cur.0 as i32, cur.1 as i32));
+        let (n, vis) = if nav { (self.radio.nav_total, self.radio.nav_rows) } else { (self.radio.rows_cache.len(), self.radio.list_rows) };
+        let max = n.saturating_sub(vis);
+        let s = self.radio.scroll_mut(nav as u8);
         *s = if d > 0.0 { s.saturating_sub(3) } else { (*s + 3).min(max) };
         self.mark(Kind::Radio);
     }
@@ -927,59 +1370,250 @@ impl App {
         self.win(Kind::Radio).is_some_and(|w| x >= (w.lw - GRIP) as f32 && y >= (w.lh - GRIP) as f32)
     }
 
-    pub(super) fn radio_press(&mut self, ctl: super::Ctl, x: f32, y: f32) {
-        if ctl == super::Ctl::RadioResize
-            && let Some(w) = self.win(Kind::Radio)
-        {
-            let (lw, lh) = (w.lw as f32, w.lh as f32);
-            self.set_press_vals((lw - x) as f64, (lh - y) as f64);
+    /// Control bajo el puntero: esquina, barras de desplazamiento o regiones activas.
+    pub(super) fn radio_ctl(&self, x: f32, y: f32) -> Ctl {
+        if self.radio_grip(x, y) {
+            return Ctl::RadioResize;
+        }
+        for (i, b) in self.radio.bars.iter().enumerate() {
+            if let Some(b) = b
+                && b.track.contains(x as i32, y as i32)
+            {
+                return Ctl::RadioScroll(i as u8);
+            }
+        }
+        self.ui_hit(Kind::Radio, x, y)
+    }
+
+    pub(super) fn radio_press(&mut self, ctl: Ctl, x: f32, y: f32) {
+        match ctl {
+            Ctl::RadioResize => {
+                if let Some(w) = self.win(Kind::Radio) {
+                    let (lw, lh) = (w.lw as f32, w.lh as f32);
+                    self.set_press_vals((lw - x) as f64, (lh - y) as f64);
+                }
+            }
+            // Pulgar: arrastrar (v0 = punto agarrado, v1 = 1). Pista: página arriba/abajo.
+            Ctl::RadioScroll(i) => {
+                let Some(b) = self.radio.bars[i as usize] else { return };
+                let s = *self.radio.scroll_mut(i);
+                let (ty, th) = b.thumb(s);
+                if y >= ty as f32 && y < (ty + th) as f32 {
+                    self.set_press_vals((y - ty as f32) as f64, 1.0);
+                } else {
+                    let page = b.vis.saturating_sub(1).max(1);
+                    *self.radio.scroll_mut(i) = if y < ty as f32 { s.saturating_sub(page) } else { (s + page).min(b.max()) };
+                }
+                self.mark(Kind::Radio);
+            }
+            // Posible arrastre: filas (a una carpeta o, en favoritos, a otro puesto) y carpetas.
+            Ctl::Ui(i) => {
+                let r = &self.radio;
+                let drag = match self.prefs.hits.get(i as usize).map(|h| h.2.clone()) {
+                    Some(Hit::RRow(vi)) => r.rows_cache.get(vi).map(|row| {
+                        Drag::Stations(if r.marked.contains(&row.st.url) {
+                            r.rows_cache.iter().filter(|x| r.marked.contains(&x.st.url)).map(|x| x.st.clone()).collect()
+                        } else {
+                            vec![row.st.clone()]
+                        })
+                    }),
+                    Some(Hit::RNav(n)) => match r.nav_view(n) {
+                        Some(View::Favorites(Some(id))) => Some(Drag::Folder(id)),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                self.radio.drag = drag;
+            }
+            _ => {}
         }
     }
 
-    pub(super) fn radio_drag(&mut self, ctl: super::Ctl, x: f32, y: f32) {
-        if ctl != super::Ctl::RadioResize {
-            return;
+    pub(super) fn radio_drag(&mut self, ctl: Ctl, x: f32, y: f32) {
+        match ctl {
+            Ctl::RadioResize => {
+                let (_, _, ox, oy) = self.press_vals();
+                let lw = ((x + ox as f32).round() as i32).max(RADIO_SIZE_MIN[0]);
+                let lh = ((y + oy as f32).round() as i32).max(RADIO_SIZE_MIN[1]);
+                self.resize_win(Kind::Radio, lw, lh);
+                self.st.cfg.radio_size = [lw, lh];
+                self.st.dirty_cfg = true;
+            }
+            Ctl::RadioScroll(i) => {
+                let (_, _, off, grab) = self.press_vals();
+                if grab > 0.5
+                    && let Some(b) = self.radio.bars[i as usize]
+                {
+                    *self.radio.scroll_mut(i) = b.scroll_at(y - off as f32);
+                }
+            }
+            _ => {}
         }
-        let (_, _, ox, oy) = self.press_vals();
-        let lw = ((x + ox as f32).round() as i32).max(RADIO_SIZE_MIN[0]);
-        let lh = ((y + oy as f32).round() as i32).max(RADIO_SIZE_MIN[1]);
-        self.resize_win(Kind::Radio, lw, lh);
-        self.st.cfg.radio_size = [lw, lh];
-        self.st.dirty_cfg = true;
+    }
+
+    /// Destino de lo arrastrado bajo (x, y): destino, rectángulo y marca (−1 línea arriba,
+    /// 0 recuadro, 1 línea abajo).
+    fn radio_target(&self, x: f32, y: f32) -> Option<(Target, Rect, i8)> {
+        let drag = self.radio.drag.as_ref()?;
+        let Ctl::Ui(i) = self.ui_hit(Kind::Radio, x, y) else { return None };
+        let (_, r, h) = self.prefs.hits.get(i as usize)?.clone();
+        let s = &self.radio.store;
+        let rel = (y - r.y as f32) / r.h.max(1) as f32;
+        match (drag, h) {
+            (Drag::Folder(src), Hit::RNav(n)) => {
+                let src = *src;
+                let View::Favorites(t) = self.radio.nav_view(n)? else { return None };
+                let Some(id) = t else { return Some((Target::Into(ROOT), r, 0)) };
+                if s.is_within(id, src) {
+                    return None;
+                }
+                let parent = s.folder(id)?.parent;
+                if rel < 0.3 {
+                    Some((Target::Among { parent, before: Some(id) }, r, -1))
+                } else if rel > 0.7 {
+                    let sib: Vec<u32> = s.children(parent).into_iter().filter(|&c| c != src).collect();
+                    let before = sib.iter().position(|&c| c == id).and_then(|p| sib.get(p + 1).copied());
+                    Some((Target::Among { parent, before }, r, 1))
+                } else {
+                    Some((Target::Into(id), r, 0))
+                }
+            }
+            (Drag::Stations(_), Hit::RNav(n)) => match self.radio.nav_view(n)? {
+                View::Favorites(t) => Some((Target::Into(t.unwrap_or(ROOT)), r, 0)),
+                _ => None,
+            },
+            (Drag::Stations(v), Hit::RRow(vi) | Hit::RStar(vi)) => {
+                if !matches!(self.radio.view, View::Favorites(_)) || self.radio.sort_now().0 != 0 {
+                    return None;
+                }
+                let row = self.radio.rows_cache.get(vi)?;
+                if v.iter().any(|x| x.url == row.st.url) || !v.iter().all(|x| s.is_fav(&x.url)) {
+                    return None;
+                }
+                let folder = s.favorites.iter().find(|f| f.url == row.st.url)?.folder;
+                let after = rel > 0.5;
+                let line = self.radio.list_area.map_or(r, |l| Rect::new(l.x, r.y, l.w - SB, r.h));
+                Some((Target::Next { url: row.st.url.clone(), after, folder }, line, if after { 1 } else { -1 }))
+            }
+            _ => None,
+        }
+    }
+
+    /// Soltar el botón: si se estaba arrastrando, mueve y devuelve `true` (no es un clic).
+    pub(super) fn radio_release(&mut self, x: f32, y: f32, moved: bool) -> bool {
+        if self.radio.drag.is_none() {
+            return false;
+        }
+        let (x0, y0, _, _) = self.press_vals_last;
+        if !moved || (x - x0).abs() + (y - y0).abs() < DRAG_MIN {
+            self.radio.drag = None;
+            return false;
+        }
+        let t = self.radio_target(x, y);
+        let Some(drag) = self.radio.drag.take() else { return false };
+        match (drag, t.map(|t| t.0)) {
+            (Drag::Folder(src), Some(Target::Into(p))) => {
+                if self.radio.store.move_folder(src, p, None) {
+                    self.radio.save();
+                }
+            }
+            (Drag::Folder(src), Some(Target::Among { parent, before })) => {
+                if self.radio.store.move_folder(src, parent, before) {
+                    self.radio.save();
+                }
+            }
+            (Drag::Stations(v), Some(Target::Into(f))) => {
+                self.radio.move_to(&v, f, None);
+            }
+            (Drag::Stations(v), Some(Target::Next { url, after, folder })) => {
+                self.radio.move_to(&v, folder, Some((url.as_str(), after)));
+            }
+            _ => {}
+        }
+        self.mark(Kind::Radio);
+        true
+    }
+
+    /// Barra de desplazamiento `idx` (0 lista, 1 columna izquierda) en `track`.
+    #[allow(clippy::too_many_arguments)]
+    fn radio_bar(&mut self, cv: &mut Canvas, idx: usize, track: Rect, total: usize, vis: usize, scroll: usize, z: f32) {
+        let st = self.gen_style();
+        let b = Bar { track, total, vis };
+        cv.fill(track.scale(z), lerp_color(st.list_bg, st.divider, 0.35));
+        let (ty, th) = b.thumb(scroll);
+        let hot = self.pressed(Kind::Radio, Ctl::RadioScroll(idx as u8));
+        cv.fill(Rect::new(track.x + 1, ty, track.w - 2, th).scale(z), if hot { lerp_color(st.divider, st.list_fg, 0.4) } else { st.divider });
+        self.radio.bars[idx] = Some(b);
     }
 
     pub(super) fn draw_radio(&mut self, cv: &mut Canvas) {
         let z = self.win(Kind::Radio).map(|w| w.zs).unwrap_or(1.0);
         self.prefs.hits.retain(|h| h.0 != Kind::Radio);
+        // Renombrando y el foco se fue a otro sitio (clic fuera): vale lo escrito.
+        if self.radio.editing.is_some() && self.focus != Some((Kind::Radio, 1)) {
+            self.radio_commit_edit();
+        }
         let (w, h) = self.win(Kind::Radio).map(|w| (w.lw, w.lh)).unwrap_or_else(|| self.radio_size());
         let c = self.gen_frame(cv, Kind::Radio, tr("RadioCast"), z, w, h);
         let st = self.gen_style();
         let k = Kind::Radio;
         // Ayuda de cada control (rectángulo, texto): se muestra la del que está bajo el puntero.
         let mut tips: Vec<(Rect, &str)> = Vec::new();
-        // Navegación.
+        // Navegación: vistas fijas y, bajo «Favoritos», el árbol de carpetas.
         let nav = Rect::new(c.x + 4, c.y + 4, NAV_W, c.h - 8);
         cv.fill(nav.scale(z), st.list_bg);
-        let mut items: Vec<(String, bool)> = vec![
-            (tr("Directorio").into(), self.radio.view == View::Directory),
-            (trf!("Spotify: mis listas ({})", self.radio.spotify.len()), self.radio.view == View::Spotify),
-            (trf!("Radio FM (SDR) ({})", self.radio.fm.len()), self.radio.view == View::Fm),
-            (trf!("Favoritos ({})", self.radio.store.favorites.len()), self.radio.view == View::Favorites(None)),
+        let tree = self.radio.store.tree();
+        // (texto, activa, sangría, carpeta)
+        let mut items: Vec<(String, bool, i32, Option<u32>)> = vec![
+            (tr("Directorio").into(), self.radio.view == View::Directory, 0, None),
+            (trf!("Spotify: mis listas ({})", self.radio.spotify.len()), self.radio.view == View::Spotify, 0, None),
+            (trf!("Radio FM (SDR) ({})", self.radio.fm.len()), self.radio.view == View::Fm, 0, None),
+            (trf!("Favoritos ({})", self.radio.store.favorites.len()), self.radio.view == View::Favorites(None), 0, None),
         ];
-        for (i, cat) in self.radio.store.categories.iter().enumerate() {
-            let n = self.radio.store.favorites.iter().filter(|f| f.category == *cat).count();
-            items.push((format!("   {cat} ({n})"), self.radio.view == View::Favorites(Some(i))));
+        for &(id, depth) in &tree {
+            let name = self.radio.store.folder(id).map(|f| f.name.clone()).unwrap_or_default();
+            let n = self.radio.store.count_in(id);
+            items.push((format!("{name} ({n})"), self.radio.view == View::Favorites(Some(id)), 10 + depth.min(8) as i32 * 10, Some(id)));
         }
-        for (i, (t, on)) in items.iter().enumerate() {
-            let r = Rect::new(nav.x, nav.y + 2 + i as i32 * ROW, nav.w, ROW);
-            if r.y + r.h > nav.y + nav.h {
-                break;
+        let nrows = ((nav.h - 4) / ROW).max(1) as usize;
+        let total = items.len();
+        if self.radio.reveal_nav {
+            self.radio.reveal_nav = false;
+            if let Some(p) = self.radio.editing.and_then(|e| tree.iter().position(|t| t.0 == e)) {
+                let i = p + 4;
+                if i < self.radio.nav_scroll {
+                    self.radio.nav_scroll = i;
+                } else if i >= self.radio.nav_scroll + nrows {
+                    self.radio.nav_scroll = i + 1 - nrows;
+                }
             }
+        }
+        self.radio.nav_scroll = self.radio.nav_scroll.min(total.saturating_sub(nrows));
+        (self.radio.nav_rows, self.radio.nav_total, self.radio.nav_area) = (nrows, total, Some(nav));
+        let nav_bar = total > nrows;
+        let iw = nav.w - if nav_bar { SB } else { 0 };
+        let ns = self.radio.nav_scroll;
+        for (i, (t, on, indent, folder)) in items.iter().enumerate().skip(ns).take(nrows) {
+            let r = Rect::new(nav.x, nav.y + 2 + (i - ns) as i32 * ROW, iw, ROW);
             if *on {
                 cv.fill(r.scale(z), st.sel_bg);
             }
-            let t = self.ellipsize_right(t, (nav.w - 10) as f32, z);
-            self.label_sz(cv, &t, r.x + 6, r.y, ROW, z, if *on { st.sel_fg } else { st.list_fg }, 12.0);
+            let fg = if *on { st.sel_fg } else { st.list_fg };
+            let mut tx = r.x + 6 + indent;
+            if folder.is_some() {
+                // Icono de carpeta (dibujado).
+                let ic = with_alpha(fg, 150);
+                cv.fill(Rect::new(tx, r.y + 4, 4, 2).scale(z), ic);
+                cv.fill(Rect::new(tx, r.y + 5, 10, 8).scale(z), ic);
+                tx += 14;
+            }
+            if folder.is_some() && *folder == self.radio.editing {
+                let f1 = self.radio.fields[1].clone();
+                self.gen_field(cv, k, Rect::new(tx - 3, r.y + 1, (r.x + r.w - tx + 1).max(30), ROW - 2), 1, &f1, "", z);
+                continue;
+            }
+            let t = self.ellipsize_right(t, (r.x + r.w - tx - 4) as f32, z);
+            self.label_sz(cv, &t, tx, r.y, ROW, z, fg, 12.0);
             self.push_hit(k, r, Hit::RNav(i));
             tips.push((
                 r,
@@ -987,10 +1621,15 @@ impl App {
                     0 => tr("Todas las emisoras del catálogo: data/emisoras/*.json más sus altas y correcciones en emisoras.json"),
                     1 => tr("Sus listas de Spotify (cuenta Premium; la primera vez pide iniciar sesión)"),
                     2 => tr("Emisoras FM del barrido con un RTL-SDR"),
-                    3 => tr("Emisoras marcadas con la estrella, de todas las categorías"),
-                    _ => tr("Favoritos de esta categoría (se crean con «Crear y mover»)"),
+                    3 => tr("Todas las favoritas (estrella). Clic derecho: carpeta nueva. Arrastre emisoras aquí para sacarlas de su carpeta"),
+                    _ => tr("Favoritas de esta carpeta y sus subcarpetas. Clic derecho: crear, renombrar, mover o borrar; doble clic: renombrar. Arrastre emisoras o carpetas encima para meterlas, o al borde para colocar la carpeta antes o después"),
                 },
             ));
+        }
+        if nav_bar {
+            self.radio_bar(cv, 1, Rect::new(nav.x + nav.w - SB, nav.y + 2, SB, nrows as i32 * ROW), total, nrows, ns, z);
+        } else {
+            self.radio.bars[1] = None;
         }
         // Panel derecho.
         let x0 = nav.x + nav.w + 8;
@@ -998,6 +1637,7 @@ impl App {
         let dir = self.radio.view == View::Directory;
         let spot = self.radio.view == View::Spotify;
         let fmv = self.radio.view == View::Fm;
+        let favv = matches!(self.radio.view, View::Favorites(_));
         let mut y = c.y + 4;
         let f0 = self.radio.fields[0].clone();
         // FM: tres botones más (−0,1 / +0,1 MHz y Sintonizar).
@@ -1012,7 +1652,7 @@ impl App {
             } else if fmv {
                 tr("Frecuencia en MHz (Intro sintoniza) o texto para filtrar la lista")
             } else {
-                tr("Filtra los favoritos por nombre, género o categoría")
+                tr("Filtra los favoritos por nombre, género o carpeta")
             },
         ));
         if !fmv && !spot {
@@ -1048,7 +1688,9 @@ impl App {
         ));
         y += 26;
         let sw = 118;
-        let (codec, br, sort) = (tr(CODECS[self.radio.codec]), MIN_BR[self.radio.min_br], tr(SORTS[self.radio.sort]));
+        let (scol, sdesc) = self.radio.sort_now();
+        let sort = if scol == 0 { tr(natural_label(self.radio.view)).to_string() } else { format!("{}, {}", tr(SORT_COLS[scol as usize]), if sdesc { tr("desc.") } else { tr("asc.") }) };
+        let (codec, br) = (tr(CODECS[self.radio.codec]), MIN_BR[self.radio.min_br]);
         self.gen_stepper(cv, k, Rect::new(x0, y, sw, 18), &trf!("Códec: {}", codec), z, Hit::RCodec(-1), Hit::RCodec(1));
         let brs = if br == 0 { tr("kbps: todos").to_string() } else { trf!("≥ {} kbps", br) };
         self.gen_stepper(cv, k, Rect::new(x0 + sw + 6, y, sw, 18), &brs, z, Hit::RBitrate(-1), Hit::RBitrate(1));
@@ -1059,25 +1701,36 @@ impl App {
         tips.extend([
             (Rect::new(x0, y, sw, 18), tr("Muestra solo emisoras con este códec (‹ › lo cambia)")),
             (Rect::new(x0 + sw + 6, y, sw, 18), tr("Bitrate mínimo en kbps (‹ › lo cambia)")),
-            (Rect::new(x0 + 2 * (sw + 6), y, sw + 52, 18), tr("Orden de la lista (‹ › lo cambia). Popularidad = orden del catálogo")),
+            (Rect::new(x0 + 2 * (sw + 6), y, sw + 52, 18), tr("Orden de la lista (‹ › lo cambia; también clic en la cabecera de una columna). Popularidad = orden del catálogo; en favoritos, Manual = el suyo (arrastrando o con Subir/Bajar)")),
             (Rect::new(x0 + 3 * (sw + 6) + 56, y, 110, 18), tr("Oculta las emisoras cuya última comprobación falló")),
         ]);
         y += 24;
         // Lista.
         let bottom_h = if dir { 54 } else { 78 };
         let list = Rect::new(x0, y, rw, c.y + c.h - bottom_h - y);
+        self.radio.list_area = Some(list);
         cv.fill(list.scale(z), st.list_bg);
-        let cols = [("", 18), (tr("Nombre"), 0), (tr("Códec"), 52), ("kbps", 40), (tr("País"), 36), (tr("Estado"), 64)];
+        // (título, ancho (0 = el resto), columna de orden)
+        let cols: [(&str, i32, u8); 6] = [("", 18, 0), (tr("Nombre"), 0, 1), (tr("Códec"), 52, 2), ("kbps", 40, 3), (tr("País"), 36, 4), (tr("Estado"), 64, 5)];
         let fixed: i32 = cols.iter().map(|c| c.1).sum();
-        let name_w = list.w - fixed - 8;
+        let name_w = list.w - fixed - 6 - SB;
         let hdr = Rect::new(list.x, list.y, list.w, 16);
         cv.fill(hdr.scale(z), st.hdr_bg);
         let mut cx = list.x + 4;
         // La estrella se dibuja como polígono: las fuentes de sistema (Segoe UI) no traen U+2605.
         cv.star((list.x as f32 + 8.0) * z, (hdr.y as f32 + 8.0) * z, 5.0 * z, st.hdr_fg, true);
-        for (t, cw) in cols {
+        for (t, cw, id) in cols {
             let cw = if cw == 0 { name_w } else { cw };
             self.label_sz(cv, t, cx, hdr.y, 16, z, st.hdr_fg, 11.0);
+            if id > 0 {
+                if id == scol {
+                    let tw = self.text_w(t, z, 11.0);
+                    tri(cv, (cx + tw + 6) as f32 * z, (hdr.y as f32 + 8.0) * z, 3.0 * z, !sdesc, st.hdr_fg);
+                }
+                let hr = Rect::new(cx - 3, hdr.y, cw, 16);
+                self.push_hit(k, hr, Hit::RCol(id));
+                tips.push((hr, tr("Ordena por esta columna; otro clic invierte el orden y un tercero vuelve al orden natural")));
+            }
             cx += cw;
         }
         // Cada movimiento del ratón redibuja: se reutilizan las filas si nada de lo que las
@@ -1095,7 +1748,7 @@ impl App {
         let sel = self.radio.sel.clone();
         for (vi, row) in rows.iter().enumerate().skip(self.radio.scroll).take(nrows) {
             let ry = list.y + 18 + (vi - self.radio.scroll) as i32 * ROW;
-            let rr = Rect::new(list.x, ry, list.w, ROW);
+            let rr = Rect::new(list.x, ry, list.w - SB, ROW);
             let on = sel.as_deref() == Some(row.st.url.as_str());
             let marked = self.radio.marked.contains(&row.st.url);
             if on {
@@ -1118,7 +1771,7 @@ impl App {
             cx += name_w;
             let stt = self.radio.status_of(&row.st);
             let br = row.st.bitrate.map(|b| b.to_string()).unwrap_or_default();
-            let (stxt, scol) = match stt {
+            let (stxt, stcol) = match stt {
                 // Listas de Spotify: nº de pistas en la columna de estado.
                 _ if kinamp_core::url_scheme(std::path::Path::new(&row.st.url)) == Some("spotify") => (row.st.tags.clone(), with_alpha(fg, 200)),
                 // FM: relación señal/ruido del último barrido (0 = no vista en él).
@@ -1132,19 +1785,21 @@ impl App {
                 Status::Online(ms) => (format!("● {ms} ms"), 0xFF3CC86E),
                 Status::Offline => (tr("● caída").to_string(), 0xFFE0505A),
             };
-            for (t, cw, col) in [(row.st.codec.as_str(), 52, fg), (br.as_str(), 40, fg), (row.st.country.as_str(), 36, fg), (stxt.as_str(), 64, scol)] {
+            for (t, cw, col) in [(row.st.codec.as_str(), 52, fg), (br.as_str(), 40, fg), (row.st.country.as_str(), 36, fg), (stxt.as_str(), 64, stcol)] {
                 self.label_sz(cv, t, cx, ry, ROW, z, col, 11.5);
                 cx += cw;
             }
-            self.push_hit(k, Rect::new(list.x + 18, ry, list.w - 18, ROW), Hit::RRow(vi));
+            self.push_hit(k, Rect::new(list.x + 18, ry, list.w - 18 - SB, ROW), Hit::RRow(vi));
         }
-        // Barra de scroll (indicador).
-        if rows.len() > nrows {
-            let th = ((nrows as f32 / rows.len() as f32) * (list.h - 18) as f32).max(12.0) as i32;
-            let ty = list.y + 18 + ((self.radio.scroll as f32 / (rows.len() - nrows) as f32) * (list.h - 18 - th) as f32) as i32;
-            cv.fill(Rect::new(list.x + list.w - 5, ty, 4, th).scale(z), st.divider);
-        }
+        // Barra de desplazamiento: el pulgar se arrastra; clic en la pista = una página.
+        let total_rows = rows.len();
         self.radio.rows_cache = rows;
+        if total_rows > nrows {
+            let sc = self.radio.scroll;
+            self.radio_bar(cv, 0, Rect::new(list.x + list.w - SB, list.y + 18, SB, list.h - 18), total_rows, nrows, sc, z);
+        } else {
+            self.radio.bars[0] = None;
+        }
         // Estado.
         let mut y = list.y + list.h + 4;
         let info = self.radio.busy.clone().unwrap_or_else(|| self.radio.info.clone());
@@ -1174,23 +1829,34 @@ impl App {
             tips.push((r, tip));
             bx += w + 6;
         }
-        // Favoritos: categorías = carpetas bajo «Favoritos» en la columna izquierda.
+        // Favoritos: carpetas (árbol bajo «Favoritos» en la columna izquierda).
         if !dir && !spot {
             y += 24;
-            let cat = self.radio_selected().filter(|_| is_fav).map(|s| if s.category.is_empty() { tr("Sin categoría").into() } else { s.category });
+            let favsel = self.radio_selected().filter(|_| is_fav);
             let cr = Rect::new(x0, y, 200, 18);
-            match cat {
-                Some(c) => self.gen_stepper(cv, k, cr, &trf!("Categoría: {}", c), z, Hit::RCat(-1), Hit::RCat(1)),
-                None => self.label_sz(cv, tr("Categoría: elija un favorito"), x0, y, 18, z, with_alpha(st.win_fg, 150), 11.5),
+            match favsel {
+                Some(s) => {
+                    let fid = self.radio.store.favorites.iter().find(|f| f.url == s.url).map_or(ROOT, |f| f.folder);
+                    let p = if fid == ROOT { tr("Favoritos").to_string() } else { self.radio.store.path(fid) };
+                    self.gen_stepper(cv, k, cr, &trf!("Carpeta: {}", p), z, Hit::RCat(-1), Hit::RCat(1));
+                }
+                None => self.label_sz(cv, tr("Carpeta: elija un favorito"), x0, y, 18, z, with_alpha(st.win_fg, 150), 11.5),
             }
-            tips.push((cr, tr("Categoría (carpeta) del favorito seleccionado: ‹ › la cambia entre las existentes")));
-            let f1 = self.radio.fields[1].clone();
-            let fr = Rect::new(x0 + 210, y, 180, 18);
-            self.gen_field(cv, k, fr, 1, &f1, tr("Nombre de categoría nueva…"), z);
-            tips.push((fr, tr("Escriba el nombre de una categoría nueva para el favorito seleccionado (Intro la crea)")));
-            let br = Rect::new(x0 + 396, y, 110, 18);
-            self.gen_button(cv, k, br, tr("Crear y mover"), z, is_fav && !f1.text.trim().is_empty(), Hit::RNewCat);
-            tips.push((br, tr("Crea la categoría escrita (aparece bajo «Favoritos», a la izquierda) y mueve a ella el favorito seleccionado")));
+            tips.push((cr, tr("Carpeta del favorito seleccionado: ‹ › lo pasa a la anterior o la siguiente")));
+            let can_step = is_fav && favv && scol == 0;
+            let mut bx = x0 + 206;
+            for (t, en, hh, tip) in [
+                (tr("Nueva carpeta"), true, Hit::RNewCat, tr("Crea una carpeta dentro de la abierta (o en Favoritos) y le pone nombre. También con clic derecho en la columna izquierda")),
+                (tr("Mover a…"), has_sel || nm > 0, Hit::RMoveTo, tr("Mueve la seleccionada o las marcadas a otra carpeta (también arrastrándolas a una carpeta de la izquierda)")),
+                (tr("Subir"), can_step, Hit::RMove(-1), tr("Sube la emisora en el orden manual (también arrastrándola)")),
+                (tr("Bajar"), can_step, Hit::RMove(1), tr("Baja la emisora en el orden manual (también arrastrándola)")),
+            ] {
+                let w = self.text_w(t, 1.0, 11.0) + 16;
+                let r = Rect::new(bx, y, w, 18);
+                self.gen_button(cv, k, r, t, z, en, hh);
+                tips.push((r, tip));
+                bx += w + 6;
+            }
         }
         // Ayuda del control bajo el puntero (encima de todo; sin botón pulsado).
         let mut cur = self.win(k).map(|w| w.cursor).unwrap_or((-1.0, -1.0));
@@ -1200,10 +1866,44 @@ impl App {
         {
             cur = (x, y);
         }
-        if self.press.is_none()
+        // Arrastrando: dónde caería (recuadro o línea) y qué se lleva, junto al puntero.
+        let dragging = self.radio.drag.is_some() && self.press.as_ref().is_some_and(|p| p.kind == k && p.moved && (cur.0 - p.x0).abs() + (cur.1 - p.y0).abs() >= DRAG_MIN);
+        if dragging {
+            let mark = lerp_color(st.sel_bg, st.list_fg, 0.35);
+            if let Some((_, r, zone)) = self.radio_target(cur.0, cur.1) {
+                let edges = match zone {
+                    -1 => vec![Rect::new(r.x, r.y - 1, r.w, 2)],
+                    1 => vec![Rect::new(r.x, r.y + r.h - 1, r.w, 2)],
+                    _ => vec![Rect::new(r.x, r.y, r.w, 2), Rect::new(r.x, r.y + r.h - 2, r.w, 2), Rect::new(r.x, r.y, 2, r.h), Rect::new(r.x + r.w - 2, r.y, 2, r.h)],
+                };
+                for e in edges {
+                    cv.fill(e.scale(z), mark);
+                }
+            }
+            let what = match &self.radio.drag {
+                Some(Drag::Stations(v)) if v.len() == 1 => v[0].name.clone(),
+                Some(Drag::Stations(v)) => trf!("{} emisoras", v.len()),
+                Some(Drag::Folder(id)) => self.radio.store.path(*id),
+                None => String::new(),
+            };
+            self.draw_tip(cv, &what, cur, z, (w, h));
+        } else if self.press.is_none()
             && let Some((_, t)) = tips.iter().rev().find(|(r, _)| r.contains(cur.0 as i32, cur.1 as i32))
         {
             self.draw_tip(cv, t, cur, z, (w, h));
+        }
+        // Depuración (capturas): KINAMP_DEBUG_RADIO_MENU=x,y abre una vez el menú contextual
+        // de lo que haya en ese punto (unidades de la ventana).
+        static DEBUG_MENU: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if let Some((x, y)) = std::env::var("KINAMP_DEBUG_RADIO_MENU").ok().and_then(|v| v.split_once(',').and_then(|(x, y)| Some((x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?))))
+            && !DEBUG_MENU.load(std::sync::atomic::Ordering::Relaxed)
+            && matches!(self.ui_hit(k, x, y), Ctl::Ui(_))
+        {
+            DEBUG_MENU.store(true, std::sync::atomic::Ordering::Relaxed);
+            if let Some(w) = self.win(k) {
+                self.last_screen = (w.pos.0 + (x * w.zs) as i32, w.pos.1 + (y * w.zs) as i32);
+            }
+            self.radio_context(x, y);
         }
     }
 
@@ -1240,8 +1940,13 @@ mod tests {
         let mut r = RadioUi { store: Store::default(), ..Default::default() };
         r.results = vec![st("B", "MP3", 128, 5), st("A", "AAC+", 64, 50), st("C", "OGG", 320, 1)];
         assert_eq!(r.rows().iter().map(|x| x.st.name.as_str()).collect::<Vec<_>>(), ["A", "B", "C"]);
-        r.sort = 2;
+        r.sort[0] = (3, true); // kbps, de más a menos
         assert_eq!(r.rows()[0].st.name, "C");
+        r.sort[0] = (3, false);
+        assert_eq!(r.rows()[0].st.name, "A");
+        r.sort[0] = (1, true); // nombre, Z→A
+        assert_eq!(r.rows().iter().map(|x| x.st.name.as_str()).collect::<Vec<_>>(), ["C", "B", "A"]);
+        r.sort[0] = (0, false);
         r.codec = 2; // AAC
         assert_eq!(r.rows().len(), 1);
         r.codec = 0;
@@ -1251,12 +1956,25 @@ mod tests {
         r.status.insert(url_key("http://x/B"), (Status::Offline, 1));
         r.hide_offline = true;
         assert_eq!(r.rows().len(), 2);
-        // Favoritos y categorías (sin tocar disco: store en memoria).
+        // Favoritos y carpetas (sin tocar disco: store en memoria).
         let a = r.results[1].clone();
-        r.store.favorites.push(Station { category: "Jazz".into(), ..a.clone() });
-        r.store.categories.push("Jazz".into());
-        r.view = View::Favorites(Some(0));
+        let c = r.results[2].clone();
+        let music = r.store.new_folder(ROOT, "Música");
+        let jazz = r.store.new_folder(music, "Jazz");
+        r.store.favorites.push(Station { folder: jazz, ..a.clone() });
+        r.store.favorites.push(Station { folder: ROOT, ..c.clone() });
+        r.view = View::Favorites(Some(jazz));
         assert_eq!(r.rows().len(), 1);
+        r.view = View::Favorites(Some(music));
+        assert_eq!(r.rows().len(), 1, "una carpeta incluye sus subcarpetas");
+        r.view = View::Favorites(None);
+        assert_eq!(r.rows().iter().map(|x| x.st.name.as_str()).collect::<Vec<_>>(), ["A", "C"], "orden manual");
+        r.sort[1] = (1, true);
+        assert_eq!(r.rows()[0].st.name, "C", "los favoritos tienen su propio orden");
+        r.sort[1] = (0, false);
+        r.fields[0].set("músi");
+        assert_eq!(r.rows().len(), 1, "el filtro busca también en la ruta de la carpeta");
+        r.view = View::Favorites(Some(jazz));
         r.fields[0].set("zzz");
         assert_eq!(r.rows().len(), 0);
         assert_eq!(capitalize("smooth jazz"), "Smooth jazz");
@@ -1282,16 +2000,20 @@ mod tests {
         };
         r.codec = 1;
         differs(&r, "códec");
-        r.sort = 1;
+        r.sort[0] = (1, false);
         differs(&r, "orden");
+        r.sort[0] = (1, true);
+        differs(&r, "sentido del orden");
         r.hide_offline = true;
         differs(&r, "ocultar caídas");
         r.rows_rev += 1;
         differs(&r, "mensaje nuevo (resultados/comprobación)");
         r.store.favorites.push(st("C", "MP3", 128, 0));
         differs(&r, "favorito añadido");
-        r.store.favorites[0].category = "Jazz".into();
-        differs(&r, "categoría de un favorito");
+        r.store.favorites[0].folder = 5;
+        differs(&r, "carpeta de un favorito");
+        r.store.new_folder(ROOT, "Jazz");
+        differs(&r, "carpeta nueva");
         r.view = View::Favorites(None);
         differs(&r, "vista");
         r.fields[0].set("rock");
@@ -1308,8 +2030,8 @@ mod tests {
             r.results = (0..n)
                 .map(|i| Station { name: format!("Radio Ejemplo número {i}"), url: format!("https://stream{}.example.net:8000/live{i}.mp3", i % 997), codec: "MP3".into(), bitrate: Some(128), tags: "Pop, Rock".into(), country: "ES".into(), region: format!("Región {} (Ciudad {})", i % 50, i % 3000), ..Default::default() })
                 .collect();
-            for (sort, sname) in SORTS.iter().enumerate() {
-                r.sort = sort;
+            for (sort, sname) in SORT_COLS.iter().enumerate() {
+                r.sort[0] = (sort as u8, false);
                 let t = Instant::now();
                 let k = 5;
                 for _ in 0..k {

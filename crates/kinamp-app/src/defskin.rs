@@ -37,12 +37,12 @@ pub const PAL: Pal = Pal {
     btn_bot: 0xFFC3C5CA,
     btn_text: 0xFF2B2D33,
     title_on: 0xFF6CE8D4,
-    title_off: 0xFF5C5F67,
+    title_off: 0xFF3A3D44,
 };
 
 /// Gris plata: los textos «encendidos» sobre panel claro van en verde agua oscuro (el claro
 /// de las pantallas, `PAL.lcd_text`, no se leería). Marco de las pantallas LCD, oscuro.
-const TEAL_DARK: Color = 0xFF137264;
+const TEAL_DARK: Color = 0xFF0B5E52;
 const LCD_FRAME: Color = 0xFF2A2B30;
 
 /// 24 colores del visualizador: 0 fondo, 1 puntos, 2..17 espectro (arriba→abajo),
@@ -504,8 +504,10 @@ pub fn generate(z: f32, font: Option<&mut Font>) -> Skin {
     g.lcd(&mut cv, lcd_l);
     let lcd_r = g.r(108.0, 22.0, 162.0, 33.0);
     g.lcd(&mut cv, lcd_r);
-    g.text(&mut cv, "kbps", g.r(127.0, 41.5, 22.0, 9.0), 5.5, PAL.lcd_dim, false);
-    g.text(&mut cv, "kHz", g.r(167.0, 41.5, 20.0, 9.0), 5.5, PAL.lcd_dim, false);
+    // Rótulos fijos de la pantalla: entre el segmento apagado y el texto, para que se lean.
+    let lbl = lerp_color(PAL.lcd_dim, PAL.lcd_text, 0.45);
+    g.text(&mut cv, "kbps", g.r(127.0, 41.5, 22.0, 9.0), 5.5, lbl, false);
+    g.text(&mut cv, "kHz", g.r(167.0, 41.5, 20.0, 9.0), 5.5, lbl, false);
     // Surcos de volumen/balance y barra de posición.
     for r in [g.r(105.0, 56.0, 72.0, 15.0), g.r(175.0, 56.0, 42.0, 15.0), g.r(14.0, 71.0, 252.0, 12.0)] {
         g.groove(&mut cv, r, 2.0 * z, 0xFF8D9096, 0xFFB2B4BA);
@@ -752,9 +754,9 @@ pub fn generate(z: f32, font: Option<&mut Font>) -> Skin {
     for (txt, y) in [("+12", 36.0), ("0", 64.0), ("-12", 95.0)] {
         g.text(&mut cv, txt, g.r(45.0, y, 22.0, 8.0), 5.5, PAL.title_off, true);
     }
-    g.text(&mut cv, "PREAMP", g.r(10.0, 103.0, 36.0, 9.0), 5.0, PAL.title_off, true);
+    g.text(&mut cv, "PREAMP", g.r(10.0, 103.0, 36.0, 9.0), 5.5, PAL.title_off, true);
     for (i, f) in ["60", "170", "310", "600", "1K", "3K", "6K", "12K", "14K", "16K"].iter().enumerate() {
-        g.text(&mut cv, f, g.r(74.0 + 18.0 * i as f32, 103.0, 22.0, 9.0), 5.0, PAL.title_off, true);
+        g.text(&mut cv, f, g.r(74.0 + 18.0 * i as f32, 103.0, 22.0, 9.0), 5.5, PAL.title_off, true);
     }
     for n in 0..28u32 {
         let x = 13.0 + (n % 14) as f32 * 15.0;

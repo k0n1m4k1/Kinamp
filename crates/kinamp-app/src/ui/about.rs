@@ -64,13 +64,14 @@ impl App {
         self.label_sz(cv, &trf!("Versión {}", env!("CARGO_PKG_VERSION")), tx, y, 20, z, st.win_fg, 14.0);
         y += 24;
         self.label_sz(cv, &format!("© {YEAR}"), tx, y, 20, z, st.win_fg, 14.0);
-        // «@k0n1m4k1»: enlace al repositorio (subrayado; clic = navegador).
+        // «@k0n1m4k1»: enlace al repositorio, con el mismo color y letra que el resto de la
+        // línea; solo un subrayado tenue lo indica (clic = navegador).
         let at = format!("@{AUTHOR}");
         let ax = tx + self.text_w(&format!("© {YEAR} "), z, 14.0);
         let aw = self.text_w(&at, z, 14.0);
-        let link = crate::defskin::PAL.lcd_text;
+        let link = st.win_fg;
         self.label_sz(cv, &at, ax, y, 20, z, link, 14.0);
-        cv.fill(Rect::new(ax, y + 17, aw, 1).scale(z), with_alpha(link, 170));
+        cv.fill(Rect::new(ax, y + 17, aw, 1).scale(z), with_alpha(link, 90));
         self.push_hit(k, Rect::new(ax, y, aw, 20), Hit::AboutRepo);
         y += 22;
         self.label_sz(cv, "github.com/k0n1m4k1/Kinamp", tx, y, 16, z, with_alpha(st.win_fg, 140), 10.5);

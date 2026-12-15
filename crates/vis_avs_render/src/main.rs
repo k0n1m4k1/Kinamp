@@ -34,6 +34,68 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
 use winit::window::{Fullscreen, Window, WindowId};
 
+/// Hora local del sistema (0..24) para los efectos que siguen el día (Carretera: de día,
+/// atardecer y noche con faros). Se consulta al SO como mucho una vez por minuto.
+/// `KINAMP_AVS_HOUR=<h>` la fija (capturas).
+fn local_hour() -> f32 {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static CACHE: Mutex<Option<(Instant, f32)>> = Mutex::new(None);
+    let mut c = CACHE.lock().unwrap();
+    match *c {
+        Some((t, h)) if t.elapsed() < Duration::from_secs(60) => h,
+        _ => {
+            let h = query_local_hour();
+            *c = Some((Instant::now(), h));
+            h
+        }
+    }
+}
+
+fn query_local_hour() -> f32 {
+    if let Some(h) = std::env::var("KINAMP_AVS_HOUR").ok().and_then(|v| v.trim().parse::<f32>().ok()) {
+        return h.rem_euclid(24.0);
+    }
+    #[cfg(windows)]
+    {
+        #[repr(C)]
+        struct SystemTime {
+            year: u16,
+            month: u16,
+            dow: u16,
+            day: u16,
+            hour: u16,
+            minute: u16,
+            second: u16,
+            ms: u16,
+        }
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetLocalTime(t: *mut SystemTime);
+        }
+        let mut t = SystemTime { year: 0, month: 0, dow: 0, day: 0, hour: 0, minute: 0, second: 0, ms: 0 };
+        // SAFETY: GetLocalTime rellena la estructura (SYSTEMTIME, 8 × u16) y no falla.
+        unsafe { GetLocalTime(&mut t) };
+        t.hour as f32 + t.minute as f32 / 60.0 + t.second as f32 / 3600.0
+    }
+    #[cfg(unix)]
+    {
+        // SAFETY: time/localtime_r con punteros válidos a variables locales.
+        unsafe {
+            let now = libc::time(std::ptr::null_mut());
+            let mut tm: libc::tm = std::mem::zeroed();
+            if libc::localtime_r(&now, &mut tm).is_null() {
+                return 12.0;
+            }
+            tm.tm_hour as f32 + tm.tm_min as f32 / 60.0 + tm.tm_sec as f32 / 3600.0
+        }
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        12.0
+    }
+}
+
 use gpu::{Gpu, LYRIC_H, LYRIC_W, Swap, TITLE_H, TITLE_W, UBO_FLOATS, UBO_INFO};
 
 /// Diagnóstico por stderr (misma variable que Kinamp).
@@ -489,6 +551,10 @@ impl App {
             b.pulse,
             self.title_split,
             b.beats / 4.0,
+            local_hour(),
+            0.0,
+            0.0,
+            0.0,
         ]);
     }
 

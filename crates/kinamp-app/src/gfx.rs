@@ -455,6 +455,57 @@ pub fn upscale_smooth(img: &Img, k: u32) -> Img {
 pub struct Font {
     font: fontdue::Font,
     cache: HashMap<(char, u32), (fontdue::Metrics, Vec<u8>)>,
+    /// Fuente de reserva de la escritura del paquete de idioma activo (`i18n::script`): solo se
+    /// carga cuando ese paquete la pide y aparece un carácter que la principal no tiene; se
+    /// suelta al cambiar a un idioma que no la necesita.
+    extra: Option<(String, Option<fontdue::Font>)>,
+}
+
+/// Fuentes de reserva por escritura: (ruta, índice en la colección).
+pub fn script_font_paths(script: &str) -> Vec<(PathBuf, u32)> {
+    let win = |f: &str| PathBuf::from(std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())).join("Fonts").join(f);
+    let p = |f: &str| PathBuf::from(f);
+    let noto_cjk = ["/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc"];
+    let mut v = Vec::new();
+    match script {
+        "hans" | "hant" => {
+            if cfg!(windows) {
+                v.extend([(win("msyh.ttc"), 0), (win("simsun.ttc"), 0)]);
+            } else {
+                // Noto Sans CJK: 0 = JP, 1 = KR, 2 = SC, 3 = TC.
+                v.extend(noto_cjk.iter().map(|f| (p(f), if script == "hans" { 2 } else { 3 })));
+                v.extend([(p("/usr/share/fonts/truetype/wqy/wqy-microhei.ttc"), 0), (p("/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf"), 0)]);
+                v.extend([(p("/System/Library/Fonts/Hiragino Sans GB.ttc"), 0), (p("/Library/Fonts/Arial Unicode.ttf"), 0)]);
+            }
+        }
+        "jpan" => {
+            if cfg!(windows) {
+                v.extend([(win("YuGothM.ttc"), 0), (win("YuGothR.ttc"), 0), (win("meiryo.ttc"), 0), (win("msgothic.ttc"), 0)]);
+            } else {
+                v.extend(noto_cjk.iter().map(|f| (p(f), 0)));
+                v.extend([(p("/usr/share/fonts/truetype/takao-gothic/TakaoPGothic.ttf"), 0), (p("/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf"), 0)]);
+                v.extend([(p("/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc"), 0), (p("/Library/Fonts/Arial Unicode.ttf"), 0)]);
+            }
+        }
+        "arab" | "hebr" => {
+            if cfg!(windows) {
+                v.extend([(win("segoeui.ttf"), 0), (win("tahoma.ttf"), 0), (win("arial.ttf"), 0)]);
+            } else {
+                v.extend([(p("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"), 0), (p("/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf"), 0)]);
+                v.extend([(p("/usr/share/fonts/truetype/noto/NotoSansHebrew-Regular.ttf"), 0), (p("/Library/Fonts/Arial Unicode.ttf"), 0)]);
+            }
+        }
+        "deva" => {
+            if cfg!(windows) {
+                v.extend([(win("Nirmala.ttc"), 0), (win("Nirmala.ttf"), 0), (win("mangal.ttf"), 0)]);
+            } else {
+                v.extend([(p("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf"), 0), (p("/usr/share/fonts/truetype/lohit-devanagari/Lohit-Devanagari.ttf"), 0)]);
+                v.extend([(p("/System/Library/Fonts/Kohinoor.ttc"), 0), (p("/Library/Fonts/Arial Unicode.ttf"), 0)]);
+            }
+        }
+        _ => {}
+    }
+    v
 }
 
 /// Candidatas por plataforma (sin fuentes embebidas: 0 bytes en el binario).
@@ -493,7 +544,7 @@ impl Font {
     pub fn load(path: &Path) -> Option<Font> {
         let bytes = std::fs::read(path).ok()?;
         let font = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()).ok()?;
-        Some(Font { font, cache: HashMap::new() })
+        Some(Font { font, cache: HashMap::new(), extra: None })
     }
 
     pub fn system(preferred: &str) -> Option<Font> {
@@ -506,6 +557,27 @@ impl Font {
         if self.cache.len() > 4000 {
             self.cache.clear();
         }
+        if !self.cache.contains_key(&key) && !c.is_whitespace() && !self.font.has_glyph(c) {
+            let script = crate::i18n::script();
+            if self.extra.as_ref().map(|e| e.0.as_str()) != Some(script.as_str()) {
+                self.cache.clear();
+                let f = (!script.is_empty())
+                    .then(|| {
+                        script_font_paths(&script).into_iter().find_map(|(p, idx)| {
+                            let b = std::fs::read(&p).ok()?;
+                            fontdue::Font::from_bytes(b, fontdue::FontSettings { collection_index: idx, ..Default::default() }).ok()
+                        })
+                    })
+                    .flatten();
+                self.extra = Some((script, f));
+            }
+            if let Some((_, Some(x))) = &self.extra
+                && x.has_glyph(c)
+            {
+                let g = x.rasterize(c, px);
+                return self.cache.entry(key).or_insert(g);
+            }
+        }
         let f = &self.font;
         self.cache.entry(key).or_insert_with(|| f.rasterize(c, px))
     }
@@ -515,6 +587,7 @@ impl Font {
     }
 
     pub fn width(&mut self, s: &str, px: f32) -> f32 {
+        let s = crate::shape::visual(s);
         s.chars().map(|c| self.glyph(c, px).0.advance_width).sum()
     }
 
@@ -522,7 +595,11 @@ impl Font {
     pub fn draw(&mut self, cv: &mut Canvas, s: &str, x: f32, y: f32, px: f32, color: Color) -> f32 {
         let base = y + self.ascent(px);
         let mut pen = x;
+        let s = crate::shape::visual(s);
         for c in s.chars() {
+            if crate::shape::zero_width(c) {
+                continue;
+            }
             // Por referencia: `cv` no depende de `self` (antes, una copia del glifo por letra).
             let (m, bmp) = self.glyph(c, px);
             let m = *m;
@@ -547,6 +624,16 @@ impl Font {
             return s.to_string();
         }
         let ell = self.width("…", px);
+        if crate::shape::complex(s) {
+            // Con formas contextuales el ancho de cada letra depende de sus vecinas: se mide
+            // el texto ya recortado.
+            let cs: Vec<char> = s.chars().collect();
+            let mut n = cs.len();
+            while n > 0 && self.width(&cs[..n].iter().collect::<String>(), px) + ell > max_w {
+                n -= 1;
+            }
+            return cs[..n].iter().collect::<String>() + "…";
+        }
         let mut out = String::new();
         let mut w = 0.0;
         for c in s.chars() {
@@ -565,6 +652,20 @@ impl Font {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Coste de cargar fuentes de reserva grandes. `--ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn fallback_font_cost() {
+        for f in ["msyh.ttc", "YuGothR.ttc", "segoeui.ttf", "seguisym.ttf"] {
+            let t = std::time::Instant::now();
+            let b = std::fs::read(format!("C:\\Windows\\Fonts\\{f}")).unwrap();
+            let n = b.len();
+            let font = fontdue::Font::from_bytes(b, fontdue::FontSettings::default()).unwrap();
+            println!("{f}: {} KB, {} glifos, {:?}, 中={} あ={} ع={} ﻋ={} ♪={}", n / 1024, font.glyph_count(), t.elapsed(),
+                font.has_glyph('中'), font.has_glyph('あ'), font.has_glyph('ع'), font.has_glyph('\u{FECB}'), font.has_glyph('♪'));
+        }
+    }
 
     #[test]
     fn blend_and_rescale() {
