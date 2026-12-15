@@ -1,0 +1,11 @@
+[package]
+name = "ff_common"
+description = "Decodificador por subproceso de FFmpeg (ffprobe + ffmpeg) compartido por in_net (mms/rtsp) e in_wma (macOS)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Sin dependencias externas: FFmpeg no se enlaza ni se distribuye, se ejecuta el que tenga
+# instalado el usuario (PATH, Homebrew en macOS o KINAMP_FFMPEG).
+[dependencies]
+kinamp-core.workspace = true

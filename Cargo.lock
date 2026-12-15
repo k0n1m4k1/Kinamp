@@ -1190,6 +1190,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ff_common"
+version = "1.0.1"
+dependencies = [
+ "kinamp-core",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1975,6 +1982,7 @@ dependencies = [
 name = "in_net"
 version = "1.0.1"
 dependencies = [
+ "ff_common",
  "kinamp-core",
  "kinamp-winres",
  "mf_common",
@@ -2056,6 +2064,7 @@ dependencies = [
 name = "in_wma"
 version = "1.0.1"
 dependencies = [
+ "ff_common",
  "kinamp-core",
  "kinamp-winres",
  "mf_common",

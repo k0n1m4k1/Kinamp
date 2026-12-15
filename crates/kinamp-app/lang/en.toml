@@ -817,6 +817,10 @@ name = "English"
 # crates/plugins/in_wav/src/lib.rs
 "WAVE (PCM/ADPCM)" = "WAVE (PCM/ADPCM)"
 
+# crates/plugins/in_wma/src/ff.rs
+"WMA (FFmpeg)" = "WMA (FFmpeg)"
+"Windows Media Audio (Standard, Pro, Lossless) con el FFmpeg instalado en el sistema (subproceso ffprobe + ffmpeg; PATH, Homebrew o KINAMP_FFMPEG). Salida float 32." = "Windows Media Audio (Standard, Pro, Lossless) with the FFmpeg installed on the system (ffprobe + ffmpeg subprocess; PATH, Homebrew or KINAMP_FFMPEG). 32-bit float output."
+
 # crates/plugins/in_wma/src/imp.rs
 "WMA (Media Foundation)" = "WMA (Media Foundation)"
 "Windows Media Audio (Standard, Pro, Lossless) con los decodificadores de Media Foundation del sistema. Salida float 32; WMA Lossless sin pérdida." = "Windows Media Audio (Standard, Pro, Lossless) with the system's Media Foundation decoders. 32-bit float output; WMA Lossless is lossless."

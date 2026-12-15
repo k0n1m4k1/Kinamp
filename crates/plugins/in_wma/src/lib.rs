@@ -5,7 +5,8 @@
 //! Etiquetas: sistema de propiedades del shell (Title, Artist, Album).
 //! Seek con precisión de muestra: tras `SetCurrentPosition` se descartan las muestras
 //! anteriores al objetivo según la marca de tiempo (unidades de 100 ns).
-//! Fuera de Windows el plugin no existe (WMA requeriría FFmpeg).
+//! macOS: no hay decodificador del sistema; se usa el FFmpeg que tenga instalado el usuario,
+//! como subproceso (módulo `ff`, sobre `ff_common`). En Linux el plugin no existe.
 //! Windows "N" sin Media Feature Pack: `MFStartup` falla y el plugin devuelve error.
 
 #[cfg(windows)]
@@ -16,9 +17,22 @@ pub fn plugin() -> Option<std::sync::Arc<dyn kinamp_core::InputPlugin>> {
     Some(std::sync::Arc::new(imp::WmaInput))
 }
 
-#[cfg(not(windows))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod ff;
+
+#[cfg(target_os = "macos")]
+pub fn plugin() -> Option<std::sync::Arc<dyn kinamp_core::InputPlugin>> {
+    Some(ffmpeg_plugin())
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn plugin() -> Option<std::sync::Arc<dyn kinamp_core::InputPlugin>> {
     None
+}
+
+/// El plugin de macOS (WMA con FFmpeg), en cualquier sistema: para las pruebas.
+pub fn ffmpeg_plugin() -> std::sync::Arc<dyn kinamp_core::InputPlugin> {
+    std::sync::Arc::new(ff::WmaFfInput)
 }
 
 /// Cabecera ASF: GUID 75B22630-668E-11CF-A6D9-00AA0062CE6C en orden de bytes de disco.
