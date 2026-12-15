@@ -4,14 +4,19 @@ linux o macos y <arq> = x64 o arm64 (los del equipo que compila).
 
 Uso (desde la raíz del repositorio):
     python tools/dist.py            # plataforma actual
-Variables: CARGO (ruta de cargo), CARGO_TARGET_DIR (se respeta; en WSL conviene uno en ~).
+Variables: CARGO (ruta de cargo), CARGO_TARGET_DIR (se respeta; en WSL conviene uno en ~),
+KINAMP_MOLTENVK (solo macOS: ruta de libMoltenVK.dylib para llevarla en el zip; ver más abajo).
 
 Compila con el perfil `dist` (release sin símbolos), copia ejecutables, plugins, skins y
 documentación (LEEME, LICENSE, NOTICE), genera THIRD-PARTY-LICENSES.txt con `cargo tree` y crea
 el zip (con permisos de ejecución en Linux y macOS). No incluye config.toml: se crea en el
 equipo destino.
 macOS (arm64 o x64, según el equipo): sin probar en un Mac real (solo en CI); los binarios
-llevan firma ad hoc y no va la visualización AVS (vis_avs no tiene superficie Metal).
+llevan firma ad hoc. La visualización AVS dibuja con Vulkan, que en macOS es MoltenVK (Apache-2.0,
+https://github.com/KhronosGroup/MoltenVK): si KINAMP_MOLTENVK apunta a libMoltenVK.dylib, se copia
+tal cual a plugins/ junto a vis_avs-render, con su licencia (MoltenVK-LICENSE.txt: el fichero
+LICENSE de las carpetas superiores a la biblioteca, o el de KINAMP_MOLTENVK_LICENSE). Sin esa
+variable el zip no lleva MoltenVK y el LEEME explica cómo instalarla (Homebrew).
 """
 
 import datetime
@@ -32,10 +37,11 @@ OS = "win" if WIN else "macos" if MAC else "linux"
 OS_NAME = "Windows" if WIN else "macOS" if MAC else "Linux"
 ARCH = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(platform.machine().lower(), platform.machine().lower())
 CARGO = os.environ.get("CARGO") or shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / ("cargo.exe" if WIN else "cargo"))
-# Plugins que no van en el zip: el ejemplo y los que en ese SO no funcionan. En macOS:
-# in_cdaudio compila con un relleno sin lector de CD y vis_avs no tiene superficie Metal
-# (su proceso de render tampoco se empaqueta: ver HELPERS). El resto del programa no cambia.
-EXCLUDE = {"ext_tone"} | ({"out_alsa"} if WIN else {"out_wasapi", "in_wma"} if LINUX else {"out_wasapi", "out_alsa", "in_wma", "in_cdaudio", "vis_avs"})
+# Plugins que no van en el zip: el ejemplo y los que en ese SO no funcionan (salidas de otro
+# sistema; in_wma en Linux, donde no existe). En macOS, in_cdaudio lee el volumen que monta el
+# sistema (cddafs), vis_avs dibuja con MoltenVK e in_wma decodifica con el FFmpeg del usuario:
+# los tres van, sin probar en un Mac.
+EXCLUDE = {"ext_tone"} | ({"out_alsa"} if WIN else {"out_wasapi", "in_wma"} if LINUX else {"out_wasapi", "out_alsa"})
 # Nombre del fichero de un plugin (cdylib) en cada SO.
 LIB = "{}.dll" if WIN else "lib{}.dylib" if MAC else "lib{}.so"
 
@@ -70,7 +76,24 @@ def plugin_crates():
 
 
 # Ejecutables auxiliares de plugins: (paquete, binario). Van en plugins/ junto a su plugin.
-HELPERS = [] if MAC else [("vis_avs_render", "vis_avs-render")]
+HELPERS = [("vis_avs_render", "vis_avs-render")]
+
+
+def moltenvk():
+    """(biblioteca, licencia) de MoltenVK para el zip de macOS, o None si no se pide
+    (KINAMP_MOLTENVK). Sin su licencia no se empaqueta: se aborta."""
+    lib = os.environ.get("KINAMP_MOLTENVK")
+    if not (MAC and lib):
+        return None
+    lib = Path(lib).resolve()  # Homebrew enlaza lib/libMoltenVK.dylib a su Cellar
+    if not lib.is_file():
+        sys.exit(f"KINAMP_MOLTENVK: no existe {lib}")
+    lic = os.environ.get("KINAMP_MOLTENVK_LICENSE")
+    cands = [Path(lic)] if lic else [d / "LICENSE" for d in list(lib.parents)[:8]]
+    lic = next((c for c in cands if c.is_file() and "Apache License" in c.read_text(encoding="utf-8", errors="replace")[:400]), None)
+    if lic is None:
+        sys.exit("KINAMP_MOLTENVK: no se encuentra la licencia (Apache-2.0) de MoltenVK; indíquela con KINAMP_MOLTENVK_LICENSE")
+    return lib, lic
 
 
 def licenses(pkgs):
@@ -171,8 +194,28 @@ AVS = """Visualización AVS (plugin vis_avs)
   El dibujo lo hace plugins{sep}{render} con Vulkan, en otro proceso: si falla o no hay
   Vulkan{vk}, la ventana lo indica y Kinamp sigue sonando. Ajustes: Preferencias > Visualización."""
 
-AVS_MAC = """Visualización AVS: no va en la versión de macOS (el plugin vis_avs dibuja con Vulkan y aún no
-  tiene superficie Metal). El resto del programa funciona igual."""
+AVS_MAC = """
+  macOS (sin probar en un Mac): Vulkan lo pone MoltenVK (Vulkan sobre Metal). {mvk}
+  También vale KINAMP_VULKAN_LIB=<ruta de la biblioteca>. Comprobar: plugins/vis_avs-render --probe"""
+
+MVK_BUNDLED = """Va incluida en
+  plugins/libMoltenVK.dylib (© The Brenwill Workshop Ltd. y colaboradores, licencia Apache 2.0:
+  plugins/MoltenVK-LICENSE.txt), sin modificar."""
+
+MVK_MISSING = """Este paquete no la
+  incluye: instálela con Homebrew («brew install molten-vk») o copie libMoltenVK.dylib a
+  plugins/. Sin ella, la ventana de la visualización lo indica y Kinamp sigue sonando."""
+
+FF_MAC = """
+FFmpeg (WMA, mms:// y rtsp://): Kinamp usa el del sistema, sin incluirlo. Se busca en el PATH y
+  en /opt/homebrew/bin, /usr/local/bin y /opt/local/bin («brew install ffmpeg»); o indique la
+  ruta de ffmpeg en la variable KINAMP_FFMPEG."""
+
+CD_MAC = """
+CD de audio (plugin in_cdaudio, sin probar en un Mac): lee el disco que macOS monta en
+  /Volumes («Audio CD»). Direcciones: cdda:// = el disco entero; cdda://disk4/3 = la pista 3 del disco
+  disk4 (el nombre que le da la Utilidad de Discos; la lista está en Preferencias > Plugins de
+  entrada > CD de audio)."""
 
 SDR_WIN = """  Windows: instale el controlador WinUSB con Zadig (https://zadig.akeo.ie): Options > List All
   Devices, elija «Bulk-In, Interface (Interface 0)» del dongle, WinUSB, «Replace Driver».
@@ -247,6 +290,11 @@ def main():
         shutil.copy2(f, app / "plugins" / f.name)
     for _, b in HELPERS:
         shutil.copy2(out_dir / f"{b}{exe}", app / "plugins" / f"{b}{exe}")
+    # MoltenVK (macOS, opcional): tal cual, junto al render, que la busca ahí primero.
+    mvk = moltenvk()
+    if mvk:
+        shutil.copy2(mvk[0], app / "plugins" / "libMoltenVK.dylib")
+        shutil.copy2(mvk[1], app / "plugins" / "MoltenVK-LICENSE.txt")
     shutil.copytree(ROOT / "skins", app / "skins")
     shutil.copytree(ROOT / "data", app / "data")
     # Paquetes de idioma externos (el inglés va incrustado en el ejecutable).
@@ -255,6 +303,8 @@ def main():
         if f.name != "en.toml":
             shutil.copy2(f, app / "lang" / f.name)
     lic = licenses(pkgs)
+    if mvk:
+        lic += "\nMoltenVK (plugins/libMoltenVK.dylib, sin modificar): Apache-2.0, https://github.com/KhronosGroup/MoltenVK\n(texto en plugins/MoltenVK-LICENSE.txt).\n"
     nl = "\r\n" if WIN else "\n"
     (app / "THIRD-PARTY-LICENSES.txt").write_text(lic.replace("\n", nl), encoding="utf-8-sig" if WIN else "utf-8")
     leeme = LEEME.format(
@@ -264,16 +314,17 @@ def main():
         exe="kinamp.exe" if WIN else "kinamp    ",
         cli="kinamp-cli.exe" if WIN else "kinamp-cli    ",
         sep="\\" if WIN else "/",
-        wma="WMA (Media Foundation), " if WIN else "",
+        wma="WMA (Media Foundation), " if WIN else "WMA (con FFmpeg instalado), " if MAC else "",
         gmdls=", GS Wavetable de Windows o puerto MIDI" if WIN else " o puerto MIDI",
         ff="" if WIN else ": requieren ffmpeg",
         outs="WASAPI compartido o exclusivo (bit-perfect; «CABLE Input» para VB-Audio Cable)" if WIN else "CoreAudio (cpal)" if MAC else "PipeWire/ALSA (cpal) o ALSA hw: directo (bit-perfect)",
         sdr=SDR_WIN if WIN else SDR_MAC if MAC else SDR_LINUX,
-        avs=AVS_MAC if MAC else AVS.format(
+        avs=AVS.format(
             sep="\\" if WIN else "/",
             render="vis_avs-render.exe" if WIN else "vis_avs-render",
-            vk="" if WIN else " (paquete mesa-vulkan-drivers o el driver de la GPU)",
-        ),
+            vk="" if WIN else " (MoltenVK)" if MAC else " (paquete mesa-vulkan-drivers o el driver de la GPU)",
+        )
+        + (AVS_MAC.format(mvk=MVK_BUNDLED if mvk else MVK_MISSING) + "\n" + CD_MAC + "\n" + FF_MAC if MAC else ""),
         date=datetime.date.today().isoformat(),
     )
     if MAC:
@@ -291,7 +342,8 @@ def main():
     if MAC:
         # Firma ad hoc: quitar los símbolos invalida la que pone el enlazador, y en Apple
         # silicon un binario sin firma válida no arranca.
-        dylibs = sorted((app / "plugins").glob("*.dylib"))
+        # MoltenVK no es nuestra: se deja como viene, con su propia firma.
+        dylibs = sorted(d for d in (app / "plugins").glob("*.dylib") if d.name != "libMoltenVK.dylib")
         # El enlazador puede dejar como nombre de instalación la ruta absoluta de compilación.
         for d in dylibs:
             run(["install_name_tool", "-id", f"@rpath/{d.name}", d])

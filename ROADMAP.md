@@ -24,20 +24,30 @@
 - Repositorio preparado para GitHub (CI Windows/Linux/macOS, release, Pages, README, manual).
 
 ### Pendiente
-- macOS: nunca compilado. Hecho: relleno de `in_cdaudio`, plugins `.dylib`, fuentes y
-  portapapeles. Falta: superficie Metal/MoltenVK del AVS (`vis_avs_render/src/gpu.rs`) y
-  registro de tipos de fichero (`.app`).
+- macOS: compila y pasa los tests en la CI de GitHub, pero **nada se ha ejecutado en un Mac
+  con pantalla y sonido**. Escrito sin poder probarlo (15-12-2026): la visualización AVS sobre
+  MoltenVK (carga de `libMoltenVK.dylib`, extensiones de portabilidad, superficie Metal para la
+  pantalla completa con `raw-window-metal`, proceso «accesorio» sin icono en el Dock y pantalla
+  completa simple), el CD de audio leyendo el volumen que monta el sistema (`in_cdaudio/src/cddafs.rs`,
+  probado con un disco simulado en una carpeta), WMA con el FFmpeg del usuario (`in_wma/src/ff.rs`
+  sobre `ff_common`, probado en Windows) y la búsqueda de FFmpeg en Homebrew. La CI prueba el AVS
+  sin ventana (`vis_avs-render --probe`, test `effect_shots` y `tools/check_avs_shots.py`): mirar
+  su resultado y los PNG del artefacto `avs-frames-*` en el primer push. Falta: probar la pantalla
+  completa del AVS y el CD en un Mac; decidir si el zip lleva MoltenVK (`KINAMP_MOLTENVK` en
+  `tools/dist.py`, paso comentado en `release.yml`) o se pide instalarla con Homebrew; registro de
+  tipos de fichero (necesita un paquete `.app` y atender el evento «abrir documento», que winit 0.30
+  no expone); bandeja del sistema y puerto MIDI del sistema (CoreMIDI); banco GS del sistema
+  (`gs_instruments.dls`) como alternativa al SoundFont; CD-Text.
 - Probar `misc_lastfm`, `misc_listenbrainz`, LRCLIB y AudD contra los servicios reales.
 - La CI salta dos tests de tiempo real (`sequencer_timing_seek_pause` de `in_mid` y
   `heard_tracks_wall_clock_and_pause` de `kinamp-engine`): fallan en las máquinas virtuales de
   GitHub. Se ejecutan en local; en macOS, comprobarlos en un Mac real.
 - Firma de código (Authenticode): sin hacer; el manual explica el aviso de SmartScreen.
-- macOS, empaquetado: `tools/dist.py` deja fuera del zip de macOS `vis_avs` y su proceso
-  `vis_avs-render` (sin superficie Metal), `in_cdaudio` (relleno sin lector), `in_wma`,
-  `out_wasapi` y `out_alsa`; el resto no cambia. CI y release compilan Apple Silicon
-  (`macos-latest`) e Intel (`macos-15-intel`) como experimentales (`continue-on-error`): hasta
-  que no pasen en GitHub no se sabe si el workspace compila ahí. Volver a incluir `vis_avs`
-  cuando tenga superficie Metal, e `in_cdaudio` cuando tenga lector.
+- macOS, empaquetado: `tools/dist.py` solo deja fuera del zip de macOS las salidas de otros
+  sistemas (`out_wasapi`, `out_alsa`). CI y release compilan Apple Silicon (`macos-latest`) e
+  Intel (`macos-15-intel`) como experimentales (`continue-on-error`). El código nuevo de macOS
+  (`cfg(target_os = "macos")` en `vis_avs_render`) no se ha podido compilar en local (solo está
+  instalado el target de Windows): hasta que pase en GitHub no se sabe si compila ahí.
 - GitHub: flujo `develop` → `main` → etiqueta `v*` (la pone el usuario). Antes del primer
   commit, renombrar la rama local `master`; en GitHub, `main` como rama por defecto (el entorno
   `github-pages` solo admite despliegues desde ella) y Pages con origen «GitHub Actions».

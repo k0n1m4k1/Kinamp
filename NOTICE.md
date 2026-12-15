@@ -21,6 +21,7 @@ propia licencia y sus propios derechos.
 | `third_party/opus-decoder` 0.1.1 | <https://github.com/TadeuszWolfGang/Rusopus>, copia modificada: cambios en su `KINAMP_PATCHES.md` | MIT o Apache-2.0 |
 | `third_party/librespot-core` 0.8.0 | <https://github.com/librespot-org/librespot>, copia modificada: cambios en su `KINAMP_PATCHES.md` | MIT |
 | `tools/spotify-probe/vendor/librespot-core` 0.8.0 | ídem (prototipo; no va en los zips) | MIT |
+| MoltenVK (`libMoltenVK.dylib`; solo macOS, para la visualización AVS) | <https://github.com/KhronosGroup/MoltenVK>, © The Brenwill Workshop Ltd. y colaboradores. No está en el repositorio: se usa la instalada en el sistema o, si un zip de macOS la incluye, va sin modificar en `plugins/` con su licencia (`MoltenVK-LICENSE.txt`) | Apache-2.0 |
 
 Las bibliotecas MPL-2.0 se usan sin modificar. Varios efectos son implementaciones propias de
 algoritmos publicados por otros: crossfeed bs2b (Boris Mikhaylov), reverb Freeverb (Jezar at
@@ -87,10 +88,10 @@ Winamp para indicar que lee sus skins clásicos (`.wsz`) y sus formatos de visua
 | AudD | AudD, LLC (EE. UU.) |
 | LRCLIB, Radio Browser, gnudb | proyectos de sus respectivas comunidades y autores |
 | Windows, WASAPI, Media Foundation, SmartScreen, Microsoft Defender, WMA | Microsoft Corporation (EE. UU.) |
-| macOS, Mac, Core Audio | Apple Inc. (EE. UU.) |
+| macOS, Mac, Core Audio, Metal | Apple Inc. (EE. UU.) |
 | Linux | Linus Torvalds |
 | Ubuntu | Canonical Ltd. (Reino Unido) |
-| Vulkan | The Khronos Group Inc. |
+| Vulkan, MoltenVK | The Khronos Group Inc. |
 | Rust, Cargo | Rust Foundation |
 | GitHub | GitHub, Inc. (EE. UU.) |
 | Electron | OpenJS Foundation |
