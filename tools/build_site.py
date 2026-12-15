@@ -39,7 +39,7 @@ MANUALS = {
     "es": ("docs/manual.es.md", "es/manual", "../../", {"home": "Inicio", "toc": "Contenido", "other": "English", "other_url": "../../manual/", "source": "Editar en GitHub", "download": "Descargar",
            "desc": "Manual de Kinamp: instalación, atajos, ecualizador, visualizaciones, radio, Spotify, plugins, privacidad y todos los ajustes del reproductor libre estilo Winamp."}),
 }
-SITE = "https://k0n1m4k1.github.io/Kinamp/"
+SITE = "https://kinamp.es/"
 MANUAL_FILES = {"manual.es.md": "es/manual/", "manual.md": "manual/"}
 
 

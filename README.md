@@ -2,13 +2,13 @@
 
 [![CI](https://github.com/k0n1m4k1/Kinamp/actions/workflows/ci.yml/badge.svg)](https://github.com/k0n1m4k1/Kinamp/actions/workflows/ci.yml)
 [![Release](https://github.com/k0n1m4k1/Kinamp/actions/workflows/release.yml/badge.svg)](https://github.com/k0n1m4k1/Kinamp/actions/workflows/release.yml)
-[![Pages](https://github.com/k0n1m4k1/Kinamp/actions/workflows/pages.yml/badge.svg)](https://k0n1m4k1.github.io/Kinamp/)
+[![Pages](https://github.com/k0n1m4k1/Kinamp/actions/workflows/pages.yml/badge.svg)](https://kinamp.es/)
 [![Latest release](https://img.shields.io/github/v/release/k0n1m4k1/Kinamp?label=release)](https://github.com/k0n1m4k1/Kinamp/releases/latest)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](#license)
 
 **English** · [Castellano](README.es.md)
 
-**[Website](https://k0n1m4k1.github.io/Kinamp/)** · **[Manual](docs/manual.md)** ·
+**[Website](https://kinamp.es/)** · **[Manual](docs/manual.md)** ·
 **[Downloads](https://github.com/k0n1m4k1/Kinamp/releases/latest)** ·
 [Technical notes (Spanish)](docs/tecnico.md) · [Notices and trademarks (Spanish)](NOTICE.md)
 

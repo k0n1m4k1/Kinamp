@@ -1,4 +1,4 @@
-# Web del proyecto en GitHub Pages (https://k0n1m4k1.github.io/Kinamp/): la portada de site/ (inglés y castellano) y
+# Web del proyecto en GitHub Pages (https://kinamp.es/): la portada de site/ (inglés y castellano) y
 # el manual de docs/manual*.md convertido a HTML con tools/build_site.py (solo biblioteca estándar de Python).
 # Se publica en cada push a main (lo publicado; el trabajo diario va en develop) que toque la web, el manual o las
 # capturas, o a mano.
