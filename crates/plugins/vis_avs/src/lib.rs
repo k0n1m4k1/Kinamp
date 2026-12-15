@@ -28,7 +28,10 @@
 //! Procesos huérfanos: en Windows el render va en un Job Object con
 //! `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` (si Kinamp muere, el SO cierra el handle y lo mata);
 //! en Linux, `PR_SET_PDEATHSIG = SIGKILL` (atado al hilo que lo lanza: el de la UI, que vive lo
-//! que el proceso) y además el render sale si su padre cambia (`getppid`).
+//! que el proceso) y además el render sale si su padre cambia (`getppid`); en macOS, solo esto
+//! último (lo comprueba en cada fotograma).
+//!
+//! macOS: el render usa MoltenVK como Vulkan (ver `vis_avs_render::gpu`); nada cambia aquí.
 
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -457,6 +460,11 @@ impl AvsSession {
                 });
             }
         }
+        // macOS: MoltenVK escribe su versión y la GPU por stderr en cada arranque; solo errores,
+        // salvo que se pida diagnóstico (KINAMP_TIMING) o el usuario ya lo haya configurado.
+        if cfg!(target_os = "macos") && std::env::var_os("MVK_CONFIG_LOG_LEVEL").is_none() && std::env::var_os("KINAMP_TIMING").is_none() {
+            cmd.env("MVK_CONFIG_LOG_LEVEL", "1");
+        }
         let child = cmd.spawn().map_err(|e| format!("{}: {e}", exe.display()))?;
         #[cfg(windows)]
         let job = win::Job::kill_on_close(&child).ok();
@@ -552,7 +560,7 @@ impl VisSession for AvsSession {
             if let Some(c) = r.child.as_mut() {
                 let _ = c.kill();
             }
-            self.status = VisStatus::Stopped(if hb == 0 { "el renderizador no arrancó en 10 s".into() } else { "el renderizador no responde (3 s sin latido)".into() });
+            self.status = VisStatus::Stopped(if hb == 0 { format!("el renderizador no arrancó en {} s", vis_avs_proto::START_TIMEOUT.as_secs()) } else { "el renderizador no responde (3 s sin latido)".into() });
             self.run = None;
             return self.status.clone();
         }

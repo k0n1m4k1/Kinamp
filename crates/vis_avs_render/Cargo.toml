@@ -1,6 +1,6 @@
 [package]
 name = "vis_avs_render"
-description = "Renderizador de vis_avs (Vulkan con ash), proceso aparte de Kinamp"
+description = "Renderizador de vis_avs (Vulkan con ash; en macOS, sobre MoltenVK), proceso aparte de Kinamp"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -22,6 +22,11 @@ fontdue = "0.9"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Capa Metal (CAMetalLayer) bajo la vista de la ventana de pantalla completa, para
+# VK_EXT_metal_surface de MoltenVK. MIT OR Apache-2.0; solo usa objc2, ya en el árbol (winit).
+raw-window-metal = "1.1"
 
 [build-dependencies]
 kinamp-winres = { path = "../kinamp-winres" }

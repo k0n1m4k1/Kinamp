@@ -8,6 +8,11 @@
 //! - Sin Vulkan (sin biblioteca, sin driver, sin GPU): publica el error en la memoria
 //!   compartida y sale con código 3 (`EXIT_UNAVAILABLE`).
 //! - `--probe`: solo comprueba Vulkan y escribe el dispositivo o el error (diagnóstico).
+//! - macOS: Vulkan es MoltenVK (ver `gpu.rs`). El proceso es una aplicación «accesoria» (sin
+//!   icono en el Dock ni barra de menús, y no quita el foco a Kinamp al arrancar) y la pantalla
+//!   completa es la «simple» de winit: la ventana cubre la pantalla en el mismo espacio, sin
+//!   la animación ni el espacio aparte de la pantalla completa nativa, para que los menús de
+//!   Kinamp se vean encima. Sin probar en un Mac.
 //!
 //! Efectos: uno por fichero en `shaders/fx/<n>_<nombre>.glsl` (con `fx/common.glsl` delante),
 //! en el orden de `vis_avs_proto::EFFECTS`. El host elige el efecto (`effect`) y manda el
@@ -32,7 +37,9 @@ use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
-use winit::window::{Fullscreen, Window, WindowId};
+#[cfg(not(target_os = "macos"))]
+use winit::window::Fullscreen;
+use winit::window::{Window, WindowId};
 
 /// Hora local del sistema (0..24) para los efectos que siguen el día (Carretera: de día,
 /// atardecer y noche con faros). Se consulta al SO como mucho una vez por minuto.
@@ -160,7 +167,12 @@ fn main() {
             use winit::platform::x11::EventLoopBuilderExtX11;
             EventLoop::builder().with_x11().build()
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(target_os = "macos")]
+        {
+            use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
+            EventLoop::builder().with_activation_policy(ActivationPolicy::Accessory).with_default_menu(false).with_activate_ignoring_other_apps(false).build()
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         {
             EventLoop::new()
         }
@@ -228,6 +240,9 @@ struct App {
     gpu: Gpu,
     parent: u32,
     fs: Option<Fs>,
+    /// macOS: había pantalla completa en la vuelta anterior del bucle (ver `about_to_wait`).
+    #[cfg(target_os = "macos")]
+    had_fs: bool,
     /// Último valor visto de `fs_toggle`.
     fs_seen: u32,
     audio: Audio,
@@ -277,6 +292,8 @@ impl App {
             gpu,
             parent,
             fs: None,
+            #[cfg(target_os = "macos")]
+            had_fs: false,
             fs_seen,
             audio: Audio::default(),
             bars: [0.0; SPEC_N],
@@ -574,7 +591,20 @@ impl App {
             n => el.available_monitors().nth(n as usize - 2),
         }
         .or_else(|| el.primary_monitor());
-        let attrs = Window::default_attributes().with_title("Kinamp AVS").with_decorations(false).with_fullscreen(Some(Fullscreen::Borderless(monitor)));
+        let attrs = Window::default_attributes().with_title("Kinamp AVS").with_decorations(false);
+        #[cfg(not(target_os = "macos"))]
+        let attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(monitor)));
+        // macOS: ventana sin bordes en el monitor elegido; después, pantalla completa «simple»
+        // (cubre la pantalla de la ventana y oculta Dock y barra de menús, sin espacio aparte).
+        #[cfg(target_os = "macos")]
+        let attrs = {
+            use winit::platform::macos::WindowAttributesExtMacOS;
+            let attrs = attrs.with_borderless_game(true);
+            match &monitor {
+                Some(m) => attrs.with_position(m.position()).with_inner_size(m.size()),
+                None => attrs,
+            }
+        };
         let window = match el.create_window(attrs) {
             Ok(w) => w,
             Err(e) => {
@@ -582,6 +612,11 @@ impl App {
                 return;
             }
         };
+        #[cfg(target_os = "macos")]
+        {
+            use winit::platform::macos::WindowExtMacOS;
+            window.set_simple_fullscreen(true);
+        }
         window.set_cursor_visible(false);
         match self.gpu.create_swap(&window) {
             Ok(s) => {
@@ -597,6 +632,12 @@ impl App {
         if let Some(mut fs) = self.fs.take() {
             if let Some(s) = fs.swap.take() {
                 self.gpu.destroy_swap(s);
+            }
+            // Devuelve el Dock y la barra de menús antes de cerrar la ventana.
+            #[cfg(target_os = "macos")]
+            {
+                use winit::platform::macos::WindowExtMacOS;
+                fs.window.set_simple_fullscreen(false);
             }
             drop(fs.window);
         }
@@ -682,6 +723,16 @@ impl ApplicationHandler for App {
             self.leave_fullscreen();
             el.exit();
             return;
+        }
+        // macOS: al cerrar la pantalla completa este proceso sigue siendo la aplicación activa,
+        // ya sin ventanas; se oculta para que el sistema devuelva el foco a la anterior (Kinamp).
+        #[cfg(target_os = "macos")]
+        {
+            use winit::platform::macos::ActiveEventLoopExtMacOS;
+            if self.had_fs && self.fs.is_none() {
+                el.hide_application();
+            }
+            self.had_fs = self.fs.is_some();
         }
         el.set_control_flow(ControlFlow::WaitUntil(self.next));
     }

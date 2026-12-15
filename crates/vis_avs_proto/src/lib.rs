@@ -51,8 +51,9 @@ pub const SIZE: usize = OFF_FRAMES + 2 * FRAME_SLOT;
 
 /// Sin latido durante este tiempo = render colgado.
 pub const HANG_TIMEOUT: Duration = Duration::from_secs(3);
-/// Margen del primer latido (cargar Vulkan, crear dispositivo y pipeline).
-pub const START_TIMEOUT: Duration = Duration::from_secs(10);
+/// Margen del primer latido (cargar Vulkan, crear dispositivo y pipeline). En macOS, más:
+/// MoltenVK traduce cada shader a Metal y lo compila al crear su pipeline.
+pub const START_TIMEOUT: Duration = Duration::from_secs(if cfg!(target_os = "macos") { 30 } else { 10 });
 
 /// Estados que publica el render en `state`.
 pub mod state {
@@ -564,6 +565,10 @@ impl Mapping {
 }
 
 /// Nombre único por proceso y sesión.
+///
+/// macOS limita los nombres de `shm_open` a 31 caracteres (`PSHMNAMLEN`). Este cabe: 12 de
+/// «/kinamp-avs-», el pid (5 cifras como mucho en macOS: el máximo es 99998), un guion y el
+/// contador de sesiones (hasta 10 cifras) suman 28.
 pub fn unique_name(pid: u32, n: u32) -> String {
     if cfg!(windows) { format!("Local\\kinamp-avs-{pid}-{n}") } else { format!("/kinamp-avs-{pid}-{n}") }
 }
