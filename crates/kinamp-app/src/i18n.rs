@@ -324,6 +324,23 @@ pub fn decimal_comma(s: String) -> String {
     if current() == "en" { s } else { s.replace('.', ",") }
 }
 
+/// «67.244»: separador de miles del idioma (a partir de cinco cifras).
+pub fn thousands(n: usize) -> String {
+    let s = n.to_string();
+    if s.len() < 5 {
+        return s;
+    }
+    let sep = if matches!(current().as_str(), "en" | "ja" | "zh-cn" | "he" | "hi" | "ar") { ',' } else if matches!(current().as_str(), "fr" | "ru") { '\u{a0}' } else { '.' };
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(sep);
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Escritura del idioma activo que necesita fuente de reserva (vacío = ninguna).
 pub fn script() -> String {
     active().map(|p| p.script.clone()).unwrap_or_default()

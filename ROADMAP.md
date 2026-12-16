@@ -58,8 +58,8 @@ Fase 1, la ventana Info, está hecha. Queda, por este orden:
    RadioCast. Primera lectura en segundo plano, sin parar la música y con progreso; después, solo lo
    nuevo o modificado. No modifica los ficheros: índice y miniaturas en la carpeta de configuración.
    Disco o NAS desconectado: conserva sus temas, marcados «sin conexión». Sin Internet. Memoria: solo
-   las miniaturas visibles; medirla con una biblioteca grande. Por decidir: SQLite (compila C) o
-   formato propio en Rust.
+   las miniaturas visibles; medirla con una biblioteca grande. Formato propio en Rust, sin SQLite.
+   **Escrito el 16-12-2026 (`library.rs`, `ui/library.rs`), pendiente de que lo pruebe el usuario.**
 2. **RadioCast Library.** Biblioteca (temas, álbumes, artistas, géneros, carpetas), Spotify y
    SoundCloud (listas y «me gusta»), radio por Internet (directorio, favoritas, «Ha sonado») y radio
    FM (SDR), cada una en su apartado. Filas compactas con miniatura o cuadrícula de portadas; ficha
@@ -77,7 +77,8 @@ Después, sin fecha: Navidrome/Subsonic, sonido espacial HRIR, efecto multibanda
 
 ### Letras para fans del anime (pedido el 16-12-2026, tras la biblioteca)
 
-Para la ventana Info, por concretar con el usuario: sincronizar la letra a mano al ritmo de la canción,
+Referencia del usuario: lo que **hace** Soranix con las letras (la función), no su aspecto. Mirar qué
+ofrece antes de proponer nada. Para la ventana Info, por concretar con el usuario: sincronizar la letra a mano al ritmo de la canción,
 cambiar el tipo de letra y los temas, japonés, coreano y mandarín, y extras frikis. Ya hay: LRC, caché en
 `letras/`, desfase por canción y fuentes de reserva CJK (`lazyfont.rs`).
 

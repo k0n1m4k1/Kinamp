@@ -138,7 +138,7 @@ fn host_of(p: &Path) -> String {
 }
 
 /// `cover.jpg`, `Folder.png`… de la carpeta (el primer nombre de `FOLDER_NAMES` que haya).
-fn find_folder_cover(dir: &Path) -> Option<Arc<[u8]>> {
+pub(super) fn find_folder_cover(dir: &Path) -> Option<Arc<[u8]>> {
     let mut best: Option<(usize, PathBuf)> = None;
     for e in std::fs::read_dir(dir).ok()?.flatten().take(4000) {
         let p = e.path();
@@ -190,6 +190,20 @@ pub(super) fn scaled(src: &image::RgbaImage, side: u32) -> Img {
 }
 
 impl App {
+    /// Ejecuta `f` con la ficha lateral de RadioCast en el sitio de la de la ventana Info: es el
+    /// mismo código (pestañas, letra, servicios) con otro estado, otra canción y otra ventana.
+    pub(super) fn info_in_side<R>(&mut self, f: impl FnOnce(&mut App) -> R) -> R {
+        if self.ik == Kind::Radio {
+            return f(self);
+        }
+        std::mem::swap(&mut self.info, &mut self.side);
+        self.ik = Kind::Radio;
+        let r = f(self);
+        self.ik = Kind::Info;
+        std::mem::swap(&mut self.info, &mut self.side);
+        r
+    }
+
     /// Muestra u oculta la ventana (botón «I», menú de opciones, «Ocultar», su ×).
     pub(super) fn toggle_info(&mut self) {
         if let Some(pos) = self.win(Kind::Info).map(|w| w.pos) {
@@ -257,8 +271,11 @@ impl App {
         (w.max(INFO_SIZE_MIN[0]), h.max(INFO_SIZE_MIN[1]))
     }
 
-    /// Área de contenido (unidades) dentro del marco.
+    /// Área de contenido (unidades) dentro del marco (o la ficha de RadioCast).
     pub(super) fn info_content(&self) -> Rect {
+        if self.ik != Kind::Info {
+            return self.side_rect;
+        }
         let (w, h) = self.win(Kind::Info).map(|w| (w.lw, w.lh)).unwrap_or((INFO_SIZE_DEFAULT[0], INFO_SIZE_DEFAULT[1]));
         if self.gen_src.is_some() {
             Rect::new(SK_LEFT, SK_TOP, w - SK_LEFT - SK_RIGHT, h - SK_TOP - SK_BOTTOM)
@@ -287,7 +304,7 @@ impl App {
 
     /// Un paso por tick con la ventana abierta: si cambió lo que suena, contenido nuevo.
     pub(super) fn info_tick(&mut self) {
-        if self.win(Kind::Info).is_none() {
+        if self.win(self.ik).is_none() && !cfg!(test) {
             return;
         }
         if self.info.pin.as_ref().is_some_and(|(_, on)| *on != self.st.status.path) {
@@ -326,7 +343,7 @@ impl App {
         }
         self.info_update(now, &key);
         self.info.key = Some(key);
-        self.mark(Kind::Info);
+        self.mark(self.ik);
     }
 
     /// Canción que anuncia la emisora `p`. Si no separa artista y título, la identificada.
@@ -509,6 +526,25 @@ impl App {
         }
     }
 
+    /// La ficha de RadioCast, en `side_rect`.
+    pub(super) fn draw_side(&mut self, cv: &mut Canvas, z: f32) {
+        let s = self.gen_style();
+        let (bg, fg, area) = (s.list_bg, s.list_fg, self.side_rect);
+        self.info.card.btns.clear();
+        let bg = match self.info.dominant.filter(|_| self.st.cfg.info_tint) {
+            Some(d) => {
+                let top = info_card::tinted(bg, fg, d);
+                cv.round_rect(area.scale(z), 0.0, top, lerp_color(top, bg, 0.75));
+                lerp_color(top, bg, 0.4)
+            }
+            None => {
+                cv.fill(area.scale(z), bg);
+                bg
+            }
+        };
+        self.draw_info_card(cv, area, z, bg, fg);
+    }
+
     pub(super) fn draw_info(&mut self, cv: &mut Canvas) {
         let Some(w) = self.win(Kind::Info) else { return };
         let (lw, lh, z, focused) = (w.lw, w.lh, w.zs, w.focused);
@@ -634,10 +670,16 @@ impl App {
         if self.info.thumb.as_ref().is_none_or(|(_, s)| *s != side) {
             self.info.thumb = self.info.src.as_ref().map(|s| (scaled(s, side), side));
         }
+        let drawn = if self.ik == Kind::Radio && self.info.thumb.is_none() { self.lib_side_art(side) } else { None };
         match &self.info.thumb {
             Some((img, _)) => {
                 let (iw, ih) = (img.w as i32, img.h as i32);
                 cv.blit(img, Rect::new(0, 0, iw, ih), cr.x + (cr.w - iw) / 2, cr.y + (cr.h - ih) / 2, 255);
+            }
+            None if drawn.is_some() => {
+                let i = drawn.unwrap();
+                let (iw, ih) = (i.w as i32, i.h as i32);
+                cv.blit(&i, Rect::new(0, 0, iw, ih), cr.x + (cr.w - iw) / 2, cr.y + (cr.h - ih) / 2, 255);
             }
             None => {
                 cv.round_rect(cr, 4.0 * z, lerp_color(bg, fg, 0.14), lerp_color(bg, fg, 0.07));

@@ -30,6 +30,8 @@ use crate::trf;
 
 /// Área de contenido mínima (unidades) para la ficha; con menos, la vista compacta.
 const MIN_W: i32 = 190;
+/// Ampliación de la ficha dentro de RadioCast: allí las unidades son las del sistema, no las del skin.
+pub(super) const SIDE_K: f32 = 1.25;
 const MIN_H: i32 = 180;
 const TAB_H: i32 = 17;
 const FOOT_H: i32 = 25;
@@ -510,7 +512,7 @@ impl App {
     /// Hay algo pendiente de llegar o moviéndose: seguir con los ticks aunque no suene nada.
     pub(super) fn info_waiting(&self) -> bool {
         let c = &self.info.card;
-        self.win(Kind::Info).is_some() && (!c.jobs.is_empty() || c.moving || c.manual.is_some() || (self.st.cfg.info_tab == 1 && c.lyric.is_none() && self.info_big() && self.info_path().is_some()))
+        self.win(self.ik).is_some() && (!c.jobs.is_empty() || c.moving || c.manual.is_some() || (self.st.cfg.info_tab == 1 && c.lyric.is_none() && self.info_big() && self.info_path().is_some()))
     }
 
     fn info_path(&self) -> Option<PathBuf> {
@@ -519,7 +521,7 @@ impl App {
 
     /// Por lo que pregunta Info para `p`, si es lo que muestra (la clave de su ficha guardada).
     pub(super) fn info_ask_for(&self, p: &Path) -> Option<Ask> {
-        (self.win(Kind::Info).is_some() && !self.info_live() && self.info_path().as_deref() == Some(p)).then(|| self.info.card.ask.clone())
+        (self.win(self.ik).is_some() && !self.info_live() && self.info_path().as_deref() == Some(p)).then(|| self.info.card.ask.clone())
     }
 
     fn info_live(&self) -> bool {
@@ -565,7 +567,7 @@ impl App {
         });
         for j in got {
             self.info_job(j);
-            self.mark(Kind::Info);
+            self.mark(self.ik);
         }
         if !self.info_big() {
             return;
@@ -704,7 +706,7 @@ impl App {
             self.info.card.lyric = now;
             self.info.card.lyric_y = None;
             self.info.card.scroll = 0.0;
-            self.mark(Kind::Info);
+            self.mark(self.ik);
         }
         let line = match &self.info.card.lyric {
             Some(Some(l)) if l.synced && !self.info_live() && self.st.status.path.as_deref() == Some(path) => {
@@ -719,7 +721,7 @@ impl App {
         }
         if line != self.info.card.line || back || self.info.card.moving {
             self.info.card.line = line;
-            self.mark(Kind::Info);
+            self.mark(self.ik);
         }
     }
 
@@ -744,7 +746,7 @@ impl App {
 
     /// Ficha recién guardada de `ask` (petición automática): se enseña si es la mostrada.
     pub(super) fn info_refresh_card(&mut self, ask: &Ask) {
-        if self.win(Kind::Info).is_none() || !self.info.card.ask.same(ask) {
+        if self.win(self.ik).is_none() || !self.info.card.ask.same(ask) {
             return;
         }
         let img = self.info_cached_card();
@@ -752,7 +754,7 @@ impl App {
         if !self.info.own_cover && img.is_some() {
             self.info_set_cover(img);
         }
-        self.mark(Kind::Info);
+        self.mark(self.ik);
     }
 
     /// «Completar datos»: MusicBrainz (plugin), solo porque lo pide el usuario.
@@ -779,14 +781,14 @@ impl App {
         } else {
             self.info.card.note = tr("Active el plugin «MusicBrainz» en Preferencias → Miscelánea para buscar en línea").into();
         }
-        self.mark(Kind::Info);
+        self.mark(self.ik);
     }
 
     pub(super) fn info_pick_lyric(&mut self, i: usize) {
         let Some(path) = self.info_path() else { return };
         if let (Some(c), Some(q)) = (self.info.card.candidates.get(i).cloned(), self.info_query(&path, false)) {
             self.lyrics.choose(&q, &c.text);
-            self.mark(Kind::Info);
+            self.mark(self.ik);
         }
     }
 
@@ -848,7 +850,7 @@ impl App {
                 }
             }
         }
-        self.mark(Kind::Info);
+        self.mark(self.ik);
     }
 
     pub(super) fn info_wheel(&mut self, d: f32) {
@@ -862,7 +864,7 @@ impl App {
         } else {
             c.scroll = (c.scroll - d * 30.0).clamp(0.0, c.scroll_max);
         }
-        self.mark(Kind::Info);
+        self.mark(self.ik);
     }
 
     pub(super) fn info_btn_at(&self, x: f32, y: f32) -> Option<InfoBtn> {
@@ -905,8 +907,9 @@ impl App {
     }
 
     fn info_hover(&self) -> Option<InfoBtn> {
-        let (x, y) = self.win(Kind::Info)?.cursor;
-        self.info_btn_at(x, y)
+        let (x, y) = self.win(self.ik)?.cursor;
+        let k = if self.ik == Kind::Info { 1.0 } else { SIDE_K };
+        self.info_btn_at(x / k, y / k)
     }
 
     /// Lápiz junto al título (también en la vista compacta).
@@ -999,7 +1002,7 @@ impl App {
                 Job::Found(a, r)
             });
         }
-        self.mark(Kind::Info);
+        self.mark(self.ik);
     }
 
     pub(super) fn info_link(&mut self) {
@@ -1034,7 +1037,7 @@ impl App {
             let r = details_of(&reg, &url);
             Job::Filled(a, url, r)
         });
-        self.mark(Kind::Info);
+        self.mark(self.ik);
     }
 
     /// Aviso de «Completar datos»: en la ficha y, en la vista compacta, en la ventana principal.
@@ -1043,7 +1046,7 @@ impl App {
             self.st.msg(&s);
         }
         self.info.card.note = s;
-        self.mark(Kind::Info);
+        self.mark(self.ik);
     }
 
     /// Botón de texto; devuelve su anchura.
@@ -1074,15 +1077,17 @@ impl App {
         let clip = area.scale(z);
         cv.set_clip(Some(clip));
         // Cabecera: portada y, al lado, título (dos líneas), artista y álbum · año.
-        let side = (a.w * 36 / 100).min(a.h * 32 / 100).clamp(48, 150);
-        let cov = Rect::new(a.x, a.y, side, side);
+        // En RadioCast, alta y estrecha: la portada arriba, grande, y el texto debajo.
+        let tall = self.ik != Kind::Info;
+        let side = if tall { (a.w - 40).min(a.h * 36 / 100).max(48) } else { (a.w * 36 / 100).min(a.h * 32 / 100).clamp(48, 150) };
+        let cov = Rect::new(if tall { a.x + (a.w - side) / 2 } else { a.x }, a.y, side, side);
         self.info_cover(cv, cov.scale(z), bg, fg, z);
-        let (tx, tw) = (a.x + side + 8, a.w - side - 8);
+        let (tx, tw) = if tall { (a.x + 2, a.w - 2) } else { (a.x + side + 8, a.w - side - 8) };
         let album = self.info_album_year();
         let title = if self.info.key.as_ref().is_none_or(|k| k.path.is_none()) { tr("Nada sonando").to_string() } else { self.info.title.clone() };
         let mut lines: Vec<(String, f32, Color)> = Vec::new();
-        for (s, sz, max, c) in [(title, 15.0, 3, fg), (self.info.artist.clone(), 12.0, 2, dim(0.18)), (album, 11.0, 2, dim(0.36))] {
-            let room = tw - if max == 3 { 36 } else { 0 };
+        for (s, sz, max, c) in [(title, if tall { 14.0 } else { 15.0 }, if tall { 2 } else { 3 }, fg), (self.info.artist.clone(), 12.0, 2, dim(0.18)), (album, 11.0, 2, dim(0.36))] {
+            let room = tw - if lines.is_empty() { if tall { 22 } else { 36 } } else { 0 };
             let w = self.wrap_lines(&s, room, sz);
             let n = w.len();
             for (i, l) in w.into_iter().take(max).enumerate() {
@@ -1090,9 +1095,9 @@ impl App {
             }
         }
         let total: f32 = lines.iter().map(|l| l.1 * 1.25).sum();
-        let mut y = a.y as f32 + ((side as f32 - total) / 2.0).max(0.0);
+        let mut y = if tall { (a.y + side + 5) as f32 } else { a.y as f32 + ((side as f32 - total) / 2.0).max(0.0) };
         for (i, (s, sz, c)) in lines.iter().enumerate() {
-            if y as i32 - a.y >= side - 6 {
+            if !tall && y as i32 - a.y >= side - 6 {
                 break;
             }
             let h = (sz * 1.25) as i32;
@@ -1103,7 +1108,7 @@ impl App {
             }
             y += sz * 1.25;
         }
-        let mut y = a.y + side + 5;
+        let mut y = if tall { y as i32 + 5 } else { a.y + side + 5 };
         if let Some(w) = self.info_warning() {
             let ls: Vec<String> = self.wrap_lines(&w, a.w - 14, SZ);
             let n = ls.len().min(3) as i32;
@@ -1153,7 +1158,9 @@ impl App {
         if self.info_path().is_some() {
             self.draw_info_foot(cv, Rect::new(a.x, foot + 4, a.w, FOOT_H - 4), z, bg, fg);
         }
-        self.info_grow(cv, area, z, fg);
+        if !tall {
+            self.info_grow(cv, area, z, fg);
+        }
         if self.info.src.is_none() && self.info_path().is_some() {
             self.info.card.btns.push((cov, InfoBtn::Pen));
         }

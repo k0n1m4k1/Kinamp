@@ -1079,7 +1079,7 @@ dependencies = [
 
 [[package]]
 name = "dsp_koni"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "kinamp-winres",
@@ -1162,7 +1162,7 @@ dependencies = [
 
 [[package]]
 name = "ext_tone"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "kinamp-winres",
@@ -1896,7 +1896,7 @@ dependencies = [
 
 [[package]]
 name = "in_cdaudio"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "kinamp-winres",
@@ -1906,7 +1906,7 @@ dependencies = [
 
 [[package]]
 name = "in_flac"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "in_symphonia_common",
  "kinamp-core",
@@ -1916,7 +1916,7 @@ dependencies = [
 
 [[package]]
 name = "in_http"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "aes 0.9.4",
  "cbc",
@@ -1932,7 +1932,7 @@ dependencies = [
 
 [[package]]
 name = "in_m4a"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "in_symphonia_common",
  "kinamp-core",
@@ -1942,7 +1942,7 @@ dependencies = [
 
 [[package]]
 name = "in_mid"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "alsa",
  "kinamp-core",
@@ -1953,7 +1953,7 @@ dependencies = [
 
 [[package]]
 name = "in_mod"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "kinamp-winres",
@@ -1963,7 +1963,7 @@ dependencies = [
 
 [[package]]
 name = "in_mp3"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "in_symphonia_common",
  "kinamp-core",
@@ -1973,7 +1973,7 @@ dependencies = [
 
 [[package]]
 name = "in_net"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "kinamp-winres",
@@ -1982,7 +1982,7 @@ dependencies = [
 
 [[package]]
 name = "in_ogg"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "in_symphonia_common",
  "kinamp-core",
@@ -1992,7 +1992,7 @@ dependencies = [
 
 [[package]]
 name = "in_sdr"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "kinamp-winres",
@@ -2002,7 +2002,7 @@ dependencies = [
 
 [[package]]
 name = "in_soundcloud"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "graviola",
  "kinamp-core",
@@ -2016,7 +2016,7 @@ dependencies = [
 
 [[package]]
 name = "in_spotify"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "http",
@@ -2035,7 +2035,7 @@ dependencies = [
 
 [[package]]
 name = "in_symphonia_common"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "opus-decoder",
@@ -2044,7 +2044,7 @@ dependencies = [
 
 [[package]]
 name = "in_wav"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "in_symphonia_common",
  "kinamp-core",
@@ -2054,7 +2054,7 @@ dependencies = [
 
 [[package]]
 name = "in_wma"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "kinamp-winres",
@@ -2221,7 +2221,7 @@ dependencies = [
 
 [[package]]
 name = "kinamp-app"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "fontdue",
@@ -2251,11 +2251,11 @@ dependencies = [
 
 [[package]]
 name = "kinamp-core"
-version = "1.0.1"
+version = "1.1.0"
 
 [[package]]
 name = "kinamp-dsp"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "realfft",
  "rubato",
@@ -2264,7 +2264,7 @@ dependencies = [
 
 [[package]]
 name = "kinamp-engine"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "kinamp-dsp",
@@ -2272,7 +2272,7 @@ dependencies = [
 
 [[package]]
 name = "kinamp-skin"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "image",
  "serde",
@@ -2282,7 +2282,7 @@ dependencies = [
 
 [[package]]
 name = "kinamp-stations"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2290,7 +2290,7 @@ dependencies = [
 
 [[package]]
 name = "kinamp-winres"
-version = "1.0.1"
+version = "1.1.0"
 
 [[package]]
 name = "lazy_static"
@@ -2577,7 +2577,7 @@ dependencies = [
 
 [[package]]
 name = "mf_common"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "windows 0.62.2",
@@ -2622,7 +2622,7 @@ dependencies = [
 
 [[package]]
 name = "misc_audd"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "kinamp-winres",
@@ -2634,7 +2634,7 @@ dependencies = [
 
 [[package]]
 name = "misc_lastfm"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "kinamp-winres",
@@ -2645,7 +2645,7 @@ dependencies = [
 
 [[package]]
 name = "misc_listenbrainz"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "kinamp-winres",
@@ -2655,7 +2655,7 @@ dependencies = [
 
 [[package]]
 name = "misc_musicbrainz"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "kinamp-winres",
@@ -3404,7 +3404,7 @@ dependencies = [
 
 [[package]]
 name = "out_alsa"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "alsa",
  "kinamp-core",
@@ -3414,7 +3414,7 @@ dependencies = [
 
 [[package]]
 name = "out_cpal"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "cpal",
  "kinamp-core",
@@ -3425,7 +3425,7 @@ dependencies = [
 
 [[package]]
 name = "out_disk"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "flacenc",
@@ -3437,7 +3437,7 @@ dependencies = [
 
 [[package]]
 name = "out_null"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "kinamp-winres",
@@ -3445,7 +3445,7 @@ dependencies = [
 
 [[package]]
 name = "out_wasapi"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "kinamp-dsp",
@@ -4255,7 +4255,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "scrobble_common"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "rustls",
@@ -5428,7 +5428,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vis_avs"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "kinamp-core",
  "kinamp-winres",
@@ -5439,7 +5439,7 @@ dependencies = [
 
 [[package]]
 name = "vis_avs_proto"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "libc",
  "windows-sys 0.52.0",
@@ -5447,7 +5447,7 @@ dependencies = [
 
 [[package]]
 name = "vis_avs_render"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "ash",
  "fontdue",

@@ -29,7 +29,7 @@ const FONT: f32 = 14.0;
 const XFADE: [f64; 11] = [0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0];
 
 /// Páginas, por su número interno (el que usan `Action::Prefs` y `KINAMP_DEBUG_PREFS`).
-pub(super) const PAGES: [&str; 10] = [
+pub(super) const PAGES: [&str; 11] = [
     n_("General"),
     n_("Plugins de entrada"),
     n_("Plugins de salida"),
@@ -40,9 +40,10 @@ pub(super) const PAGES: [&str; 10] = [
     n_("Visualización"),
     n_("Miscelánea"),
     n_("Volumen"),
+    n_("Biblioteca"),
 ];
 /// Orden en que se muestran (navegación y menú): uso diario, sonido, plugins y aspecto.
-pub(super) const NAV_ORDER: [u8; 10] = [0, 5, 3, 9, 4, 1, 2, 7, 6, 8];
+pub(super) const NAV_ORDER: [u8; 11] = [0, 10, 5, 3, 9, 4, 1, 2, 7, 6, 8];
 
 /// Opciones del selector de idioma, en el orden de `step_language`, y cuál es la guardada.
 fn language_options(code: &str) -> (Vec<String>, usize) {
@@ -67,6 +68,8 @@ const RG_DB: [f64; 13] = [-12.0, -9.0, -6.0, -4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2
 #[derive(Clone, Debug, PartialEq)]
 pub enum Hit {
     Close,
+    /// Biblioteca (RadioCast y su página de Preferencias).
+    Lib(super::library::LHit),
     /// Desplegable: opciones con lo que hace cada una, y la actual.
     Select(Vec<(String, Hit)>, usize),
     /// «Acerca de»: enlace al repositorio.
@@ -193,6 +196,10 @@ pub enum Hit {
     RSearch,
     /// FM: sintonizar la frecuencia escrita.
     RTune,
+    /// Dial, emisora anterior/siguiente y memorias del sintonizador.
+    RDial(super::tuner::Dial),
+    /// Menú con el resto de órdenes de las emisoras.
+    RMore,
     /// FM: ±100 kHz desde la emisora que suena.
     RStep(i8),
     RRow(usize),
@@ -201,20 +208,12 @@ pub enum Hit {
     RAdd,
     RFav,
     RCheck,
-    RPurge,
     RCodec(i8),
     RBitrate(i8),
     RSort(i8),
     RHideOff,
-    RCat(i8),
-    RNewCat,
-    RCopy,
     /// Cabecera de columna: ordenar por ella (1 nombre, 2 códec, 3 kbps, 4 país, 5 estado).
     RCol(u8),
-    /// Favoritos: subir (−1) o bajar (+1) la emisora seleccionada.
-    RMove(i8),
-    /// «Mover a…»: menú de carpetas para la selección.
-    RMoveTo,
     // Etiquetas
     TSave,
     TClose,
@@ -638,6 +637,7 @@ impl App {
         match h {
             Hit::Close => self.close_win(k),
             Hit::Select(..) => {}
+            Hit::Lib(h) => self.lib_hit(h),
 
             Hit::Nav(p) => {
                 if self.prefs.page != p {
@@ -1107,7 +1107,7 @@ impl App {
                     (tr("Mostrar ecualizador"), self.st.cfg.show_eq, Hit::ShowEq),
                     (tr("Mostrar playlist"), self.st.cfg.show_playlist, Hit::ShowPl),
                     (tr("Mostrar información de lo que suena"), self.st.cfg.info_show, Hit::ShowInfo),
-                    (tr("Mostrar RadioCast"), self.st.cfg.radio_show, Hit::ShowRadio),
+                    (tr("Mostrar RadioCast / Biblioteca"), self.st.cfg.radio_show, Hit::ShowRadio),
                     (tr("Mostrar tiempo restante"), self.st.cfg.time_remaining, Hit::TimeRem),
                 ];
                 for (t, on, hh) in items {
@@ -1271,6 +1271,7 @@ impl App {
                 y += 46;
                 self.draw_autoeq(cv, x0, y, cw, z);
             }
+            10 => self.draw_lib_prefs(cv, x0, y, cw, z),
             9 => {
                 self.label(cv, tr("Igualar el volumen"), x0, y, 24, z, p.fg);
                 y += 30;

@@ -13,7 +13,7 @@ use crate::net::{self, enc};
 pub const NAME: &str = "Apple Music";
 
 /// Sin tilde: las emisoras suelen mandar los títulos sin ellas.
-fn plain(c: char) -> char {
+pub(crate) fn plain(c: char) -> char {
     match c {
         'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' => 'a',
         'é' | 'è' | 'ê' | 'ë' => 'e',

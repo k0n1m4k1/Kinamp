@@ -148,6 +148,11 @@ pub struct Config {
     /// de las listas (directorio, Spotify, FM) y de los favoritos, y si es descendente.
     pub radio_sort: [u8; 2],
     pub radio_sort_desc: [bool; 2],
+    /// Biblioteca: carpetas de música y si los álbumes se ven como cuadrícula de portadas.
+    pub library_dirs: Vec<String>,
+    pub library_covers: bool,
+    /// Memorias del sintonizador FM (kHz; 0 = vacía).
+    pub fm_memory: Vec<u32>,
     /// Tamaño lógico del editor paramétrico del EQ (redimensionable desde la esquina inferior
     /// derecha; la gráfica crece con la ventana).
     pub band_size: [i32; 2],
@@ -196,7 +201,7 @@ pub const INFO_SIZE_BIG: [i32; 2] = [275, 406];
 pub const INFO_SIZE_MIN: [i32; 2] = [160, 72];
 
 /// Tamaño por defecto y mínimo de la ventana RadioCast (por debajo, la fila de filtros no cabe).
-pub const RADIO_SIZE_DEFAULT: [i32; 2] = [760, 500];
+pub const RADIO_SIZE_DEFAULT: [i32; 2] = [1120, 680];
 pub const RADIO_SIZE_MIN: [i32; 2] = [740, 320];
 
 /// Salida al dispositivo de sonido en este sistema (sus ajustes son `device` y `buffer_ms`).
@@ -307,6 +312,9 @@ impl Default for Config {
             radio_pos: None,
             radio_sort: [0, 0],
             radio_sort_desc: [false, false],
+            library_dirs: Vec::new(),
+            library_covers: true,
+            fm_memory: vec![0; 6],
             band_size: [0, 0],
             tags_size: [0, 0],
             prefs_size: [0, 0],

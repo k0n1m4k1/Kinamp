@@ -12,6 +12,12 @@ mod fxpage;
 mod genwin;
 mod info_card;
 mod info_win;
+mod library;
+mod look;
+mod online;
+#[cfg(test)]
+mod shots;
+mod tuner;
 mod radio;
 mod tags;
 mod text;
@@ -376,6 +382,15 @@ pub struct App {
     pub prefs_click: Option<(bool, usize, Instant)>,
     pub radio: radio::RadioUi,
     pub radio_pending: bool,
+    pub lib: library::LibUi,
+    /// Iconos ya dibujados (dibujo, lado en px, color).
+    icos: HashMap<(look::Ico, u32, crate::gfx::Color), std::sync::Arc<kinamp_skin::Img>>,
+    /// Ficha lateral de RadioCast: su estado, su sitio, la ventana de la ficha en curso (Info o
+    /// RadioCast) y si el menú abierto es suyo.
+    side: info_win::InfoUi,
+    side_rect: Rect,
+    ik: Kind,
+    menu_side: bool,
     pub tags: tags::TagUi,
     pub tags_pending: bool,
     pub about_pending: bool,
@@ -490,7 +505,15 @@ pub fn run(files: Vec<PathBuf>) -> Result<(), String> {
     if let Some(e) = cfg_err {
         st.errors.push(e);
     }
-    let mut app = App {
+    let mut app = new_app(st, proxy.clone(), t0);
+    if let Some(p) = intro {
+        let _ = proxy.send_event(UserEv::Open(vec![p]));
+    }
+    el.run_app(&mut app).map_err(|e| e.to_string())
+}
+
+fn new_app(st: State, proxy: EventLoopProxy<UserEv>, t0: Instant) -> App {
+    App {
         st,
         wins: Default::default(),
 
@@ -523,6 +546,12 @@ pub fn run(files: Vec<PathBuf>) -> Result<(), String> {
         prefs_click: None,
         radio: radio::RadioUi::default(),
         radio_pending: false,
+        lib: library::LibUi::default(),
+        icos: HashMap::new(),
+        side: info_win::InfoUi::default(),
+        side_rect: Rect::new(0, 0, 0, 0),
+        ik: Kind::Info,
+        menu_side: false,
         tags: tags::TagUi::default(),
         tags_pending: false,
         about_pending: false,
@@ -564,11 +593,7 @@ pub fn run(files: Vec<PathBuf>) -> Result<(), String> {
         lyrics: crate::lyrics::LyricsService::new(&crate::config::config_dir()),
         #[cfg(windows)]
         taskbar: Default::default(),
-    };
-    if let Some(p) = intro {
-        let _ = proxy.send_event(UserEv::Open(vec![p]));
     }
-    el.run_app(&mut app).map_err(|e| e.to_string())
 }
 
 fn ms(d: Duration) -> f64 {
@@ -724,7 +749,7 @@ impl App {
             Kind::Menu => tr("Kinamp menú"),
             Kind::Prefs => tr("Preferencias de Kinamp"),
             Kind::PlugDlg => tr("Configurar plugin"),
-            Kind::Radio => tr("Kinamp: radio por Internet"),
+            Kind::Radio => tr("Kinamp: RadioCast y biblioteca"),
             Kind::TagEd => tr("Kinamp: etiquetas"),
             Kind::About => tr("Acerca de Kinamp"),
             _ => tr("Kinamp EQ paramétrico"),
@@ -750,6 +775,9 @@ impl App {
     pub fn close_win(&mut self, k: Kind) {
         self.wins[k as usize] = None;
         self.grip_cursor.remove(&k);
+        if k == Kind::Radio {
+            self.lib_drop();
+        }
         // Cerrar el menú cierra también su submenú.
         if k == Kind::Menu {
             self.wins[Kind::SubMenu as usize] = None;
@@ -1494,6 +1522,14 @@ impl App {
             }
             Kind::Prefs | Kind::PlugDlg | Kind::Radio | Kind::TagEd | Kind::About => {
                 // RadioCast: soltar lo arrastrado (emisoras o carpetas) no es un clic.
+                if k == Kind::Radio
+                    && let Ctl::InfoBtn(b) = ctl
+                {
+                    if inside {
+                        self.info_in_side(|s| s.info_click(b));
+                    }
+                    return;
+                }
                 if k == Kind::Radio && self.radio_release(x, y, moved) {
                     return;
                 }
@@ -1593,6 +1629,9 @@ impl App {
         if self.dlg_scroll_key(k, key) {
             return;
         }
+        if k == Kind::Radio && self.lib_key(key, ctrl) {
+            return;
+        }
         if k == Kind::Radio && ctrl && matches!(key, Key::Character(c) if c.eq_ignore_ascii_case("c")) {
             self.radio_copy();
             return;
@@ -1675,6 +1714,9 @@ impl App {
     // ------------------------------------------------------------ acciones
 
     pub fn act(&mut self, a: Action) {
+        if self.menu_side && self.ik == Kind::Info && matches!(a, Action::InfoTags | Action::InfoComplete | Action::InfoFind(_) | Action::InfoLink | Action::InfoPick(_) | Action::InfoLyric(_)) {
+            return self.info_in_side(|s| s.act(a));
+        }
         // Atajos de algo cuyo plugin está desactivado: no hacen nada (ni cargan el plugin).
         if !self.action_available(&a) {
             if matches!(a, Action::Record) && self.st.cfg.record {
@@ -2123,7 +2165,7 @@ impl App {
     /// Si la acción depende de un plugin que no está (o está desactivado).
     pub fn action_available(&self, a: &Action) -> bool {
         match a {
-            Action::Radio | Action::OpenUrl | Action::AddUrl => self.plugin_on("in_http") || (!matches!(a, Action::Radio) && self.plugin_on("in_spotify")),
+            Action::OpenUrl | Action::AddUrl => self.plugin_on("in_http") || self.plugin_on("in_spotify"),
             Action::Identify => self.plugin_on("misc_audd"),
             Action::Record => self.plugin_on("out_disk"),
             Action::ToggleVis => self.win(Kind::Vis).is_some() || self.st.reg.active_vis().is_some(),
@@ -2139,7 +2181,7 @@ impl App {
             MenuItem::new(tr("Abrir ficheros…\tL"), Action::OpenFiles),
             MenuItem::new(tr("Abrir carpeta…\tAlt+L"), Action::OpenDir),
             MenuItem::new(tr("Abrir URL del portapapeles\tCtrl+L"), Action::OpenUrl),
-            MenuItem::new(tr("RadioCast…\tAlt+R"), Action::Radio),
+            MenuItem::new(tr("RadioCast / Biblioteca…\tAlt+R"), Action::Radio),
             MenuItem::sep(),
             // Lo que suena.
             MenuItem::check(tr("Info: lo que suena\tAlt+I"), self.win(Kind::Info).is_some(), Action::ToggleInfo),
@@ -2280,6 +2322,7 @@ impl App {
         }
         self.vis_tick();
         self.info_tick();
+        self.lib_side_tick();
         self.identify_tick();
         self.auto_tick();
         self.autoeq_tick();
@@ -2428,7 +2471,7 @@ impl ApplicationHandler<UserEv> for App {
         // KINAMP_DEBUG_RADIO_VIEW=<n> abre la radio en la vista n (0 directorio, 1 Spotify, 2 SoundCloud, 3 FM…).
         if let Some(n) = std::env::var("KINAMP_DEBUG_RADIO_VIEW").ok().and_then(|v| v.parse::<usize>().ok()) {
             self.open_radio();
-            self.radio_hit(prefs::Hit::RNav(n));
+            self.radio_debug_view(n);
         }
         // KINAMP_DEBUG_TAGS: editor de etiquetas con la última pista; `all`: con todas.
         if let Ok(v) = std::env::var("KINAMP_DEBUG_TAGS") {
@@ -2717,6 +2760,7 @@ impl ApplicationHandler<UserEv> for App {
             (a, b) => a.or(b),
         };
         self.fm_poll();
+        self.lib_poll();
         if self.radio.poll() {
             // Depuración: KINAMP_DEBUG_RADIO_CHECK comprueba las emisoras al llegar los resultados.
             if self.radio.rx.is_none() && self.radio.checking.1 == 0 && !self.radio.results.is_empty() && std::env::var_os("KINAMP_DEBUG_RADIO_CHECK").is_some() {
@@ -2764,7 +2808,7 @@ impl ApplicationHandler<UserEv> for App {
         }
         let period = if anim {
             Some(16)
-        } else if self.st.playing() || self.st.msg.is_some() || self.shot.is_some() || self.radio.rx.is_some() || self.radio.fm_scanning || self.win(Kind::Vis).is_some() || self.identifying() || self.autoeq_busy() || self.info_waiting() {
+        } else if self.st.playing() || self.st.msg.is_some() || self.shot.is_some() || self.radio.rx.is_some() || self.radio.fm_scanning || self.win(Kind::Vis).is_some() || self.identifying() || self.autoeq_busy() || self.info_waiting() || self.lib_side_waiting() {
             Some(33)
         } else {
             None

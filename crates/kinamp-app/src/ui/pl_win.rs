@@ -456,7 +456,7 @@ impl App {
             MenuItem::new(tr("Añadir ficheros…"), Action::AddFiles),
             MenuItem::new(tr("Añadir carpeta…"), Action::AddDir),
             MenuItem::new(tr("Añadir URL del portapapeles"), Action::AddUrl),
-            MenuItem::new(tr("RadioCast…\tAlt+R"), Action::Radio),
+            MenuItem::new(tr("RadioCast / Biblioteca…\tAlt+R"), Action::Radio),
 
             MenuItem::new(tr("Guardar lista…"), Action::PlSave),
             MenuItem::new(tr("Cargar lista…"), Action::PlLoad),

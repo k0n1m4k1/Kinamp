@@ -76,7 +76,6 @@ pub struct GenStyle {
     pub sel_bg: Color,
     pub sel_fg: Color,
     pub hdr_bg: Color,
-    pub hdr_fg: Color,
 }
 
 /// Bordes del marco con skin (unidades): título, izquierda, derecha, abajo.
@@ -135,6 +134,20 @@ impl GenSrc {
         GenSrc { gen_img: gen_img.clone(), genex: genex.clone(), s, letters, colors }
     }
 
+    /// Colores de la cara del botón del skin: cerca de arriba y cerca de abajo.
+    pub(super) fn button_colors(&self) -> (Color, Color) {
+        let d = classic::sprite("GENEX_BUTTON").unwrap();
+        let row = |dy: f32| {
+            let mut s = [0u32; 3];
+            for i in 0..8 {
+                let c = sample(&self.genex, self.s, d.2 as f32 + 8.0 + i as f32 * 4.0, d.3 as f32 + dy);
+                (0..3).for_each(|k| s[k] += c >> (16 - 8 * k) & 255);
+            }
+            0xFF00_0000 | (s[0] / 8) << 16 | (s[1] / 8) << 8 | (s[2] / 8)
+        };
+        (row(2.0), row(11.0))
+    }
+
     pub fn style(&self) -> GenStyle {
         let c = &self.colors;
         // Skins de Winamp 2.9 no traen colores de selección activa (x 84/86 = fondo de la hoja).
@@ -149,7 +162,6 @@ impl GenSrc {
             sel_bg: c[6],
             sel_fg,
             hdr_bg: c[7],
-            hdr_fg: c[8],
         }
     }
 }
@@ -166,7 +178,6 @@ pub fn native_style() -> GenStyle {
         sel_bg: p.sel,
         sel_fg: p.fg,
         hdr_bg: p.box_c,
-        hdr_fg: p.dim,
     }
 }
 
@@ -321,13 +332,16 @@ impl App {
     pub(super) fn gen_field(&mut self, cv: &mut Canvas, k: Kind, r: Rect, id: u8, f: &TextField, placeholder: &str, z: f32) {
         let st = self.gen_style();
         let focused = self.focus == Some((k, id));
-        cv.fill(r.scale(z), if focused { lerp_color(st.divider, st.list_fg, 0.5) } else { st.divider });
-        cv.fill(r.shrink(1).scale(z), st.list_bg);
-        // Campos altos (editor de etiquetas): letra mayor.
+        let edge = if focused { lerp_color(st.divider, st.list_fg, 0.5) } else { st.divider };
+        let round = if r.h >= 24 { 4.0 * z } else { 0.0 };
+        cv.round_rect(r.scale(z), round, edge, edge);
+        cv.round_rect(r.scale(z).shrink(z.round().max(1.0) as i32), (round - z).max(0.0), st.list_bg, st.list_bg);
+        // Campos altos (RadioCast, editor de etiquetas): letra mayor.
         let (pad, sz) = if r.h >= 24 { (7, 14.0) } else { (4, 12.0) };
         let inner_w = r.w - 2 * pad;
         if f.text.is_empty() && !focused {
-            self.label_sz(cv, placeholder, r.x + pad, r.y, r.h, z, with_alpha(st.list_fg, 110), sz);
+            let t = self.cut(placeholder, inner_w, z, sz);
+            self.label_sz(cv, &t, r.x + pad, r.y, r.h, z, with_alpha(st.list_fg, 110), sz);
         } else {
             // Desplazamiento horizontal para que el cursor quede visible.
             let before = self.text_w(&f.text[..f.caret], z, sz);
@@ -344,36 +358,5 @@ impl App {
             cv.set_clip(None);
         }
         self.push_hit(k, r, Hit::Field(id));
-    }
-
-    /// Casilla con texto (en ventanas genéricas).
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn gen_check(&mut self, cv: &mut Canvas, k: Kind, x: i32, y: i32, hh: i32, text: &str, on: bool, z: f32, h: Hit) {
-        let st = self.gen_style();
-        let b = Rect::new(x, y + (hh - 11) / 2, 11, 11);
-        cv.fill(b.scale(z), st.divider);
-        cv.fill(b.shrink(1).scale(z), st.list_bg);
-        if on {
-            cv.fill(b.shrink(3).scale(z), st.list_fg);
-        }
-        self.label_sz(cv, text, x + 16, y, hh, z, st.win_fg, 11.5);
-        let w = 16 + self.text_w(text, z, 11.5) + 4;
-        self.push_hit(k, Rect::new(x - 2, y, w, hh), h);
-    }
-
-    /// Selector «‹ valor ›».
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn gen_stepper(&mut self, cv: &mut Canvas, k: Kind, r: Rect, value: &str, z: f32, prev: Hit, next: Hit) {
-        let st = self.gen_style();
-        cv.fill(r.scale(z), st.divider);
-        cv.fill(r.shrink(1).scale(z), st.list_bg);
-        let shown = self.ellipsize_left(value, (r.w - 34) as f32, z);
-        let tw = self.text_w(&shown, z, 11.5);
-        self.label_sz(cv, &shown, r.x + (r.w - tw) / 2, r.y, r.h, z, st.list_fg, 11.5);
-        for (x, g) in [(r.x + 3, "‹"), (r.x + r.w - 11, "›")] {
-            self.label_sz(cv, g, x, r.y - 1, r.h, z, st.list_fg, 14.0);
-        }
-        self.push_hit(k, Rect::new(r.x, r.y, 16, r.h), prev);
-        self.push_hit(k, Rect::new(r.x + r.w - 16, r.y, 16, r.h), next);
     }
 }

@@ -90,7 +90,7 @@ pub struct State {
     /// Listas/álbumes de plugins (Spotify…) que se despliegan en un hilo (red).
     expand_tx: std::sync::mpsc::Sender<Expanded>,
     expand_rx: Receiver<Expanded>,
-    wake: Arc<Mutex<Box<dyn Fn() + Send>>>,
+    pub wake: Arc<Mutex<Box<dyn Fn() + Send>>>,
     /// Último título en vivo (ICY, RadioText) de la emisora que suena.
     pub live_title: Option<(PathBuf, String)>,
     /// Pista pedida que el motor aún está abriendo.

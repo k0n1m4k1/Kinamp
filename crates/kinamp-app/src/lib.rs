@@ -14,6 +14,7 @@ mod lazyfont;
 pub mod i18n;
 pub mod icon;
 pub mod instance;
+pub mod library;
 pub mod loudness;
 pub mod lyrics;
 pub mod musicbrainz;

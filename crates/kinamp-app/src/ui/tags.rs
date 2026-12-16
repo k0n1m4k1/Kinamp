@@ -800,6 +800,8 @@ impl App {
             }
             Job::SaveDone(t) => {
                 let Some((_, n, errs)) = self.tags.saving.take() else { return };
+                let saved = self.tags.paths.clone();
+                self.lib_reread(&saved);
                 if errs.is_empty() {
                     for (o, f) in self.tags.orig.iter_mut().zip(&self.tags.fields) {
                         *o = f.text.trim().to_string();
