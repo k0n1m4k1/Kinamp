@@ -13,8 +13,8 @@
 [Technical notes (Spanish)](docs/tecnico.md) · [Notices and trademarks (Spanish)](NOTICE.md)
 
 **A native audio player written in Rust, with the look and the skins of classic Winamp.** A
-parametric FIR equalizer, GPU visualizations, synced lyrics, Internet radio with more than 62,000
-stations, Spotify, FM radio with an RTL-SDR dongle, and a plugin system where what you do not use
+parametric FIR equalizer, GPU visualizations, synced lyrics, a music library that tags whole albums
+for you, Internet radio with more than 62,000 stations, Spotify, FM radio with an RTL-SDR dongle, and a plugin system where what you do not use
 is not loaded. Free software, for **Windows** and **Linux**; **macOS** is experimental.
 
 ![Kinamp: main window, equalizer, playlist and AVS visualization](docs/img/hero.png)
@@ -41,7 +41,7 @@ about **53 MB of memory** and less than **4 % of one core** ([measured figures](
 and it does not update itself. Out of the box it makes no request you have not asked for: it only
 connects when you play an address or a station, click a link or turn on an online feature. The
 ones that query a service (lyrics on LRCLIB, automatic details and covers, CD titles on gnudb, identifying a song, scrobbling)
-are off by default, and no request carries an identifier of you or your computer. It works offline: local files, the equalizer, effects, visualizations, skins, `.lrc` lyrics and searching the bundled catalogue of over 62,000 stations need no network. The manual
+are off by default, and no request carries an identifier of you or your computer. It works offline: local files, the equalizer, effects, visualizations, skins, the music library, `.lrc` lyrics and searching the bundled catalogue of over 62,000 stations need no network. The manual
 lists [every connection, what it sends and how it is enabled](docs/manual.md#privacy-and-connections).
 
 **No installation.** Kinamp is portable: unzip it and run it, from a USB stick too, with no
@@ -77,11 +77,14 @@ undoes. Uninstalling it is deleting the folder:
 | **Effects (DSP)** | crossfeed, stereo width, compressor, plate and hall reverb, bass enhancer, exciter and cassette, vinyl or tape sound, in a reorderable chain with a configurable final limiter |
 | **AVS visualization** | 28 GPU effects (Vulkan) that follow the tempo, ten of them in the MilkDrop style; dockable window and full screen |
 | **Synced lyrics** | over the visualization, from `.lrc` files or tags, offline; optionally from [LRCLIB](https://lrclib.net) |
+| **Music library** | your folders by song, album, artist, genre or folder, as rows or a grid of covers; searches every word in any order, keeps drives that are offline and never changes your files |
+| **Album tagging** | finds the whole album on MusicBrainz, Apple Music, Spotify and SoundCloud, compares titles and lengths and fills in every song and the cover; anything doubtful is shown first, and it can be undone |
+| **Search everywhere** | one search through your music, Spotify, SoundCloud and the radio |
 | **Internet radio** | the RadioCast window, with a built-in catalog of 62,094 stations from 234 countries ([Radio Browser](https://www.radio-browser.info)), offline search, favorites and checking; Icecast, SHOUTcast, HLS, MMS and RTSP |
-| **Spotify** | your playlists and links with a Premium account (librespot, an unofficial client), through the equalizer and effects |
+| **Spotify** | your playlists, catalog search and links with a Premium account (librespot, an unofficial client), through the equalizer and effects |
 | **SoundCloud** | details, search and your playlists with your own API key (Artist Pro); tracks open on its website |
 | **Info window** | cover, full details with their source, synced lyrics and artist; on request, or automatically on song change if you turn it on (radio included), completes them from Apple Music, MusicBrainz, SoundCloud or Spotify; opens the song on Spotify, YouTube Music, Apple Music, Amazon Music, SoundCloud or YouTube |
-| **FM radio** | with an RTL-SDR dongle: stereo, RDS and band scan |
+| **FM radio** | a vintage tuner with a dial, knob and six presets for an RTL-SDR dongle: stereo, RDS and band scan |
 | **Recording** | records what is playing or converts to disk as FLAC or WAV, one file per track with tags and cover |
 | **What's playing?** | identifies the song on a station with [AudD](https://audd.io) (with your key) |
 | **Scrobbling** | Last.fm and ListenBrainz, with an offline queue |
@@ -94,8 +97,12 @@ Everything is explained in the **[manual](docs/manual.md)**.
 
 | | |
 |---|---|
-| ![Four effects of the AVS visualization](docs/img/avs-effects.jpg) | ![Radio station directory](docs/img/radio.png) |
-| AVS visualization: Highway, Nebula, Glass marble and Seabed | Internet radio: searching the built-in catalog |
+| ![Music library: album covers](docs/img/library.png) | ![Tagging a whole album](docs/img/tag-album.png) |
+| Music library: albums, with the details of the one selected | Tagging a whole album: what each file says and what it will become |
+| ![Player, equalizer, playlist, Info and AVS windows](docs/img/info.png) | ![Radio station directory](docs/img/radio.png) |
+| The Info window completes the song a station is playing, with its cover | Internet radio: the built-in catalog, with the song on air |
+| ![Vintage FM tuner](docs/img/tuner.png) | ![Four effects of the AVS visualization](docs/img/avs-effects.jpg) |
+| FM tuner for an RTL-SDR dongle | AVS visualization: Highway, Nebula, Glass marble and Seabed |
 | ![Parametric equalizer editor](docs/img/eq-editor.png) | ![Classic Ember skin](docs/img/skin-ember.png) |
 | Parametric equalizer editor | A classic `.wsz` skin (Ember, included, CC0) |
 | ![Highway visualization with the bull pendant](docs/img/avs-road.jpg) | ![Preferences: plugins list](docs/img/preferences.png) |
@@ -103,7 +110,7 @@ Everything is explained in the **[manual](docs/manual.md)**.
 
 ## Comparison
 
-What each player offers according to its official website or README, checked on 2026-12-14.
+What each player offers according to its official website or README, checked on 2026-12-16.
 **"—" means the page consulted does not mention it, not that the program lacks it**: several of
 them add features through components or plugins. The Kinamp column comes from this repository.
 
@@ -117,16 +124,25 @@ them add features through components or plugins. The Kinamp column comes from th
 | Equalizer | parametric FIR, linear or minimum phase | — | — | — | 20 bands | 10 bands |
 | Internet radio | built-in catalog of 62,094 stations, offline search | — | network streams (HTTP, MMS…) | Internet streams | yes, and capture to file | Radio Browser, online search |
 | Lyrics | synced (`.lrc`, tags, LRCLIB) | — | — | yes (plugin) | — | synced (`.lrc`, LRCLIB) |
+| Music library | by song, album, artist, genre or folder, offline | — | — | yes | yes | by song, album, artist or folder |
+| Tag editing | yes, with online lookup; whole albums at once, with undo | yes | — | — | yes, from the file name | — |
+| Song details from online services | Apple Music, MusicBrainz, Spotify and SoundCloud, also for songs on the radio | — | — | — | — | artist page (MusicBrainz, Wikipedia) |
+| One search across your library, services and radio | yes | — | — | — | — | — |
+| Sound effects | plate and room reverb, cassette, vinyl, tape, crossfeed, compressor… | yes | audio filters | yes | reverb, flanger, chorus, echo, pitch… | — |
+| Headphone correction (AutoEq) | yes | — | — | — | — | — |
+| Recording and converting | records what plays; converts to FLAC or WAV | rips CDs and converts | — | — | captures radio, rips CDs and converts | downloads to M4A or MP3 |
+| Audio CD, MIDI and tracker modules | yes | audio CD | yes | audio CD | yes | — |
+| Interface languages | 14 | — | yes | yes | several | 5 |
 | Scrobbling | Last.fm, ListenBrainz | — | — | — | Last.fm, Libre.fm, ListenBrainz | Last.fm |
 | Plugins | yes; disabled ones are not loaded | yes (components) | yes (extensions) | yes | yes | — |
 | Visualization | 28 GPU effects (Vulkan), in a separate process | — | — | — | — | MilkDrop (Butterchurn) and 17 looks |
 | Spotify | yes, Premium account (unofficial client) | — | — | — | — | yes, Premium or free |
-| Other online music services | no | — | — | — | — | YouTube Music, SoundCloud, Pandora, Plex, Navidrome |
+| Other online music services | SoundCloud: search and your playlists with your own key; it plays on its website | — | — | — | — | YouTube Music, SoundCloud, Pandora, Plex, Navidrome |
 | FM radio with RTL-SDR | yes | — | — | — | — | — |
 | Telemetry and updates | no telemetry, no automatic updates | no telemetry | — | — | — | no server of its own; checks for updates twice a day and asks before installing |
 
-What Kinamp does **not** do: it has no media library (it works with playlists), it does not play
-video, it has no YouTube Music, SoundCloud or personal servers such as Plex or Navidrome, there is
+What Kinamp does **not** do: it does not play video, it does not play YouTube Music or SoundCloud
+(it opens them on their websites), it has no personal servers such as Plex or Navidrome, there is
 no mobile version, and the macOS build has not been tested on a real Mac.
 
 ### Resource use
@@ -231,7 +247,7 @@ continuous integration skips them (the list is in
 ## Documentation
 
 - [User manual](docs/manual.md) ([Castellano](docs/manual.es.md)): installation, shortcuts,
-  windows, radio, visualization, plugins, privacy and troubleshooting.
+  windows, library, radio, visualization, plugins, privacy and troubleshooting.
 - [Technical notes](docs/tecnico.md) (Spanish): architecture, audio chain with measured figures
   and known limitations.
 - [Notices](NOTICE.md) (Spanish): third-party code and data, skins and trademarks.

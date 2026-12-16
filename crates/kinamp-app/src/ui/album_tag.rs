@@ -615,6 +615,8 @@ impl App {
         }
         w.st = St::Review;
         w.choose(0);
+        let px = Rect::new(0, 0, TOP - 20, TOP - 20).scale(1.25).w as u32;
+        w.img = Some((px, super::look::art(3, px)));
         self.lib.tagger = Some(Tagger::new(vec![w], true));
         self.tagger_fields();
     }

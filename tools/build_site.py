@@ -9,10 +9,13 @@ Qué monta en la carpeta de salida:
     style.css                   de site/
     img/                        capturas de docs/img/
     intro.mp3                   de assets/ (mini reproductor de la portada, player.js)
+    privacy/, code-signing/…    políticas de docs/privacy*.md y docs/code-signing*.md, en los dos idiomas
     manual/, es/manual/         docs/manual.md y docs/manual.es.md convertidos a HTML: un índice y una
                                 página por tema, según docs/manual-pages.json (título, descripción y
                                 anclas de los ## que agrupa; mismo orden en los dos idiomas)
     sitemap.xml                 todas las páginas, con su pareja en el otro idioma
+
+El pie (FOOTER) es el mismo en todas: las portadas lo piden con {{FOOTER}}.
 
 Los .md siguen siendo la fuente (se leen igual en GitHub). El conversor cubre el subconjunto de
 Markdown que usan los manuales: títulos #–####, párrafos, tablas con |, listas - y 1. anidadas
@@ -46,6 +49,56 @@ MANUALS = {
            "desc": "Manual de Kinamp: instalación, atajos, ecualizador, visualizaciones, radio, Spotify, plugins, privacidad y todos los ajustes del reproductor libre estilo Winamp."}),
 }
 SITE = "https://kinamp.es/"
+# Políticas: (fuente, ruta de salida, título, descripción) por idioma; mismo orden en los dos.
+POLICIES = {
+    "en": [("docs/privacy.md", "privacy/", "Privacy policy – Kinamp", "Kinamp sends no data: no telemetry, no accounts and no network access unless you ask for it. Nor does this website track you."),
+           ("docs/code-signing.md", "code-signing/", "Code signing policy – Kinamp", "How Kinamp releases are built, what is signed and how to verify a download: GitHub Actions from public source, SHA-256 and build attestations.")],
+    "es": [("docs/privacy.es.md", "es/privacidad/", "Política de privacidad – Kinamp", "Kinamp no envía datos: sin telemetría, sin cuentas y sin conexiones que no pida usted. Esta web tampoco rastrea."),
+           ("docs/code-signing.es.md", "es/firma-de-codigo/", "Política de firma de código – Kinamp", "Cómo se compilan las versiones de Kinamp, qué va firmado y cómo comprobar una descarga: GitHub Actions, SHA-256 y atestaciones.")],
+}
+# Pie de todas las páginas. {r} = raíz del sitio; {h} = portada del idioma; {repo} = GitHub.
+FOOTER = {
+    "en": """<footer><div class="foot">
+  <div class="cols">
+    <div><a class="brand" href="{h}"><img src="{r}img/logo.png" alt="" width="28" height="28"> KINAMP</a>
+      <p>The classic player, rebuilt in Rust: skins, library, radio and hi-fi sound, with no telemetry. Free software, made in Spain by <a href="https://github.com/k0n1m4k1">@k0n1m4k1</a>.</p></div>
+    <div><h2>Project</h2><ul>
+      <li><a href="{repo}">Source code</a></li>
+      <li><a href="{repo}/releases">Releases</a></li>
+      <li><a href="{repo}/issues">Report an issue</a></li>
+      <li><a href="https://konisynth.es/">KoniSynth, our synthesizer</a></li></ul></div>
+    <div><h2>Documents</h2><ul>
+      <li><a href="{r}manual/">Manual</a></li>
+      <li><a href="{r}manual/troubleshooting/">Troubleshooting</a></li>
+      <li><a href="{r}privacy/">Privacy policy</a></li>
+      <li><a href="{r}code-signing/">Code signing policy</a></li></ul></div>
+    <div><h2>Licenses</h2><ul>
+      <li><a href="{repo}/blob/HEAD/LICENSE">AGPL-3.0</a></li>
+      <li><a href="{repo}/blob/HEAD/NOTICE.md">Third-party notices and trademarks</a></li></ul></div>
+  </div>
+  <p class="legal">Kinamp is a tribute to Winamp and is not affiliated with Winamp, Nullsoft, Spotify, Apple, Google, Amazon, SoundCloud, Last.fm or any other brand mentioned. Names and trademarks belong to their owners and only describe compatibility. Album covers in the screenshots belong to their artists and labels.</p>
+</div></footer>""",
+    "es": """<footer><div class="foot">
+  <div class="cols">
+    <div><a class="brand" href="{h}"><img src="{r}img/logo.png" alt="" width="28" height="28"> KINAMP</a>
+      <p>El reproductor clásico, rehecho en Rust: skins, biblioteca, radio y sonido de alta fidelidad, sin telemetría. Software libre hecho en España por <a href="https://github.com/k0n1m4k1">@k0n1m4k1</a>.</p></div>
+    <div><h2>Proyecto</h2><ul>
+      <li><a href="{repo}">Código fuente</a></li>
+      <li><a href="{repo}/releases">Versiones</a></li>
+      <li><a href="{repo}/issues">Avisar de un problema</a></li>
+      <li><a href="https://konisynth.es/">KoniSynth, nuestro sintetizador</a></li></ul></div>
+    <div><h2>Documentos</h2><ul>
+      <li><a href="{r}es/manual/">Manual</a></li>
+      <li><a href="{r}es/manual/solucion-de-problemas/">Solución de problemas</a></li>
+      <li><a href="{r}es/privacidad/">Política de privacidad</a></li>
+      <li><a href="{r}es/firma-de-codigo/">Política de firma de código</a></li></ul></div>
+    <div><h2>Licencias</h2><ul>
+      <li><a href="{repo}/blob/HEAD/LICENSE">AGPL-3.0</a></li>
+      <li><a href="{repo}/blob/HEAD/NOTICE.md">Avisos de terceros y marcas</a></li></ul></div>
+  </div>
+  <p class="legal">Kinamp es un homenaje a Winamp y no está afiliado a Winamp, Nullsoft, Spotify, Apple, Google, Amazon, SoundCloud, Last.fm ni a ninguna otra marca citada. Los nombres y las marcas son de sus titulares y solo describen compatibilidad. Las portadas de discos de las capturas son de sus artistas y discográficas.</p>
+</div></footer>""",
+}
 MANUAL_FILES = {"manual.es.md": "es/manual/", "manual.md": "manual/"}
 
 
@@ -78,6 +131,8 @@ class Md:
         self.title = ""
 
     def url(self, u):
+        if u.startswith(SITE):  # enlaces a la propia web: relativos, para que valgan también en local
+            return self.prefix + u[len(SITE):]
         if re.match(r"^(https?:|mailto:|#)", u):
             return u
         path, _, frag = u.partition("#")
@@ -226,9 +281,14 @@ PAGE = """<!DOCTYPE html>
 {crumbs}{body}
 {pager}</main>
 </div>
+{footer}
 {script}</body>
 </html>
 """
+
+
+def footer(lang, root):
+    return FOOTER[lang].format(r=root, h=(root or "./") if lang == "en" else root + "es/", repo=REPO)
 
 
 def manual_pages(lang, sections):
@@ -309,14 +369,34 @@ def build_manuals(out, ver):
                 locale="en_US" if lang == "en" else "es_ES", og_image="img/hero.png" if lang == "en" else "img/es/hero.png", prefix=prefix,
                 jsonld=json.dumps(ld, ensure_ascii=False), home_url=home_url, version=ver, home=tx["home"], repo=REPO, download=tx["download"],
                 other=tx["other"], other_lang=other_lang, other_url=prefix + paths[other_lang], toc_title=tx["toc"], toc="\n".join(toc),
-                source_path=src, source=tx["source"], crumbs=crumbs, body=body, pager=pager, script=script,
+                source_path=src, source=tx["source"], crumbs=crumbs, body=body, pager=pager, script=script, footer=footer(lang, prefix),
             )
             d = out / path
             d.mkdir(parents=True, exist_ok=True)
             (d / "index.html").write_text(page, encoding="utf-8", newline="\n")
-    # Mapa del sitio: las portadas y cada página del manual, con su pareja en el otro idioma.
+    # Políticas: páginas sueltas con la misma plantilla; el índice lateral son sus propios títulos.
+    for lang, items in POLICIES.items():
+        tx, other_lang = MANUALS[lang][3], "es" if lang == "en" else "en"
+        for n, (src, path, title, desc) in enumerate(items):
+            prefix = "../" * path.count("/")
+            md = Md(prefix)
+            body = md.convert((ROOT / src).read_text(encoding="utf-8"))
+            paths = {k: POLICIES[k][n][1] for k in POLICIES}
+            home_url = prefix if lang == "en" else prefix + "es/"
+            ld = {"@context": "https://schema.org", "@type": "WebPage", "name": title, "url": SITE + path, "inLanguage": lang}
+            page = PAGE.format(
+                lang=lang, title=html.escape(title), desc=html.escape(desc), site=SITE, path=path, path_en=paths["en"], path_es=paths["es"],
+                locale="en_US" if lang == "en" else "es_ES", og_image="img/hero.png" if lang == "en" else "img/es/hero.png", prefix=prefix,
+                jsonld=json.dumps(ld, ensure_ascii=False), home_url=home_url, version=ver, home=tx["home"], repo=REPO, download=tx["download"],
+                other=tx["other"], other_lang=other_lang, other_url=prefix + paths[other_lang], toc_title=tx["toc"],
+                toc="\n".join(f'<li><a href="#{a}">{html.escape(x)}</a></li>' for _, a, x in md.toc),
+                source_path=src, source=tx["source"], crumbs=f'<p class="crumbs"><a href="{home_url}">Kinamp</a></p>\n', body=body, pager="", script="", footer=footer(lang, prefix),
+            )
+            (out / path).mkdir(parents=True, exist_ok=True)
+            (out / path / "index.html").write_text(page, encoding="utf-8", newline="\n")
+    # Mapa del sitio: las portadas, las políticas y cada página del manual, con su pareja en el otro idioma.
     x = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">']
-    for en, es in [("", "es/")] + [(a[0], b[0]) for a, b in zip(built["en"], built["es"], strict=True)]:
+    for en, es in [("", "es/")] + [(a[1], b[1]) for a, b in zip(POLICIES["en"], POLICIES["es"], strict=True)] + [(a[0], b[0]) for a, b in zip(built["en"], built["es"], strict=True)]:
         alt = "".join(f'\n    <xhtml:link rel="alternate" hreflang="{k}" href="{SITE}{u}"/>' for k, u in (("en", en), ("es", es), ("x-default", en)))
         x += [f"  <url><loc>{SITE}{u}</loc>{alt}\n  </url>" for u in (en, es)]
     (out / "sitemap.xml").write_text("\n".join(x + ["</urlset>", ""]), encoding="utf-8", newline="\n")
@@ -332,7 +412,8 @@ def build(out):
     shutil.copy2(ROOT / "assets" / "intro.mp3", out / "intro.mp3")
     ver = version()
     for page in out.rglob("*.html"):
-        page.write_text(page.read_text(encoding="utf-8").replace("{{VERSION}}", ver), encoding="utf-8", newline="\n")
+        lang, root = ("es", "../") if page.parent.name == "es" else ("en", "")
+        page.write_text(page.read_text(encoding="utf-8").replace("{{VERSION}}", ver).replace("{{FOOTER}}", footer(lang, root)), encoding="utf-8", newline="\n")
     build_manuals(out, ver)
     for page in out.rglob("*.html"):
         page.write_text(optimize_images(page, page.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")

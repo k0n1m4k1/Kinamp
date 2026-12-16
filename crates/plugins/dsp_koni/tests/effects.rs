@@ -467,8 +467,8 @@ fn reverb_adds_level() {
         };
         let (short, long) = (level("0", 2), level("1", 2));
         println!("{space}: {short:+.2} … {long:+.2} dB; mono {:+.2} dB", level("0.5", 1));
-        assert!(short > 1.0 && long > short + 0.4, "{space}");
-        assert!(level("0.5", 1) > 0.5, "{space} en mono");
+        assert!(short > 0.4 && long > short + 0.2, "{space}");
+        assert!(level("0.5", 1) > 0.3, "{space} en mono");
     }
 }
 

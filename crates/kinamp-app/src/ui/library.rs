@@ -1437,7 +1437,7 @@ impl App {
             self.radio.bars[0] = None;
         }
         if card > 0 {
-            let r = Rect::new(x0 + rw + 7, c.y + 6, card, c.h - 12 - super::genwin::GRIP / 2);
+            let r = Rect::new(x0 + rw + 7, c.y + 6, card, c.h - 12);
             if matches!(chosen.first().and_then(|&i| self.lib.rows.get(i)), Some(LRow::Group(_))) {
                 self.side_rect = Rect::new(0, 0, 0, 0);
                 self.draw_group_card(cv, r, chosen[0], z, &mut want);

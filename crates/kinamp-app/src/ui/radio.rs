@@ -2007,7 +2007,7 @@ impl App {
             self.radio.bars[0] = None;
         }
         if card > 0 {
-            let r = Rect::new(x0 + rw + 7, c.y + 6, card, c.h - 12 - GRIP);
+            let r = Rect::new(x0 + rw + 7, c.y + 6, card, c.h - 12);
             self.draw_side_panel(cv, r, z, tr("Ponga una emisora y verá aquí la canción que suena, con su portada y su letra."));
         }
     }

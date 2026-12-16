@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use kinamp_core::TrackInfo;
+use kinamp_skin::classic::{Sheet, main_layout as L};
 
 use super::radio::{Station, View};
 use super::*;
@@ -125,4 +126,88 @@ fn radio_shots() {
     app.st.cfg.library_dirs.clear();
     app.radio.view = View::Library(By::Albums);
     shot(&mut app, "vacia", (900, 560));
+}
+
+/// Hoja de imágenes del reproductor de la web (`site/player.js`): la ventana principal real, parada,
+/// sonando y con los botones pulsados, y debajo las piezas que se mueven. `KINAMP_PLAYER_SHEET=<png>`.
+#[test]
+#[ignore]
+fn player_sheet() {
+    let out = PathBuf::from(std::env::var_os("KINAMP_PLAYER_SHEET").expect("falta KINAMP_PLAYER_SHEET"));
+    assert!(std::env::var_os("KINAMP_CONFIG_DIR").is_some(), "falta KINAMP_CONFIG_DIR");
+    let mut b = EventLoop::<UserEv>::with_user_event();
+    #[cfg(windows)]
+    winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut b, true);
+    let el = b.build().unwrap();
+    let cfg = Config { volume: 0.7, ..Default::default() };
+    let mut app = new_app(State::new(cfg, Vec::new(), || {}), el.create_proxy(), Instant::now());
+    let z = 3;
+    app.z = z as f32;
+    app.load_skin();
+    app.st.vol.v = 0.7;
+    // Sobre negro y sobre blanco: de la diferencia sale la transparencia de cada pieza.
+    let mut render = |back: u32| {
+        (app.st.status.state, app.st.status.info) = (kinamp_engine::PlayState::Stopped, None);
+        let mut sheet = Canvas::new(275 * z, 481 * z);
+        sheet.clear(back);
+        let main = |app: &mut App, sheet: &mut Canvas, n: i32, pressed: bool| {
+            let mut cv = Canvas::new(275 * z, 116 * z);
+            app.draw_main(&mut cv);
+            app.rt.draw(&mut cv, "MAIN_TITLE_BAR_SELECTED", 0, 0);
+            if pressed {
+                for (s, r) in [("PREVIOUS", L::PREV), ("PLAY", L::PLAY), ("PAUSE", L::PAUSE), ("STOP", L::STOP), ("NEXT", L::NEXT), ("EJECT", L::EJECT)] {
+                    app.rt.draw(&mut cv, &format!("MAIN_{s}_BUTTON_ACTIVE"), r.0, r.1);
+                }
+            }
+            let img = cv.into_img();
+            sheet.blit(&img, Rect::new(0, 0, 275 * z, 116 * z), 0, n * 116 * z, 255);
+            img
+        };
+        let idle = main(&mut app, &mut sheet, 0, false);
+        app.st.status.state = kinamp_engine::PlayState::Playing;
+        app.st.status.info = Some(TrackInfo { channels: 2, sample_rate: 44_100, bitrate_kbps: Some(320), duration: Some(100.0), ..Default::default() });
+        main(&mut app, &mut sheet, 1, false);
+        main(&mut app, &mut sheet, 2, true);
+        for n in 1..3 {
+            // Lo que dibuja la web en vivo, en blanco; la barra de posición, sin tirador.
+            for r in [Rect::new(24, 26, 78, 33), Rect::new(L::MARQUEE.0, L::MARQUEE.1, L::MARQUEE.2, L::MARQUEE.3)] {
+                let r = r.scale(z as f32);
+                sheet.blit(&idle, r, r.x, r.y + n * 116 * z, 255);
+            }
+            let r = Rect::new(L::POSITION.0, L::POSITION.1, L::POSITION.2, L::POSITION.3).scale(z as f32);
+            sheet.blit(&idle, r, r.x, r.y + n * 116 * z, 255);
+            app.rt.draw(&mut sheet, "MAIN_POSITION_SLIDER_BACKGROUND", L::POSITION.0, L::POSITION.1 + n * 116);
+        }
+        let rt = &app.rt;
+        for d in 0..10 {
+            rt.draw(&mut sheet, &format!("DIGIT_{d}{}", if rt.has(Sheet::NumsEx) { "_EX" } else { "" }), d * 9, 348);
+        }
+        for (s, x) in [("MAIN_PLAYING_INDICATOR", 100), ("MAIN_PAUSED_INDICATOR", 110), ("MAIN_STOPPED_INDICATOR", 120), ("MAIN_POSITION_SLIDER_THUMB", 135), ("MAIN_POSITION_SLIDER_THUMB_SELECTED", 170), ("MAIN_VOLUME_THUMB", 205), ("MAIN_VOLUME_THUMB_SELECTED", 222)] {
+            rt.draw(&mut sheet, s, x, 348);
+        }
+        for f in 0..28 {
+            rt.draw_region(&mut sheet, Sheet::Volume, Rect::new(0, f * 15, 68, 13), f % 4 * 68, 364 + f / 4 * 13, 255);
+        }
+        for (i, t) in ["KINAMP INTRO *** CLASSIC SKINS - MODERN ENGINE - ZERO BLOAT *** ", "KINAMP INTRO *** SKINS CLASICOS - MOTOR MODERNO - CERO LASTRE *** "].iter().enumerate() {
+            let t: Vec<char> = t.chars().collect();
+            for (j, part) in t.chunks(55).enumerate() {
+                rt.text(&mut sheet, &part.iter().collect::<String>(), 0, 457 + (i * 12 + j * 6) as i32, 275, 0);
+            }
+        }
+        sheet.into_img()
+    };
+    let (black, white) = (render(0xFF00_0000), render(0xFFFF_FFFF));
+    println!("viscolor: {}", app.rt.viscolor.iter().map(|c| format!("\"#{:06x}\"", c & 0xFF_FFFF)).collect::<Vec<_>>().join(","));
+    let ch = |c: u32, s: u32| (c >> s) & 0xFF;
+    let px: Vec<u8> = black
+        .px
+        .iter()
+        .zip(&white.px)
+        .flat_map(|(&k, &w)| {
+            let a = 255 - ch(w, 8).saturating_sub(ch(k, 8));
+            let c = |s| (ch(k, s) * 255 / a.max(1)).min(255) as u8;
+            [c(16), c(8), c(0), a as u8]
+        })
+        .collect();
+    image::RgbaImage::from_raw(black.w, black.h, px).unwrap().save(out).unwrap();
 }

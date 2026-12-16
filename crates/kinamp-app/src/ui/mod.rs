@@ -817,8 +817,10 @@ impl App {
     }
 
     pub fn set_visible(&mut self, k: Kind, v: bool) {
+        // Capturas (KINAMP_SCREENSHOT): las ventanas se dibujan sin llegar a verse ni tomar el foco.
+        let shot = self.shot.is_some();
         if let Some(w) = self.win_mut(k) {
-            w.window.set_visible(v);
+            w.window.set_visible(v && !shot);
             w.shown = v;
             w.dirty = true;
         }
