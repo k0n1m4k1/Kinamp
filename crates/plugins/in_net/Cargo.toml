@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 kinamp-core.workspace = true
+ff_common = { path = "../ff_common" }
 
 [target.'cfg(windows)'.dependencies]
 mf_common = { path = "../mf_common" }

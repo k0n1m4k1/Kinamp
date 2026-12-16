@@ -81,8 +81,26 @@ pub struct TrackInfo {
     pub track_no: Option<u32>,
     pub disc_no: Option<u32>,
     pub genre: Option<String>,
+    /// Código internacional de la grabación (ISRC).
+    pub isrc: Option<String>,
+    /// Sello discográfico.
+    pub label: Option<String>,
     /// Carátula frontal (o la primera imagen) incrustada o del servicio.
     pub cover: Option<Cover>,
+}
+
+/// Ficha de un artista ([`InputPlugin::artist`]). Vacío = desconocido.
+#[derive(Debug, Clone, Default)]
+pub struct ArtistInfo {
+    pub name: String,
+    /// Biografía en texto plano.
+    pub bio: String,
+    /// Años de actividad («1985–1993», «2004–»).
+    pub years: String,
+    pub image: Option<Cover>,
+    /// Temas más escuchados: título y duración (s).
+    pub top: Vec<(String, Option<f64>)>,
+    pub related: Vec<String>,
 }
 
 /// Imagen de carátula: tipo MIME ("image/jpeg") y bytes (compartidos: `TrackInfo` se clona).
@@ -250,6 +268,17 @@ pub trait InputPlugin: Send + Sync {
     /// Metadatos sin decodificar audio (para la playlist). Por defecto abre el decoder.
     fn read_info(&self, path: &Path, cfg: &InputConfig) -> Result<TrackInfo> {
         Ok(self.open(path, cfg)?.info().clone())
+    }
+    /// Ficha completa de una pista **con portada**, sin abrir el audio (servicios que dan los
+    /// datos aunque nieguen la reproducción). `None` = el plugin no la ofrece. Bloquea (red).
+    fn details(&self, path: &Path) -> Option<Result<TrackInfo>> {
+        let _ = path;
+        None
+    }
+    /// Ficha del artista principal de una pista. `None` = no la ofrece. Bloquea (red).
+    fn artist(&self, path: &Path) -> Option<Result<ArtistInfo>> {
+        let _ = path;
+        None
     }
     /// `true` si [`search`](Self::search) da un directorio (se guarda en la caché de
     /// metadatos de plugins externos: la UI lo consulta sin cargar la biblioteca).

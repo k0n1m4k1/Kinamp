@@ -786,7 +786,7 @@ impl App {
                 _ => title = stem,
             }
         }
-        Some(crate::lyrics::Query { path, title, artist, album: ne(&info.album).unwrap_or_default(), duration: info.duration, online: self.st.cfg.lyrics_online })
+        Some(crate::lyrics::Query { path, title, artist, album: ne(&info.album).unwrap_or_default(), duration: info.duration, online: self.st.cfg.lyrics_online, force: false })
     }
 
     /// Letra ya conocida de lo que suena (sin lanzar búsquedas).

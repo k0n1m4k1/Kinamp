@@ -10,6 +10,8 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 kinamp-core.workspace = true
+# WMA con FFmpeg por subproceso: el plugin de macOS (en los demás sistemas, solo sus pruebas).
+ff_common = { path = "../ff_common" }
 
 [target.'cfg(windows)'.dependencies]
 mf_common = { path = "../mf_common" }

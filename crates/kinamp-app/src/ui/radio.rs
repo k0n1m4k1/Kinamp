@@ -159,10 +159,21 @@ pub enum View {
     Directory,
     /// Listas del usuario en Spotify (plugin in_spotify).
     Spotify,
+    /// SoundCloud (plugin in_soundcloud): listas del usuario, una lista abierta o una búsqueda.
+    SoundCloud,
     /// Emisoras FM del RTL-SDR (plugin in_sdr): caché del último barrido.
     Fm,
     /// Favoritos; `Some(id)` = solo los de esa carpeta y sus subcarpetas.
     Favorites(Option<u32>),
+}
+
+/// Entradas fijas de la columna izquierda, antes de las carpetas.
+const NAV_FIXED: usize = 5;
+
+/// Enlace de SoundCloud: `Some(true)` = lista, `Some(false)` = tema.
+pub fn soundcloud(url: &str) -> Option<bool> {
+    let p = url.strip_prefix("https://soundcloud.com/").or_else(|| url.strip_prefix("https://on.soundcloud.com/"))?;
+    Some(p == "you/likes" || p.split('/').nth(1) == Some("sets"))
 }
 
 /// Etiqueta del orden natural (columna 0) de cada vista.
@@ -170,6 +181,7 @@ fn natural_label(v: View) -> &'static str {
     match v {
         View::Directory => n_("Popularidad"),
         View::Spotify => n_("Spotify"),
+        View::SoundCloud => n_("SoundCloud"),
         View::Fm => n_("Frecuencia"),
         View::Favorites(_) => n_("Manual"),
     }
@@ -252,6 +264,8 @@ pub enum RAct {
 pub enum Msg {
     Results(Result<Vec<DirEntry>, String>),
     SpotifyLists(Result<Vec<DirEntry>, String>),
+    /// Filas de SoundCloud y qué son ("" = las listas del usuario).
+    SoundCloud(Result<Vec<DirEntry>, String>, String),
     /// Lista FM y la consulta que la produjo (`FM_SCAN`, `FM_STOP` o filtro/vacía).
     FmList(Result<Vec<DirEntry>, String>, String),
     Checked(String, Status),
@@ -273,6 +287,7 @@ pub struct RadioUi {
     pub results: Vec<Station>,
     /// Listas de Spotify del usuario (cargadas al abrir esa vista).
     pub spotify: Vec<Station>,
+    pub soundcloud: Vec<Station>,
     /// Emisoras FM (in_sdr), ordenadas por frecuencia.
     pub fm: Vec<Station>,
     /// Cargar la lista FM en cuanto termine la consulta en curso.
@@ -336,6 +351,7 @@ impl Default for RadioUi {
             fields: Default::default(),
             results: Vec::new(),
             spotify: Vec::new(),
+            soundcloud: Vec::new(),
             fm: Vec::new(),
             fm_pending: false,
             fm_scanning: false,
@@ -425,13 +441,14 @@ impl RadioUi {
             View::Spotify => 1u8.hash(&mut h),
             View::Fm => 2u8.hash(&mut h),
             View::Favorites(c) => (3u8, c).hash(&mut h),
+            View::SoundCloud => 4u8.hash(&mut h),
         }
-        // El texto filtra en local salvo en el directorio (allí lanza una búsqueda nueva).
-        if self.view != View::Directory {
+        // El texto filtra en local salvo en el directorio y SoundCloud (lanza una búsqueda nueva).
+        if !matches!(self.view, View::Directory | View::SoundCloud) {
             (&self.fields[0].text, &self.fields[2].text).hash(&mut h);
         }
         (self.codec, self.min_br, self.sort, self.hide_offline, self.rows_rev, self.status.len()).hash(&mut h);
-        for v in [&self.results, &self.spotify, &self.fm] {
+        for v in [&self.results, &self.spotify, &self.soundcloud, &self.fm] {
             (v.as_ptr() as usize, v.len()).hash(&mut h);
         }
         self.store.folders.hash(&mut h);
@@ -455,6 +472,9 @@ impl RadioUi {
     /// Clave de la columna «Estado» (ascendente = mejor primero): latencia; en FM, la
     /// relación señal/ruido; en listas de Spotify, el nº de pistas.
     fn status_key(&self, st: &Station) -> u64 {
+        if soundcloud(&st.url).is_some() {
+            return u64::MAX;
+        }
         match kinamp_core::url_scheme(std::path::Path::new(&st.url)) {
             Some("spotify") => st.tags.split_whitespace().next().and_then(|n| n.parse().ok()).unwrap_or(u64::MAX),
             Some("fm") if st.votes > 0 => u64::MAX - 1 - st.votes as u64,
@@ -467,15 +487,16 @@ impl RadioUi {
         }
     }
 
-    /// Vista de la entrada `i` de la columna izquierda: 0 directorio, 1 Spotify, 2 FM,
-    /// 3 todos los favoritos, 4… carpetas en orden de árbol.
+    /// Vista de la entrada `i` de la columna izquierda: 0 directorio, 1 Spotify,
+    /// 2 SoundCloud, 3 FM, 4 todos los favoritos, 5… carpetas en orden de árbol.
     pub fn nav_view(&self, i: usize) -> Option<View> {
         Some(match i {
             0 => View::Directory,
             1 => View::Spotify,
-            2 => View::Fm,
-            3 => View::Favorites(None),
-            _ => View::Favorites(Some(self.store.tree().get(i - 4)?.0)),
+            2 => View::SoundCloud,
+            3 => View::Fm,
+            4 => View::Favorites(None),
+            _ => View::Favorites(Some(self.store.tree().get(i - NAV_FIXED)?.0)),
         })
     }
 
@@ -498,6 +519,7 @@ impl RadioUi {
             View::Directory => self.results.iter().map(|s| Row { st: s.clone(), fav: None }).collect(),
             // Filtro local por nombre.
             View::Spotify => self.spotify.iter().filter(|s| filt.is_empty() || s.name.to_lowercase().contains(&filt)).map(|s| Row { st: s.clone(), fav: None }).collect(),
+            View::SoundCloud => self.soundcloud.iter().map(|s| Row { st: s.clone(), fav: None }).collect(),
             View::Fm => self.fm.iter().filter(|s| filt.is_empty() || s.name.to_lowercase().contains(&filt) || s.tags.to_lowercase().contains(&filt)).map(|s| Row { st: s.clone(), fav: None }).collect(),
             View::Favorites(folder) => self
                 .store
@@ -652,6 +674,16 @@ impl RadioUi {
                     self.info = trf!("Spotify: {}", e);
                     done = true;
                 }
+                Msg::SoundCloud(Ok(v), what) => {
+                    self.info = if what.is_empty() { trf!("SoundCloud: {} listas. Doble clic en una para ver sus temas", v.len()) } else { trf!("SoundCloud: {} ({}). Doble clic en un tema: se abre en su web", what, v.len()) };
+                    self.soundcloud = v.into_iter().map(Station::from).collect();
+                    self.scroll = 0;
+                    done = true;
+                }
+                Msg::SoundCloud(Err(e), _) => {
+                    self.info = tr(&e).to_string();
+                    done = true;
+                }
                 Msg::FmList(Ok(v), q) => {
                     let named = v.iter().filter(|e| !e.name.ends_with(" MHz")).count();
                     // Durante el barrido la lista se refresca cada 0,5 s: sin volver arriba y
@@ -795,11 +827,25 @@ fn spawn_search(reg: PluginRegistry, q: String, id: &'static str) -> Receiver<Ms
             };
             let _ = tx.send(match id {
                 "in_spotify" => Msg::SpotifyLists(r),
+                "in_soundcloud" => Msg::SoundCloud(r, q),
                 "in_sdr" => Msg::FmList(r, q),
                 _ => Msg::Results(r),
             });
         })
         .ok();
+    rx
+}
+
+/// Temas de una lista de SoundCloud.
+fn spawn_open_list(reg: PluginRegistry, url: String, name: String) -> Receiver<Msg> {
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        let r = match reg.inputs.iter().find(|p| p.id() == "in_soundcloud" && reg.is_enabled(p.id())) {
+            Some(p) => p.expand(std::path::Path::new(&url)).unwrap_or_else(|| Err(kinamp_core::err!("sin directorio"))).map_err(|e| e.to_string()),
+            None => Err(trf!("plugin {} no disponible o desactivado (Preferencias → Plugins de entrada)", "in_soundcloud")),
+        };
+        let _ = tx.send(Msg::SoundCloud(r, name));
+    });
     rx
 }
 
@@ -822,6 +868,7 @@ fn spawn_check(reg: PluginRegistry, urls: Vec<String>) -> Receiver<Msg> {
                             let st = match reg.input_for(p) {
                                 // Listas de Spotify: no son emisoras (sin red aquí).
                                 _ if kinamp_core::url_scheme(p) == Some("spotify") => Status::Unknown,
+                                _ if soundcloud(u).is_some() => Status::Unknown,
                                 // FM: no se abre el dispositivo; el nivel viene del barrido.
                                 _ if kinamp_core::url_scheme(p) == Some("fm") => Status::Unknown,
                                 Some(pl) if pl.read_info(p, &Default::default()).is_ok() => Status::Online(t.elapsed().as_millis().min(u32::MAX as u128) as u32),
@@ -942,6 +989,16 @@ impl App {
         self.radio.marked.clear();
     }
 
+    /// SoundCloud: sin texto, las listas del usuario (la primera vez abre el navegador para iniciar
+    /// sesión); con texto, búsqueda en el catálogo.
+    fn soundcloud_load(&mut self) {
+        let q = self.radio.fields[0].text.trim().to_string();
+        self.radio.busy = Some(if q.is_empty() { tr("Conectando con SoundCloud… (la primera vez se abre el navegador para iniciar sesión)").into() } else { tr("Buscando en SoundCloud…").into() });
+        self.radio.rx = Some(spawn_search(self.st.reg.clone(), q, "in_soundcloud"));
+        self.radio.sel = None;
+        self.radio.marked.clear();
+    }
+
     /// Comprueba las marcadas (Ctrl/Mayús+clic) o, si no hay, la lista visible (el grupo
     /// filtrado: búsqueda, país/región, categoría) hasta [`CHECK_MAX`].
     pub(super) fn radio_check(&mut self) {
@@ -989,9 +1046,23 @@ impl App {
         if add_only {
             let spotify = kinamp_core::url_scheme(&p) == Some("spotify");
             self.st.add_paths(vec![p]);
-            if !spotify {
+            if !spotify && soundcloud(&s.url).is_none() {
                 self.st.msg(tr("EMISORA AÑADIDA"));
             }
+        } else if let Some(list) = soundcloud(&s.url) {
+            // Kinamp no reproduce SoundCloud: una lista enseña sus temas; un tema se abre en la web.
+            if !list {
+                super::info_card::open_web(&s.url);
+            } else if self.radio.rx.is_none() {
+                self.radio.view = View::SoundCloud;
+                self.radio.fields[0].set("");
+                self.radio.busy = Some(trf!("Cargando «{}»…", s.name));
+                self.radio.rx = Some(spawn_open_list(self.st.reg.clone(), s.url.clone(), s.name.clone()));
+                self.radio.sel = None;
+                self.radio.marked.clear();
+            }
+            self.mark(Kind::Radio);
+            return;
         } else if kinamp_core::url_scheme(&p) == Some("spotify") {
             // Listas/álbumes de Spotify: como «Abrir» (reemplazan la playlist).
             self.st.replace_paths(vec![p]);
@@ -1008,6 +1079,7 @@ impl App {
     pub(super) fn radio_submit(&mut self, id: u8) {
         match id {
             0 | 2 if self.radio.view == View::Directory => self.radio_search(),
+            0 if self.radio.view == View::SoundCloud && self.radio.rx.is_none() => self.soundcloud_load(),
             0 if self.radio.view == View::Fm && parse_mhz(&self.radio.fields[0].text).is_some() => self.fm_tune(None),
             1 => {
                 self.radio_commit_edit();
@@ -1231,6 +1303,8 @@ impl App {
                 r.fields[0].set("");
                 if r.view == View::Spotify && r.spotify.is_empty() && r.rx.is_none() {
                     self.spotify_load();
+                } else if r.view == View::SoundCloud && r.rx.is_none() {
+                    self.soundcloud_load();
                 } else if r.view == View::Fm {
                     if r.rx.is_none() {
                         self.fm_load(false);
@@ -1242,6 +1316,10 @@ impl App {
             Hit::RSearch => {
                 if r.view == View::Spotify {
                     self.spotify_load();
+                } else if r.view == View::SoundCloud {
+                    if r.rx.is_none() {
+                        self.soundcloud_load();
+                    }
                 } else if r.view == View::Fm && r.fm_scanning {
                     if r.rx.is_none() {
                         r.busy = Some(tr("Deteniendo el barrido…").into());
@@ -1567,6 +1645,7 @@ impl App {
         let mut items: Vec<(String, bool, i32, Option<u32>)> = vec![
             (tr("Directorio").into(), self.radio.view == View::Directory, 0, None),
             (trf!("Spotify: mis listas ({})", self.radio.spotify.len()), self.radio.view == View::Spotify, 0, None),
+            (tr("SoundCloud").into(), self.radio.view == View::SoundCloud, 0, None),
             (trf!("Radio FM (SDR) ({})", self.radio.fm.len()), self.radio.view == View::Fm, 0, None),
             (trf!("Favoritos ({})", self.radio.store.favorites.len()), self.radio.view == View::Favorites(None), 0, None),
         ];
@@ -1580,7 +1659,7 @@ impl App {
         if self.radio.reveal_nav {
             self.radio.reveal_nav = false;
             if let Some(p) = self.radio.editing.and_then(|e| tree.iter().position(|t| t.0 == e)) {
-                let i = p + 4;
+                let i = p + NAV_FIXED;
                 if i < self.radio.nav_scroll {
                     self.radio.nav_scroll = i;
                 } else if i >= self.radio.nav_scroll + nrows {
@@ -1620,8 +1699,9 @@ impl App {
                 match i {
                     0 => tr("Todas las emisoras del catálogo: data/emisoras/*.json más sus altas y correcciones en emisoras.json"),
                     1 => tr("Sus listas de Spotify (cuenta Premium; la primera vez pide iniciar sesión)"),
-                    2 => tr("Emisoras FM del barrido con un RTL-SDR"),
-                    3 => tr("Todas las favoritas (estrella). Clic derecho: carpeta nueva. Arrastre emisoras aquí para sacarlas de su carpeta"),
+                    2 => tr("Sus listas, álbumes y «me gusta» de SoundCloud, y búsqueda. Necesita un Client ID propio. Los temas se abren en la web de SoundCloud"),
+                    3 => tr("Emisoras FM del barrido con un RTL-SDR"),
+                    4 => tr("Todas las favoritas (estrella). Clic derecho: carpeta nueva. Arrastre emisoras aquí para sacarlas de su carpeta"),
                     _ => tr("Favoritas de esta carpeta y sus subcarpetas. Clic derecho: crear, renombrar, mover o borrar; doble clic: renombrar. Arrastre emisoras o carpetas encima para meterlas, o al borde para colocar la carpeta antes o después"),
                 },
             ));
@@ -1635,18 +1715,21 @@ impl App {
         let x0 = nav.x + nav.w + 8;
         let rw = c.x + c.w - 4 - x0;
         let dir = self.radio.view == View::Directory;
-        let spot = self.radio.view == View::Spotify;
+        let sc = self.radio.view == View::SoundCloud;
+        let spot = self.radio.view == View::Spotify || sc;
         let fmv = self.radio.view == View::Fm;
         let favv = matches!(self.radio.view, View::Favorites(_));
         let mut y = c.y + 4;
         let f0 = self.radio.fields[0].clone();
         // FM: tres botones más (−0,1 / +0,1 MHz y Sintonizar).
         let extra = if fmv { 3 * 76 } else if !spot { 166 } else { 0 };
-        self.gen_field(cv, k, Rect::new(x0, y, rw - 90 - extra, 20), 0, &f0, if dir { tr("Buscar emisoras (nombre o género)…") } else if spot { tr("Filtrar mis listas…") } else if fmv { tr("Frecuencia (98.4) para sintonizar, o filtro…") } else { tr("Filtrar favoritos…") }, z);
+        self.gen_field(cv, k, Rect::new(x0, y, rw - 90 - extra, 20), 0, &f0, if dir { tr("Buscar emisoras (nombre o género)…") } else if sc { tr("Buscar en SoundCloud (vacío = mis listas)…") } else if spot { tr("Filtrar mis listas…") } else if fmv { tr("Frecuencia (98.4) para sintonizar, o filtro…") } else { tr("Filtrar favoritos…") }, z);
         tips.push((
             Rect::new(x0, y, rw - 90 - extra, 20),
             if dir {
                 tr("Texto a buscar en nombre, género o lugar; Intro o «Buscar». Vacío = todo el catálogo")
+            } else if sc {
+                tr("Busca temas, listas y álbumes en SoundCloud; Intro o «Buscar». Vacío = sus listas")
             } else if spot {
                 tr("Filtra sus listas por nombre")
             } else if fmv {
@@ -1671,11 +1754,13 @@ impl App {
                 (Rect::new(bx + 152, y, 70, 20), tr("Sintoniza la frecuencia escrita o la emisora seleccionada")),
             ]);
         }
-        self.gen_button(cv, k, Rect::new(x0 + rw - 84, y, 84, 20), if dir { tr("Buscar") } else if spot { tr("Actualizar") } else if fmv && self.radio.fm_scanning { tr("Detener barrido") } else if fmv { tr("Barrer banda") } else { tr("Limpiar") }, z, true, Hit::RSearch);
+        self.gen_button(cv, k, Rect::new(x0 + rw - 84, y, 84, 20), if dir || (sc && !f0.text.trim().is_empty()) { tr("Buscar") } else if sc { tr("Mis listas") } else if spot { tr("Actualizar") } else if fmv && self.radio.fm_scanning { tr("Detener barrido") } else if fmv { tr("Barrer banda") } else { tr("Limpiar") }, z, true, Hit::RSearch);
         tips.push((
             Rect::new(x0 + rw - 84, y, 84, 20),
             if dir {
                 tr("Busca en el catálogo con el texto y el país/región")
+            } else if sc {
+                tr("Con texto, busca en SoundCloud; sin él, vuelve a sus listas")
             } else if spot {
                 tr("Vuelve a cargar sus listas de Spotify")
             } else if fmv && self.radio.fm_scanning {
@@ -1774,6 +1859,8 @@ impl App {
             let (stxt, stcol) = match stt {
                 // Listas de Spotify: nº de pistas en la columna de estado.
                 _ if kinamp_core::url_scheme(std::path::Path::new(&row.st.url)) == Some("spotify") => (row.st.tags.clone(), with_alpha(fg, 200)),
+                // SoundCloud: duración del tema o nº de pistas de la lista.
+                _ if soundcloud(&row.st.url).is_some() => (row.st.tags.split(" · ").next().unwrap_or("").to_string(), with_alpha(fg, 200)),
                 // FM: relación señal/ruido del último barrido (0 = no vista en él).
                 _ if kinamp_core::url_scheme(std::path::Path::new(&row.st.url)) == Some("fm") => match row.st.votes {
                     0 => ("—".to_string(), with_alpha(fg, 120)),
@@ -1816,7 +1903,7 @@ impl App {
         // Ancho de cada botón = texto + 16 (seis botones en 565 unidades a 1×).
         let mut bx = x0;
         for (t, en, hh, tip) in [
-            (tr("Reproducir"), has_sel, Hit::RPlay, tr("Reproduce la emisora seleccionada (o doble clic en la fila)")),
+            if sc { (tr("Abrir"), has_sel, Hit::RPlay, tr("Una lista: enseña sus temas. Un tema: lo abre en la web de SoundCloud (o doble clic en la fila)")) } else { (tr("Reproducir"), has_sel, Hit::RPlay, tr("Reproduce la emisora seleccionada (o doble clic en la fila)")) },
             (tr("Añadir a lista"), has_sel, Hit::RAdd, tr("Añade la emisora seleccionada al final de la playlist")),
             (fav_t, has_sel, Hit::RFav, tr("Marca o desmarca la seleccionada como favorita (también con la estrella)")),
             (copy_t.as_str(), has_sel || nm > 0, Hit::RCopy, tr("Copia al portapapeles la URL de la seleccionada o de las marcadas (una por línea) para compartirla. Ctrl+C")),

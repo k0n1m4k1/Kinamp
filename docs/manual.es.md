@@ -133,8 +133,8 @@ editor paramétrico del ecualizador, editor de etiquetas (<kbd>Alt</kbd>+<kbd>3<
 - **Ventana «Info».** Botón «I» o «Info: lo que suena» en el menú principal. Muestra la portada
   (la incrustada o, si no hay, `cover.jpg`/`folder.jpg` de la carpeta), el título, el artista y el
   álbum de lo que suena; en la radio, el título en emisión. Se acopla como la lista, se agranda
-  desde la esquina inferior derecha y recuerda posición y tamaño. Clic derecho: «Editar
-  etiquetas…» u «Ocultar».
+  desde la esquina inferior derecha y recuerda posición y tamaño. Ampliada, es una ficha completa
+  de la pista: vea [Ventana Info](#ventana-info).
 - **Aviso de cambio de pista.** Un aviso con la portada, el título y el artista aparece al cambiar
   de tema cuando Kinamp no está en primer plano. Se configura en Preferencias → General.
 - **Windows.** Botones de anterior, pausa y siguiente en la miniatura de la barra de tareas,
@@ -317,6 +317,31 @@ Clic derecho sobre la visualización (también en pantalla completa):
   interna, monitor de la pantalla completa, caída de barras y picos, persistencia de las estelas,
   desenfoque de movimiento y velocidad de las animaciones.
 
+## Ventana Info
+
+Agrande la ventana, o haga clic derecho y elija «Vista ampliada», para ver tres pestañas:
+
+- **Datos:** artista del álbum, fecha, pista, género, sello, ISRC, duración y formato, cada uno con
+  su procedencia (etiquetas, fichero, emisora o servicio).
+- **Letra:** la línea que suena queda resaltada y centrada. La rueda desplaza el texto; a los pocos
+  segundos vuelve a seguir la canción. `−` y `+` la desplazan 0,5 s, y «Otra letra…» enseña las
+  versiones que hay en LRCLIB. Si no hay letra, «Buscar letra» la busca una vez, aunque la búsqueda
+  en línea esté desactivada. En la radio se muestra sin seguir la canción.
+- **Artista:** en las pistas de Spotify y, con su clave, de SoundCloud: foto, biografía, lo más
+  escuchado y artistas parecidos, cuando el servicio los da.
+
+El **lápiz** ofrece «Editar etiquetas…» (ficheros locales) y «Completar datos», que pide a MusicBrainz
+autores, productor, sello, géneros y enlaces. Necesita el plugin MusicBrainz, en Preferencias →
+Miscelánea. El resultado se guarda en `info/` y no se vuelve a pedir; sus ficheros no se modifican.
+
+Los iconos de abajo abren la pista en Spotify, YouTube Music o SoundCloud («Escuchar en»), o enseñan
+su vídeo en YouTube y su ficha en MusicBrainz («Ver en»). Se abren en su navegador (o en
+la aplicación de Spotify, si la tiene): la página exacta si se conoce y, si no, una búsqueda.
+
+Si Spotify niega el audio de una pista, la ventana lo dice y muestra igualmente sus datos y portada.
+
+El fondo toma el color de la portada. Se quita con clic derecho, «Fondo con el color de la portada».
+
 ## Letras sincronizadas
 
 Con la visualización abierta, Kinamp muestra sobre ella la letra de la canción, línea a línea y
@@ -380,6 +405,27 @@ ecualizador y los efectos de Kinamp.
 - No hay búsqueda en el catálogo ni Spotify Connect.
 - Calidad (Preferencias → Plugins de entrada → Spotify): automática o Vorbis 320. «Cerrar sesión»
   borra las credenciales guardadas.
+
+## SoundCloud
+
+Kinamp muestra datos de SoundCloud, busca en su catálogo y enseña sus listas, pero **no lo reproduce**:
+los temas se abren en la web de SoundCloud.
+
+- **Sin clave:** pegue un enlace con <kbd>Ctrl</kbd>+<kbd>L</kbd> para ver su título, autor y portada.
+- **Con su propia clave:** en RadioCast, **SoundCloud** enseña sus «me gusta», listas y álbumes.
+  Escriba para buscar en el catálogo. Doble clic en una lista para ver sus temas, o en un tema para
+  abrirlo.
+
+SoundCloud solo da claves a los suscriptores de **Artist Pro**. Para configurarlo:
+
+1. Cree una aplicación en [soundcloud.com/you/apps](https://soundcloud.com/you/apps) con la dirección
+   de retorno (Redirect URI) `http://127.0.0.1:8897/callback`.
+2. Copie su Client ID y su Client Secret en Preferencias → Plugins de entrada → SoundCloud.
+3. Abra SoundCloud en RadioCast: la primera vez, el navegador le pide iniciar sesión.
+
+> Este plugin está hecho con la documentación oficial de SoundCloud y probado contra un servidor
+> simulado, **no con una cuenta real**. Si algo falla,
+> [abra una incidencia](https://github.com/k0n1m4k1/Kinamp/issues).
 
 ## Radio FM con RTL-SDR
 
@@ -562,7 +608,8 @@ Preferencias → General muestra la ruta y tiene un botón para abrirla.
 | `identificadas.txt` | historial de «¿Qué suena?» |
 | `letras/` | caché de letras y desfases |
 | `skins/`, `lang/` | sus skins y paquetes de idioma |
-| `spotify/` | sesión de Spotify |
+| `info/` | datos completados con MusicBrainz |
+| `spotify/`, `soundcloud/` | sesiones de Spotify y SoundCloud |
 | `lastfm/`, `listenbrainz/` | sesión de Last.fm y escuchas pendientes de enviar (`pendientes.tsv`) |
 | `sdr/`, `cdaudio/` | emisoras FM encontradas y títulos de CD |
 | `logs/` | registro de depuración, si está activado |
@@ -591,7 +638,10 @@ existen y cuándo se producen:
 | Al pulsar «¿Qué suena?» | [AudD](https://audd.io), con su clave | los últimos segundos de audio (10 por defecto) | **inactivo** hasta que escriba su clave |
 | Al escuchar un tema, si activó y autorizó el scrobbling en Last.fm | [Last.fm](https://www.last.fm), con su clave de API y su cuenta | artista, título, álbum, duración y hora | **desactivado**; se activa en Preferencias → Miscelánea → «Scrobbling: Last.fm» (y «Autorizar…») |
 | Al escuchar un tema, si activó el scrobbling en ListenBrainz | [ListenBrainz](https://listenbrainz.org), con su token | artista, título, álbum, duración y hora | **desactivado**; se activa en Preferencias → Miscelánea → «Scrobbling: ListenBrainz» (y su token) |
-| Al usar Spotify | Spotify, con su cuenta Premium | lo que requiere su servicio | **inactivo** hasta que inicie sesión |
+| Al pulsar «Completar datos» en la ventana Info | [MusicBrainz](https://musicbrainz.org) y, si no hay portada, [Cover Art Archive](https://coverartarchive.org) | título, artista, álbum, duración e ISRC | **desactivado** (plugin `misc_musicbrainz`); después, solo al pulsar |
+| Al pulsar «Buscar letra» u «Otra letra…» en la ventana Info | [LRCLIB](https://lrclib.net) | título, artista, álbum y duración | solo si lo pulsa |
+| Al usar Spotify, también al abrir la pestaña Artista de una de sus pistas | Spotify, con su cuenta Premium | lo que requiere su servicio | **inactivo** hasta que inicie sesión |
+| Al añadir un enlace de SoundCloud o usar su vista en RadioCast | [SoundCloud](https://soundcloud.com) | el enlace o el texto buscado y, si los configuró, su clave y su sesión | solo si lo usa |
 | Al pulsar un enlace (repositorio en «Acerca de», más skins en Preferencias → Skins) | se abre su navegador | nada desde Kinamp | solo si lo pulsa |
 
 - **Buscar emisoras no usa Internet:** el directorio de RadioCast busca en el catálogo incluido.

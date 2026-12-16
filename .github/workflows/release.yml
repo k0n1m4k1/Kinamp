@@ -6,8 +6,8 @@
 # como artefactos del run, sin publicar nada.
 # - dist.py compila con el perfil `dist`, quita del binario las rutas del equipo y comprueba que el zip no lleve la
 #   carpeta personal del runner.
-# - macOS es experimental, en jobs aparte (dist-macos, publish-macos): la Release sale con Windows y Linux sin esperarlo. Sus zips no llevan la
-#   visualización AVS ni el CD de audio (ver EXCLUDE en tools/dist.py).
+# - macOS es experimental, en jobs aparte (dist-macos, publish-macos): la Release sale con Windows y Linux sin esperarlo. Sus zips llevan
+#   la visualización AVS sin MoltenVK, la biblioteca de Vulkan que necesita en macOS (ver el job dist-macos).
 # - Los binarios van sin firma de código (Authenticode / Developer ID); el manual explica el aviso de SmartScreen.
 name: Release
 
@@ -117,6 +117,19 @@ jobs:
           rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
           rustup default "$RUST_VERSION"
           rustc -vV && cargo -V
+      # La visualización AVS necesita MoltenVK (Vulkan sobre Metal, Apache-2.0), que macOS no trae. Por defecto
+      # el zip NO la lleva (el LEEME dice cómo instalarla). Para incluirla hay que decidirlo expresamente: es un
+      # binario de terceros dentro del paquete. Se haría descargando la versión oficial y dando su ruta a dist.py,
+      # que la copia sin modificar a plugins/ con su licencia:
+      #   - name: MoltenVK (bundled in the zip)
+      #     run: |
+      #       curl -fsSL -o "$RUNNER_TEMP/MoltenVK-macos.tar" \
+      #         https://github.com/KhronosGroup/MoltenVK/releases/download/<versión>/MoltenVK-macos.tar
+      #       echo "<sha256>  $RUNNER_TEMP/MoltenVK-macos.tar" | shasum -a 256 -c -
+      #       tar -xf "$RUNNER_TEMP/MoltenVK-macos.tar" -C "$RUNNER_TEMP"
+      #       echo "KINAMP_MOLTENVK=$(find "$RUNNER_TEMP/MoltenVK" -path '*dylib/macOS/libMoltenVK.dylib' | head -1)" >> "$GITHUB_ENV"
+      #       echo "KINAMP_MOLTENVK_LICENSE=$RUNNER_TEMP/MoltenVK/LICENSE" >> "$GITHUB_ENV"
+      # (rutas del tar sin comprobar: revisarlas la primera vez; dist.py aborta si falta la biblioteca o la licencia).
       - name: Build and package
         run: python tools/dist.py
       - uses: actions/upload-artifact@v7

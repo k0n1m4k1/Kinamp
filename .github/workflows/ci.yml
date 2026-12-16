@@ -4,7 +4,8 @@
 # - Los tests que leen testdata/gen (fuera de git) se saltan con --skip, salvo que exista la release «testdata» con
 #   testdata-gen.tar.gz (ver más abajo): entonces se descarga y se ejecutan todos.
 # - macOS (Apple Silicon e Intel) es experimental (continue-on-error): sin probar en un Mac real. Se compila el
-#   workspace entero, también lo que dist.py no empaqueta en macOS (in_cdaudio, vis_avs), para saber si sigue compilando.
+#   workspace entero. La visualización AVS (Vulkan sobre MoltenVK) se prueba sin ventana: `vis_avs-render --probe`
+#   y un fotograma de cada efecto (test effect_shots + tools/check_avs_shots.py); los PNG quedan como artefacto.
 name: CI
 
 on:
@@ -50,6 +51,7 @@ env:
     --skip opus_seek_exacto
     --skip opus_seek_barrido
     --skip decode_tags_and_seek
+    --skip wma_ffmpeg_backend
     --skip seek_accuracy
 
 jobs:
@@ -74,6 +76,9 @@ jobs:
             id: macos-arm64
             os: macos-latest
             experimental: true
+            # Igual que en Intel: miden huecos con el reloj de pared sobre una salida simulada con `thread::sleep`
+            # (no tocan Core Audio). En este runner pasan unas veces y otras no (16-12-2026: 7 huecos, 53 ms el mayor).
+            skip: --skip slow_recorder_never_starves_output --skip disk_error_stops_recording_not_playback
           - name: macOS x64 (experimental)
             id: macos-x64
             os: macos-15-intel
@@ -123,6 +128,16 @@ jobs:
             echo "::notice::Sin release «testdata»: se saltan los tests que leen testdata/gen"
           fi
 
+      # macOS no trae Vulkan: la visualización AVS usa MoltenVK (Apache-2.0). Aquí se instala de Homebrew solo
+      # para probar; no entra en ningún paquete (eso lo decide KINAMP_MOLTENVK en tools/dist.py).
+      - name: MoltenVK (macOS, AVS smoke test)
+        if: runner.os == 'macOS'
+        run: |
+          brew install molten-vk
+          lib="$(brew --prefix molten-vk)/lib/libMoltenVK.dylib"
+          test -f "$lib"
+          echo "KINAMP_VULKAN_LIB=$lib" >> "$GITHUB_ENV"
+
       - name: Build (exe + plugins)
         run: cargo build --workspace --release --locked
 
@@ -130,4 +145,52 @@ jobs:
         # Se saltan los tests que miden tiempo real con el reloj de pared: en las máquinas virtuales compartidas de
         # GitHub el hilo no llega a tiempo (14-12-2026: el secuenciador MIDI falló en Windows y macOS, y el reloj de
         # lo escuchado en los dos macOS). Siguen ejecutándose en local con `cargo test`.
-        run: cargo test --workspace --release --locked -- $SKIP --skip sequencer_timing_seek_pause --skip heard_tracks_wall_clock_and_pause ${{ matrix.skip }}
+        # --no-fail-fast: un fallo en un crate no oculta el resultado de los siguientes.
+        run: cargo test --workspace --release --locked --no-fail-fast -- $SKIP --skip sequencer_timing_seek_pause --skip heard_tracks_wall_clock_and_pause ${{ matrix.skip }}
+
+      # AVS en macOS, sin ventana. Se ejecutan aunque fallen los tests de arriba (no si se cancela el job).
+      # --probe: carga MoltenVK, crea el dispositivo y los pipelines (ahí se traducen los 30 shaders a Metal).
+      - name: AVS renderer probe (macOS)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        env:
+          KINAMP_TIMING: '1'
+          MVK_CONFIG_LOG_LEVEL: '3'
+        # Si el render cae (señal) en vez de terminar con 0 o con 3 («no disponible»), se repite bajo lldb para
+        # dejar la traza en el log y se vuelca el informe de fallo del sistema.
+        run: |
+          system_profiler SPDisplaysDataType || true
+          rc=0
+          target/release/vis_avs-render --probe || rc=$?
+          if [ "$rc" != 0 ] && [ "$rc" != 3 ]; then
+            perl -e 'alarm 120; exec @ARGV' lldb --batch -o run -k 'bt all' -k quit -- target/release/vis_avs-render --probe || true
+            sleep 20
+            for f in "$HOME"/Library/Logs/DiagnosticReports/vis_avs-render*; do
+              [ -f "$f" ] && { echo "== $f"; head -c 40000 "$f"; }
+            done || true
+          fi
+          exit $rc
+
+      # effect_shots: el plugin lanza el render de verdad y recoge por la memoria compartida un fotograma de cada
+      # efecto con audio sintético (lo mismo que ve la ventana acoplada). check_avs_shots falla si falta alguno o
+      # si sale vacío. No prueba la pantalla completa (superficie Metal): eso necesita un Mac con pantalla.
+      - name: AVS frames without a window (macOS)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        env:
+          KINAMP_AVS_SHOTS: ${{ runner.temp }}/avs-shots
+          KINAMP_TIMING: '1'
+        # Aunque el test falle a medias, se comprueban y se suben los fotogramas que haya.
+        run: |
+          rc=0
+          mkdir -p "$KINAMP_AVS_SHOTS"
+          cargo test --release --locked -p vis_avs -- --ignored effect_shots --nocapture || rc=$?
+          python3 tools/check_avs_shots.py "$KINAMP_AVS_SHOTS" --all --png "$RUNNER_TEMP/avs-png" || rc=$?
+          exit $rc
+
+      - name: AVS frames (artifact)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: avs-frames-${{ matrix.id }}
+          path: ${{ runner.temp }}/avs-png/*.png
+          if-no-files-found: warn
+          retention-days: 14

@@ -6,7 +6,7 @@
 //!   `ffmpeg` en el PATH (Ubuntu: `sudo apt install ffmpeg`) o `KINAMP_FFMPEG=/ruta/ffmpeg`.
 //!   En Windows se puede forzar con `KINAMP_NET_BACKEND=ffmpeg`.
 
-mod ffmpeg;
+use ff_common as ffmpeg;
 
 use std::path::Path;
 

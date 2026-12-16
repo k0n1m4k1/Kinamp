@@ -13,8 +13,16 @@
 //! entrada en [`POST_FX`]. Dos render passes compatibles (mismo formato) que solo difieren en
 //! el layout final: `SHADER_READ_ONLY` (la lee la pasada siguiente) o `TRANSFER_SRC` (última:
 //! se copia al host o al swapchain).
+//!
+//! macOS: no hay Vulkan del sistema; se usa MoltenVK (Vulkan sobre Metal, Apache-2.0). Se busca
+//! `libMoltenVK.dylib` junto a este ejecutable, en Homebrew o el cargador de Vulkan del SDK
+//! ([`vulkan_libs`]); hay que activar `VK_KHR_portability_enumeration` en la instancia y
+//! `VK_KHR_portability_subset` en el dispositivo, y la superficie de la pantalla completa es
+//! un `CAMetalLayer` (`VK_EXT_metal_surface`). La ventana acoplada no necesita superficie: los
+//! fotogramas viajan por la memoria compartida, igual que en Windows y Linux.
 
 use std::ffi::{CStr, c_char};
+use std::path::PathBuf;
 
 use ash::{Device, Entry, Instance, khr, vk};
 
@@ -118,6 +126,9 @@ struct Target {
 
 /// Superficie + swapchain de la ventana de pantalla completa.
 pub struct Swap {
+    /// La capa Metal de la ventana: debe vivir tanto como la superficie.
+    #[cfg(target_os = "macos")]
+    _layer: raw_window_metal::Layer,
     surface: vk::SurfaceKHR,
     chain: vk::SwapchainKHR,
     images: Vec<vk::Image>,
@@ -137,8 +148,10 @@ pub struct Gpu {
     surf: Option<khr::surface::Instance>,
     #[cfg(windows)]
     win32: Option<khr::win32_surface::Instance>,
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "macos")))]
     xlib: Option<khr::xlib_surface::Instance>,
+    #[cfg(target_os = "macos")]
+    metal: Option<ash::ext::metal_surface::Instance>,
     swap_ext: Option<khr::swapchain::Device>,
     render_pass: vk::RenderPass,
     /// Igual que `render_pass` pero deja la imagen lista para muestrearla (post-proceso).
@@ -171,35 +184,101 @@ pub struct Gpu {
     target: Option<Target>,
     readback: Option<Buf>,
     pub name: String,
+    /// Arranque, en ms: biblioteca + instancia + dispositivo, y pipelines (en macOS, MoltenVK
+    /// traduce y compila ahí cada shader). Para `KINAMP_TIMING` y `--probe`.
+    pub init_ms: (f64, f64),
 }
 
 fn has_ext(list: &[vk::ExtensionProperties], name: &CStr) -> bool {
     list.iter().any(|e| e.extension_name_as_c_str().is_ok_and(|n| n == name))
 }
 
+/// Biblioteca de Vulkan elegida a mano (cualquier sistema): ruta de `vulkan-1.dll`,
+/// `libvulkan.so.1`, `libMoltenVK.dylib`…
+pub const VULKAN_LIB_ENV: &str = "KINAMP_VULKAN_LIB";
+
+/// Bibliotecas de Vulkan a probar en macOS, por orden: MoltenVK junto al ejecutable (la que
+/// va en el zip), la de Homebrew (Apple Silicon e Intel) y, al final, el cargador de Vulkan
+/// (SDK de LunarG o Homebrew), que necesita además un ICD instalado. Los nombres sin carpeta
+/// los resuelve `dlopen` (`DYLD_LIBRARY_PATH`, `/usr/local/lib`, `/usr/lib`).
+fn vulkan_libs(exe_dir: Option<PathBuf>) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = Vec::new();
+    if let Some(d) = exe_dir {
+        v.push(d.join("libMoltenVK.dylib"));
+        if let Some(up) = d.parent() {
+            v.push(up.join("libMoltenVK.dylib"));
+        }
+    }
+    v.extend(
+        ["/opt/homebrew/lib/libMoltenVK.dylib", "/usr/local/lib/libMoltenVK.dylib", "libMoltenVK.dylib", "libvulkan.1.dylib", "libvulkan.dylib", "/opt/homebrew/lib/libvulkan.1.dylib", "/usr/local/lib/libvulkan.1.dylib"]
+            .into_iter()
+            .map(PathBuf::from),
+    );
+    v
+}
+
+/// Carga la biblioteca de Vulkan. Windows y Linux: la del sistema. macOS: [`vulkan_libs`].
+fn load_entry() -> VkResult<Entry> {
+    if let Some(p) = std::env::var_os(VULKAN_LIB_ENV).filter(|p| !p.is_empty()) {
+        // SAFETY: cargar una biblioteca ejecuta su código de inicio; la ruta la da el usuario.
+        return unsafe { Entry::load_from(&p) }.map_err(|e| format!("no se pudo cargar {} ({VULKAN_LIB_ENV}): {e}", PathBuf::from(&p).display()));
+    }
+    if !cfg!(target_os = "macos") {
+        // SAFETY: como arriba, con la biblioteca de Vulkan del sistema.
+        return unsafe { Entry::load() }.map_err(|e| format!("no se pudo cargar la biblioteca de Vulkan ({e})"));
+    }
+    let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf()));
+    let libs = vulkan_libs(exe_dir);
+    // Las que llevan carpeta, solo si existen (errores de dlopen más claros y menos intentos).
+    for lib in libs.iter().filter(|l| l.parent().is_none_or(|d| d.as_os_str().is_empty()) || l.is_file()) {
+        // SAFETY: como arriba; rutas fijas del sistema o la carpeta del propio ejecutable.
+        match unsafe { Entry::load_from(lib) } {
+            Ok(e) => return Ok(e),
+            Err(e) => {
+                if std::env::var_os("KINAMP_TIMING").is_some() {
+                    eprintln!("vis_avs-render: {}: {e}", lib.display());
+                }
+            }
+        }
+    }
+    Err(format!("no se encuentra MoltenVK (libMoltenVK.dylib junto a vis_avs-render o instalada con «brew install molten-vk»); también vale {VULKAN_LIB_ENV}=<ruta>"))
+}
+
 impl Gpu {
     /// Carga Vulkan y crea dispositivo y pipeline. `Err` = no disponible (mensaje para el usuario).
     pub fn new() -> VkResult<Gpu> {
-        let entry = unsafe { Entry::load() }.map_err(|e| format!("no se pudo cargar la biblioteca de Vulkan ({e})"))?;
+        let t0 = std::time::Instant::now();
+        let entry = load_entry()?;
         let avail = unsafe { entry.enumerate_instance_extension_properties(None) }.map_err(vkerr("extensiones de instancia"))?;
         let mut exts: Vec<*const c_char> = Vec::new();
         let surf_ok = has_ext(&avail, khr::surface::NAME);
         #[cfg(windows)]
         let plat = khr::win32_surface::NAME;
-        #[cfg(unix)]
+        #[cfg(all(unix, not(target_os = "macos")))]
         let plat = khr::xlib_surface::NAME;
+        #[cfg(target_os = "macos")]
+        let plat = ash::ext::metal_surface::NAME;
         let plat_ok = surf_ok && has_ext(&avail, plat);
         if plat_ok {
             exts.push(khr::surface::NAME.as_ptr());
             exts.push(plat.as_ptr());
         }
+        // macOS: MoltenVK no cumple Vulkan al completo («portability»). Con el cargador de
+        // Vulkan sus dispositivos solo se enumeran si se pide; cargada directamente, la
+        // extensión puede no anunciarse y no hace falta.
+        let mut flags = vk::InstanceCreateFlags::empty();
+        let portable = cfg!(target_os = "macos");
+        if portable && has_ext(&avail, khr::portability_enumeration::NAME) {
+            exts.push(khr::portability_enumeration::NAME.as_ptr());
+            flags |= vk::InstanceCreateFlags::ENUMERATE_PORTABILITY_KHR;
+        }
         let app = vk::ApplicationInfo::default().application_name(c"Kinamp AVS").application_version(1).engine_name(c"vis_avs").api_version(vk::make_api_version(0, 1, 1, 0));
-        let ici = vk::InstanceCreateInfo::default().application_info(&app).enabled_extension_names(&exts);
+        let ici = vk::InstanceCreateInfo::default().application_info(&app).enabled_extension_names(&exts).flags(flags);
         let instance = unsafe { entry.create_instance(&ici, None) }.map_err(vkerr("vkCreateInstance"))?;
         // Desde aquí, si algo falla, se destruye la instancia antes de volver.
-        let pick = (|| -> VkResult<(vk::PhysicalDevice, u32, String, bool)> {
+        let pick = (|| -> VkResult<(vk::PhysicalDevice, u32, String, bool, bool)> {
             let devs = unsafe { instance.enumerate_physical_devices() }.map_err(vkerr("dispositivos"))?;
-            let mut best: Option<(i32, vk::PhysicalDevice, u32, String, bool)> = None;
+            let mut best: Option<(i32, vk::PhysicalDevice, u32, String, bool, bool)> = None;
             for d in devs {
                 let props = unsafe { instance.get_physical_device_properties(d) };
                 let qf = unsafe { instance.get_physical_device_queue_family_properties(d) };
@@ -213,12 +292,12 @@ impl Gpu {
                 };
                 let name = props.device_name_as_c_str().map(|c| c.to_string_lossy().into_owned()).unwrap_or_default();
                 if best.as_ref().is_none_or(|b| score > b.0) {
-                    best = Some((score, d, q as u32, name, has_ext(&dexts, khr::swapchain::NAME)));
+                    best = Some((score, d, q as u32, name, has_ext(&dexts, khr::swapchain::NAME), has_ext(&dexts, khr::portability_subset::NAME)));
                 }
             }
-            best.map(|b| (b.1, b.2, b.3, b.4)).ok_or_else(|| "ningún dispositivo Vulkan con cola gráfica".to_string())
+            best.map(|b| (b.1, b.2, b.3, b.4, b.5)).ok_or_else(|| "ningún dispositivo Vulkan con cola gráfica".to_string())
         })();
-        let (pdev, qfam, name, swap_ok) = match pick {
+        let (pdev, qfam, name, swap_ok, subset) = match pick {
             Ok(x) => x,
             Err(e) => {
                 unsafe { instance.destroy_instance(None) };
@@ -227,7 +306,11 @@ impl Gpu {
         };
         let prio = [1.0f32];
         let qci = vk::DeviceQueueCreateInfo::default().queue_family_index(qfam).queue_priorities(&prio);
-        let dexts: Vec<*const c_char> = if swap_ok && plat_ok { vec![khr::swapchain::NAME.as_ptr()] } else { Vec::new() };
+        let mut dexts: Vec<*const c_char> = if swap_ok && plat_ok { vec![khr::swapchain::NAME.as_ptr()] } else { Vec::new() };
+        // La especificación obliga a activarla si el dispositivo la anuncia (MoltenVK).
+        if portable && subset {
+            dexts.push(khr::portability_subset::NAME.as_ptr());
+        }
         let dci = vk::DeviceCreateInfo::default().queue_create_infos(std::slice::from_ref(&qci)).enabled_extension_names(&dexts);
         let device = match unsafe { instance.create_device(pdev, &dci, None) } {
             Ok(d) => d,
@@ -242,8 +325,10 @@ impl Gpu {
         let surf = fs.then(|| khr::surface::Instance::new(&entry, &instance));
         #[cfg(windows)]
         let win32 = fs.then(|| khr::win32_surface::Instance::new(&entry, &instance));
-        #[cfg(unix)]
+        #[cfg(all(unix, not(target_os = "macos")))]
         let xlib = fs.then(|| khr::xlib_surface::Instance::new(&entry, &instance));
+        #[cfg(target_os = "macos")]
+        let metal = fs.then(|| ash::ext::metal_surface::Instance::new(&entry, &instance));
         let swap_ext = fs.then(|| khr::swapchain::Device::new(&instance, &device));
         let mut g = Gpu {
             _entry: entry,
@@ -256,8 +341,10 @@ impl Gpu {
             surf,
             #[cfg(windows)]
             win32,
-            #[cfg(unix)]
+            #[cfg(all(unix, not(target_os = "macos")))]
             xlib,
+            #[cfg(target_os = "macos")]
+            metal,
             swap_ext,
             render_pass: vk::RenderPass::null(),
             rp_tex: vk::RenderPass::null(),
@@ -283,8 +370,11 @@ impl Gpu {
             target: None,
             readback: None,
             name,
+            init_ms: (0.0, 0.0),
         };
+        let dev = t0.elapsed();
         g.build()?; // Drop libera lo creado si falla a medias.
+        g.init_ms = (dev.as_secs_f64() * 1e3, (t0.elapsed() - dev).as_secs_f64() * 1e3);
         Ok(g)
     }
 
@@ -789,14 +879,22 @@ impl Gpu {
 
     // ------------------------------------------------------------ pantalla completa
 
-    /// Crea superficie y swapchain para la ventana (Win32 o Xlib).
+    /// Crea superficie y swapchain para la ventana (Win32, Xlib o, en macOS, una capa Metal).
     pub fn create_swap(&mut self, window: &winit::window::Window) -> VkResult<Swap> {
-        #[cfg(unix)]
+        #[cfg(all(unix, not(target_os = "macos")))]
         use winit::raw_window_handle::RawDisplayHandle;
         use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawWindowHandle};
         let (Some(surf), Some(_)) = (&self.surf, &self.swap_ext) else { return Err("este dispositivo no admite presentar en ventana".into()) };
         let wh = window.window_handle().map_err(|e| e.to_string())?.as_raw();
         let dh = window.display_handle().map_err(|e| e.to_string())?.as_raw();
+        // macOS: capa Metal bajo la vista de la ventana (subcapa que sigue su tamaño y escala).
+        // SAFETY: `ns_view` viene de una ventana viva de winit y estamos en el hilo principal
+        // (el del bucle de eventos), que es lo que exige `from_ns_view`.
+        #[cfg(target_os = "macos")]
+        let layer = match wh {
+            RawWindowHandle::AppKit(h) => unsafe { raw_window_metal::Layer::from_ns_view(h.ns_view) },
+            _ => return Err("tipo de ventana no soportado (se necesita AppKit)".into()),
+        };
         let surface = unsafe {
             match (wh, dh) {
                 #[cfg(windows)]
@@ -804,7 +902,12 @@ impl Gpu {
                     let ci = vk::Win32SurfaceCreateInfoKHR::default().hinstance(h.hinstance.map(|x| x.get()).unwrap_or(0)).hwnd(h.hwnd.get());
                     self.win32.as_ref().unwrap().create_win32_surface(&ci, None).map_err(vkerr("superficie Win32"))?
                 }
-                #[cfg(unix)]
+                #[cfg(target_os = "macos")]
+                (RawWindowHandle::AppKit(_), _) => {
+                    let ci = vk::MetalSurfaceCreateInfoEXT::default().layer(layer.as_ptr().as_ptr());
+                    self.metal.as_ref().unwrap().create_metal_surface(&ci, None).map_err(vkerr("superficie Metal"))?
+                }
+                #[cfg(all(unix, not(target_os = "macos")))]
                 (RawWindowHandle::Xlib(w), RawDisplayHandle::Xlib(d)) => {
                     let dpy = d.display.map(|p| p.as_ptr()).ok_or("sin display X11")?;
                     let ci = vk::XlibSurfaceCreateInfoKHR::default().dpy(dpy as *mut vk::Display).window(w.window as vk::Window);
@@ -812,7 +915,7 @@ impl Gpu {
                 }
                 _ => {
                     let _ = dh;
-                    return Err("tipo de ventana no soportado (se necesita Win32 o X11)".into());
+                    return Err("tipo de ventana no soportado (se necesita Win32, X11 o AppKit)".into());
                 }
             }
         };
@@ -831,7 +934,16 @@ impl Gpu {
                 return Err("semáforos".into());
             }
         };
-        let mut s = Swap { surface, chain: vk::SwapchainKHR::null(), images: Vec::new(), extent: vk::Extent2D { width: size.width, height: size.height }, acquire, done };
+        let mut s = Swap {
+            #[cfg(target_os = "macos")]
+            _layer: layer,
+            surface,
+            chain: vk::SwapchainKHR::null(),
+            images: Vec::new(),
+            extent: vk::Extent2D { width: size.width, height: size.height },
+            acquire,
+            done,
+        };
         if let Err(e) = self.rebuild_swap(&mut s, size.width, size.height) {
             self.destroy_swap(s);
             return Err(e);

@@ -146,6 +146,10 @@ pub struct Config {
     pub info_show: bool,
     pub info_pos: Option<[i32; 2]>,
     pub info_size: [i32; 2],
+    /// «Info» ampliada: pestaña abierta (0 datos, 1 letra, 2 artista) y fondo teñido con el
+    /// color de la portada.
+    pub info_tab: u8,
+    pub info_tint: bool,
     /// Controles multimedia del sistema: panel de Windows (SMTC) y teclas multimedia, MPRIS en
     /// Linux, Now Playing en macOS; en Windows también botones y progreso en la barra de tareas.
     pub system_media: bool,
@@ -268,6 +272,8 @@ impl Default for Config {
             info_show: false,
             info_pos: None,
             info_size: INFO_SIZE_DEFAULT,
+            info_tab: 0,
+            info_tint: true,
             system_media: true,
             resume: true,
             resume_pos: None,

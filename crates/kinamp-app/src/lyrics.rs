@@ -1,6 +1,7 @@
 //! Letras sincronizadas: búsqueda, caché y línea que toca en cada instante.
 //!
 //! Fuentes, por orden (la primera que tenga letra gana):
+//! 0. La elegida a mano en la ventana Info («Otra letra…»): `<config>/letras/<clave>.sel`.
 //! 1. `<fichero>.lrc` junto a la pista (mismo nombre).
 //! 2. Letra incrustada en las etiquetas (ID3 `USLT`, Vorbis `LYRICS`, MP4 `©lyr`; vía lofty).
 //! 3. Caché `<config>/letras/<clave>.lrc` (resultados anteriores de LRCLIB).
@@ -141,6 +142,15 @@ pub struct Query {
     pub album: String,
     pub duration: Option<f64>,
     pub online: bool,
+    /// Petición expresa del usuario: no se tiene en cuenta un «sin letra» reciente.
+    pub force: bool,
+}
+
+/// Una letra de LRCLIB para elegir.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Candidate {
+    pub label: String,
+    pub text: String,
 }
 
 /// Canal de peticiones al hilo de búsqueda y de sus respuestas (ruta, letra).
@@ -211,6 +221,13 @@ impl LyricsService {
         self.cache.remove(path);
     }
 
+    /// Guarda la letra elegida a mano para `q` (gana a las demás fuentes) y la pone ya.
+    pub fn choose(&mut self, q: &Query, text: &str) {
+        let _ = std::fs::create_dir_all(&self.dir);
+        let _ = std::fs::write(self.dir.join(format!("{}.sel", cache_key(q))), text);
+        self.cache.insert(q.path.clone(), parse_lrc(text, "LRCLIB").map(Arc::new));
+    }
+
     pub fn offset(&self, path: &Path) -> f64 {
         self.offsets.get(path).copied().unwrap_or(0.0)
     }
@@ -246,16 +263,58 @@ fn load_offsets(f: &Path) -> HashMap<PathBuf, f64> {
 
 /// Clave de caché: título, artista y duración redondeada (FNV-1a, 64 bit).
 fn cache_key(q: &Query) -> String {
-    let s = format!("{}\t{}\t{}", q.artist.trim().to_lowercase(), q.title.trim().to_lowercase(), q.duration.map(|d| d.round() as i64).unwrap_or(0));
+    format!("{:016x}", fnv(&format!("{}\t{}\t{}", q.artist.trim().to_lowercase(), q.title.trim().to_lowercase(), q.duration.map(|d| d.round() as i64).unwrap_or(0))))
+}
+
+/// FNV-1a de 64 bits.
+pub fn fnv(s: &str) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in s.bytes() {
         h ^= b as u64;
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
-    format!("{h:016x}")
+    h
+}
+
+/// Letras que LRCLIB tiene con ese título y artista, primero las de duración más parecida.
+pub fn candidates(q: &Query) -> Result<Vec<Candidate>, String> {
+    let (code, body) = get(&format!("/api/search?track_name={}&artist_name={}", enc(&q.title), enc(&q.artist))).map_err(|e| e.to_string())?;
+    match code {
+        200 => Ok(parse_candidates(&body, q.duration)),
+        404 => Ok(Vec::new()),
+        c => Err(format!("LRCLIB: HTTP {c}")),
+    }
+}
+
+fn parse_candidates(body: &str, dur: Option<f64>) -> Vec<Candidate> {
+    let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    let mut out: Vec<(i64, Candidate)> = Vec::new();
+    for e in v.as_array().into_iter().flatten() {
+        let Some(text) = pick(e) else { continue };
+        if out.iter().any(|o| o.1.text == text) {
+            continue;
+        }
+        let d = e["duration"].as_f64().unwrap_or(0.0);
+        let s = |k: &str| e[k].as_str().unwrap_or("").trim().to_string();
+        let synced = e["syncedLyrics"].as_str().is_some_and(|s| !s.trim().is_empty());
+        let mut label = format!("{} · {}:{:02}", s("trackName"), d as i64 / 60, d as i64 % 60);
+        if !s("albumName").is_empty() {
+            label.push_str(&format!(" · {}", s("albumName")));
+        }
+        if !synced {
+            label.push_str(&format!(" · {}", crate::i18n::tr("sin tiempos")));
+        }
+        out.push((dur.map(|x| (x - d).abs() as i64).unwrap_or(0) + if synced { 0 } else { 1000 }, Candidate { label, text }));
+    }
+    out.sort_by_key(|o| o.0);
+    out.into_iter().take(12).map(|o| o.1).collect()
 }
 
 fn find(q: &Query, dir: &Path) -> Option<Lyrics> {
+    let key = cache_key(q);
+    if let Ok(t) = std::fs::read_to_string(dir.join(format!("{key}.sel"))) {
+        return parse_lrc(&t, "LRCLIB");
+    }
     let local = !kinamp_core::is_url(&q.path);
     if local {
         let lrc = q.path.with_extension("lrc");
@@ -271,13 +330,12 @@ fn find(q: &Query, dir: &Path) -> Option<Lyrics> {
     if q.title.trim().is_empty() {
         return None;
     }
-    let key = cache_key(q);
     let (hit, miss) = (dir.join(format!("{key}.lrc")), dir.join(format!("{key}.none")));
     if let Ok(t) = std::fs::read_to_string(&hit) {
         return parse_lrc(&t, "LRCLIB");
     }
     let recent_miss = std::fs::metadata(&miss).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e < Duration::from_secs(RETRY_DAYS * 86400));
-    if !q.online || recent_miss {
+    if !q.online || (recent_miss && !q.force) {
         return None;
     }
     let _ = std::fs::create_dir_all(dir);
@@ -370,6 +428,18 @@ mod tests {
         assert!(!p.synced);
         assert_eq!(p.lines.len(), 2);
         assert!(parse_lrc("[ar:x]\n\n", "x").is_none());
+    }
+
+    #[test]
+    fn candidates_by_duration() {
+        let j = r#"[{"trackName":"T","albumName":"A","duration":250,"syncedLyrics":"[00:01.00]x"},
+            {"trackName":"T","albumName":"","duration":200,"plainLyrics":"y"},{"trackName":"T","albumName":"B","duration":203,"syncedLyrics":"[00:02.00]z"},
+            {"trackName":"T","duration":203,"syncedLyrics":"[00:02.00]z"},{"trackName":"T","instrumental":true}]"#;
+        let c = parse_candidates(j, Some(201.0));
+        assert_eq!(c.len(), 3);
+        assert_eq!(c[0].label, "T · 3:23 · B");
+        assert_eq!(c[2].text, "y");
+        assert!(parse_candidates("no json", None).is_empty());
     }
 
     #[test]

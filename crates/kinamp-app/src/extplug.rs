@@ -407,6 +407,18 @@ impl InputPlugin for ExtInput {
     fn read_info(&self, path: &Path, cfg: &InputConfig) -> Result<TrackInfo> {
         self.real()?.read_info(path, cfg)
     }
+    fn details(&self, path: &Path) -> Option<Result<TrackInfo>> {
+        match self.real() {
+            Ok(p) => p.details(path),
+            Err(e) => Some(Err(e)),
+        }
+    }
+    fn artist(&self, path: &Path) -> Option<Result<kinamp_core::ArtistInfo>> {
+        match self.real() {
+            Ok(p) => p.artist(path),
+            Err(e) => Some(Err(e)),
+        }
+    }
     fn has_directory(&self) -> bool {
         self.0.directory
     }

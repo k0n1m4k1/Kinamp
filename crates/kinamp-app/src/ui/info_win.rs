@@ -12,7 +12,10 @@
 //! Coste: con la ventana abierta, una comparación de etiquetas por tick; solo se redibuja si
 //! cambian (pista, título en vivo, metadatos que llegan tarde) o al mover/redimensionar/enfocar.
 //!
-//! Clic derecho: «Editar etiquetas…» (la pista mostrada) y «Ocultar».
+//! Grande (≥ 190×180 de contenido), además: datos, letra y artista ([`info_card`]). Fondo teñido
+//! con el color de la portada (se puede quitar).
+//!
+//! Clic derecho: «Vista ampliada», «Completar datos», «Editar etiquetas…» (la pista mostrada) y «Ocultar».
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -21,6 +24,7 @@ use kinamp_core::TrackInfo;
 use kinamp_skin::Img;
 use winit::event_loop::ActiveEventLoop;
 
+use super::info_card::{self, CardUi};
 use super::genwin::{SK_BOTTOM, SK_LEFT, SK_RIGHT, SK_TOP};
 use super::menu::MenuItem;
 use super::{Action, App, Ctl, Kind};
@@ -35,7 +39,7 @@ const NT_EDGE: i32 = 3;
 /// Esquina de redimensionado (unidades).
 const GRIP: i32 = 10;
 /// Margen interior del contenido (unidades).
-const PAD: i32 = 5;
+pub(super) const PAD: i32 = 5;
 /// Tope del fichero de portada de la carpeta (bytes).
 const MAX_COVER: u64 = 16 << 20;
 /// Lado máximo (px) de la portada decodificada que se conserva.
@@ -48,37 +52,44 @@ const LINE: f32 = 1.3;
 
 /// Lo que determina el contenido: si no cambia, ni se recalcula ni se redibuja.
 #[derive(Clone, PartialEq, Default)]
-struct Key {
-    path: Option<PathBuf>,
+pub(super) struct Key {
+    pub(super) path: Option<PathBuf>,
     title: Option<String>,
     artist: Option<String>,
     album_artist: Option<String>,
     album: Option<String>,
     /// Emisora en directo (URL sin duración).
-    live: bool,
+    pub(super) live: bool,
     /// Portada del motor: (dirección, bytes) del búfer compartido.
     cover: Option<(usize, usize)>,
     live_title: Option<String>,
+    /// Duración y año: pueden llegar después que el título.
+    more: (Option<u32>, Option<String>),
 }
 
 #[derive(Default)]
 pub struct InfoUi {
-    key: Option<Key>,
-    title: String,
-    artist: String,
-    album: String,
+    pub(super) key: Option<Key>,
+    pub(super) title: String,
+    pub(super) artist: String,
+    pub(super) album: String,
+    pub(super) card: CardUi,
+    /// Color dominante de la portada.
+    dominant: Option<Color>,
     cover: Option<Arc<[u8]>>,
     /// Portada decodificada (≤ `SRC_MAX` px de lado).
-    src: Option<image::RgbaImage>,
+    pub(super) src: Option<image::RgbaImage>,
     /// Miniatura para el lado actual en px (y ese lado).
     thumb: Option<(Img, u32)>,
     /// Última carpeta mirada y su portada.
     folder: Option<(PathBuf, Option<Arc<[u8]>>)>,
+    /// El puntero es una mano.
+    hand: bool,
     /// Última pista sin sonar cuya portada incrustada se leyó del fichero.
     embedded: Option<(PathBuf, Option<Arc<[u8]>>)>,
 }
 
-fn nonempty(s: &Option<String>) -> Option<String> {
+pub(super) fn nonempty(s: &Option<String>) -> Option<String> {
     s.as_ref().map(|x| x.trim().to_string()).filter(|x| !x.is_empty())
 }
 
@@ -118,7 +129,7 @@ fn fit(w: u32, h: u32, side: u32) -> (u32, u32) {
     }
 }
 
-fn decode(d: &[u8]) -> Option<image::RgbaImage> {
+pub(super) fn decode(d: &[u8]) -> Option<image::RgbaImage> {
     let img = image::load_from_memory(d).ok()?.to_rgba8();
     let (w, h) = img.dimensions();
     if w.max(h) <= SRC_MAX {
@@ -129,7 +140,7 @@ fn decode(d: &[u8]) -> Option<image::RgbaImage> {
 }
 
 /// Miniatura ARGB encajada en `side`×`side` px.
-fn scaled(src: &image::RgbaImage, side: u32) -> Img {
+pub(super) fn scaled(src: &image::RgbaImage, side: u32) -> Img {
     let (w, h) = src.dimensions();
     let (tw, th) = fit(w, h, side.max(1));
     let img = if tw < w { image::imageops::thumbnail(src, tw, th) } else { image::imageops::resize(src, tw, th, image::imageops::FilterType::Triangle) };
@@ -195,7 +206,7 @@ impl App {
     }
 
     /// Área de contenido (unidades) dentro del marco.
-    fn info_content(&self) -> Rect {
+    pub(super) fn info_content(&self) -> Rect {
         let (w, h) = self.win(Kind::Info).map(|w| (w.lw, w.lh)).unwrap_or((INFO_SIZE_DEFAULT[0], INFO_SIZE_DEFAULT[1]));
         if self.gen_src.is_some() {
             Rect::new(SK_LEFT, SK_TOP, w - SK_LEFT - SK_RIGHT, h - SK_TOP - SK_BOTTOM)
@@ -215,7 +226,9 @@ impl App {
             }
         };
         let engine = self.st.status.path.as_deref() == Some(path.as_path()) && self.st.status.info.is_some();
-        let info = if engine { self.st.status.info.clone() } else { self.st.info.cache.get(&path).cloned() };
+        // Pista de un servicio que no suena: su ficha, con portada, pedida aparte.
+        let details = || self.info.card.details.as_ref().filter(|d| d.0 == path).map(|d| d.1.clone());
+        let info = if engine { self.st.status.info.clone() } else { details().or_else(|| self.st.info.cache.get(&path).cloned()) };
         Some((path, info, engine))
     }
 
@@ -225,6 +238,10 @@ impl App {
             return;
         }
         let now = self.info_track();
+        if let Some((p, _, false)) = &now {
+            self.info_want_details(p);
+        }
+        self.info_card_tick();
         let key = match &now {
             None => Key::default(),
             Some((p, i, _)) => {
@@ -236,14 +253,20 @@ impl App {
                     artist: i.artist.clone(),
                     album_artist: i.album_artist.clone(),
                     album: i.album.clone(),
-                    live: kinamp_core::is_url(p) && i.duration.is_none(),
+                    live: kinamp_core::is_url(p) && i.duration.is_none() && info_card::service(p).is_none(),
                     cover: i.cover.as_ref().map(|c| (c.data.as_ptr() as usize, c.data.len())),
+                    more: (i.duration.map(|d| d as u32), i.date.clone()),
                     live_title: self.st.live_title.as_ref().filter(|(lp, _)| lp == p).map(|(_, t)| t.clone()),
                 }
             }
         };
         if self.info.key.as_ref() == Some(&key) {
             return;
+        }
+        // Otra pista o canción: fuera la letra, el artista y la ficha de la anterior.
+        let id = |k: &Key| (k.path.clone(), k.live_title.clone());
+        if self.info.key.as_ref().map(id) != Some(id(&key)) {
+            self.info.card.reset();
         }
         self.info_update(now, &key);
         self.info.key = Some(key);
@@ -272,7 +295,19 @@ impl App {
                 nonempty(&i.album).unwrap_or_default(),
             )
         };
+        let c = &mut self.info.card;
+        c.station = key.live.then(|| if artist.is_empty() { title.clone() } else { album.clone() });
+        let song = !key.live || !artist.is_empty();
+        c.ask = crate::musicbrainz::Ask {
+            isrc: nonempty(&i.isrc).unwrap_or_default(),
+            title: if song { title.clone() } else { String::new() },
+            artist: artist.clone(),
+            album: if key.live { String::new() } else { album.clone() },
+            duration: i.duration,
+        };
+        c.info = TrackInfo { cover: None, ..i.clone() };
         (self.info.title, self.info.artist, self.info.album) = (title, artist, album);
+        let saved = self.info_cached_card();
         let cover = match i.cover.as_ref() {
             Some(c) => Some(c.data.clone()),
             None if url => None,
@@ -282,11 +317,11 @@ impl App {
                 emb.or_else(|| self.info_folder(&path))
             }
         };
-        self.info_set_cover(cover);
+        self.info_set_cover(cover.or(saved));
     }
 
     /// Cambia la portada; la misma imagen (otra pista del álbum) no se vuelve a decodificar.
-    fn info_set_cover(&mut self, cover: Option<Arc<[u8]>>) {
+    pub(super) fn info_set_cover(&mut self, cover: Option<Arc<[u8]>>) {
         let same = match (&self.info.cover, &cover) {
             (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a[..] == b[..],
             (None, None) => true,
@@ -296,6 +331,7 @@ impl App {
             return;
         }
         self.info.src = cover.as_deref().and_then(decode);
+        self.info.dominant = self.info.src.as_ref().map(info_card::dominant);
         self.info.thumb = None;
         self.info.cover = cover;
     }
@@ -326,13 +362,39 @@ impl App {
     /// Menú contextual (clic derecho en la ventana).
     pub(super) fn info_menu(&mut self) {
         let local = self.info.key.as_ref().and_then(|k| k.path.as_ref()).is_some_and(|p| !kinamp_core::is_url(p));
-        let mut v = Vec::new();
+        let mut v = vec![
+            MenuItem::check(tr("Vista ampliada"), self.info_big(), Action::InfoBig),
+            MenuItem::check(tr("Fondo con el color de la portada"), self.st.cfg.info_tint, Action::InfoTint),
+            MenuItem::sep(),
+        ];
+        if self.info.key.as_ref().is_some_and(|k| k.path.is_some()) {
+            v.push(MenuItem::new(tr("Completar datos (MusicBrainz)"), Action::InfoComplete));
+        }
         if local {
             v.push(MenuItem::new(tr("Editar etiquetas…"), Action::InfoTags));
-            v.push(MenuItem::sep());
         }
+        v.push(MenuItem::sep());
         v.push(MenuItem::new(tr("Ocultar"), Action::ToggleInfo));
         self.open_menu(v);
+    }
+
+    /// Cambia entre la vista compacta y la ampliada (que también sale al agrandar la ventana).
+    pub(super) fn info_toggle_big(&mut self) {
+        let [w, h] = if self.info_big() { INFO_SIZE_DEFAULT } else { info_card::SIZE_BIG };
+        self.resize_win(Kind::Info, w, h);
+        self.st.cfg.info_size = [w, h];
+        self.st.dirty_cfg = true;
+        self.mark(Kind::Info);
+    }
+
+    /// Mano sobre lo que se puede pulsar.
+    pub(super) fn info_cursor(&mut self) {
+        let Some(w) = self.win(Kind::Info) else { return };
+        let on = self.info_btn_at(w.cursor.0, w.cursor.1).is_some();
+        if on != self.info.hand {
+            w.window.set_cursor(if on { winit::window::CursorIcon::Pointer } else { winit::window::CursorIcon::Default });
+            self.info.hand = on;
+        }
     }
 
     /// «Editar etiquetas…»: el editor con la pista mostrada (no con la selección de la lista).
@@ -351,6 +413,9 @@ impl App {
         }
         if x >= lw - GRIP as f32 && y >= lh - GRIP as f32 {
             return Ctl::InfoResize;
+        }
+        if let Some(b) = self.info_btn_at(x, y) {
+            return Ctl::InfoBtn(b);
         }
         Ctl::Move
     }
@@ -380,6 +445,11 @@ impl App {
         if ctl == Ctl::InfoClose && inside {
             self.toggle_info();
         }
+        if let Ctl::InfoBtn(b) = ctl
+            && inside
+        {
+            self.info_click(b);
+        }
     }
 
     pub(super) fn draw_info(&mut self, cv: &mut Canvas) {
@@ -396,7 +466,23 @@ impl App {
             (PAL.lcd, PAL.lcd_text)
         };
         let area = self.info_content();
-        cv.fill(area.scale(z), bg);
+        self.info.card.btns.clear();
+        let bg = match self.info.dominant.filter(|_| self.st.cfg.info_tint) {
+            Some(d) => {
+                // Arriba el color de la portada y hacia abajo el fondo del skin.
+                let top = info_card::tinted(bg, fg, d);
+                cv.round_rect(area.scale(z), 0.0, top, lerp_color(top, bg, 0.75));
+                lerp_color(top, bg, 0.4)
+            }
+            None => {
+                cv.fill(area.scale(z), bg);
+                bg
+            }
+        };
+        if self.info_big() {
+            self.draw_info_card(cv, area, z, bg, fg);
+            return;
+        }
         let a = area.shrink(PAD);
         if a.w <= 0 || a.h <= 0 {
             return;
@@ -431,23 +517,32 @@ impl App {
             let tx = a.x + side + PAD;
             (tx as f32, (a.x + a.w - tx) as f32, a.y as f32 + (a.h as f32 - total) / 2.0)
         };
+        let with_pen = self.info.key.as_ref().is_some_and(|k| k.path.is_some()) && tw > 60.0;
+        let mut pen = None;
         if let Some(f) = self.font.as_mut()
             && tw > 4.0
         {
             let mut y = ty * z;
-            for (s, sz, col) in lines {
+            for (i, (s, sz, col)) in lines.into_iter().enumerate() {
                 let px = sz * z;
-                let s = f.ellipsize(&s, px, tw * z);
+                let room = if i == 0 && with_pen { 18.0 } else { 0.0 };
+                let s = f.ellipsize(&s, px, (tw - room) * z);
                 let x = if vertical { tx * z + (tw * z - f.width(&s, px)) / 2.0 } else { tx * z };
                 f.draw(cv, &s, x, y + px * (LINE - 1.2) / 2.0, px, col);
+                if i == 0 && with_pen {
+                    pen = Some((((x + f.width(&s, px)) / z) as i32 + 4, ((y + px * LINE / 2.0) / z) as i32 - 7));
+                }
                 y += px * LINE;
             }
+        }
+        if let Some((x, y)) = pen {
+            self.info_pen(cv, x, y, z, fg);
         }
         cv.set_clip(None);
     }
 
     /// Portada encajada en `cr` (px) o, sin ella, un marcador sobrio.
-    fn info_cover(&mut self, cv: &mut Canvas, cr: Rect, bg: Color, fg: Color, z: f32) {
+    pub(super) fn info_cover(&mut self, cv: &mut Canvas, cr: Rect, bg: Color, fg: Color, z: f32) {
         if cr.w <= 0 || cr.h <= 0 {
             return;
         }

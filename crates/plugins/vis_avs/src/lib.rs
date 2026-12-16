@@ -28,7 +28,10 @@
 //! Procesos huérfanos: en Windows el render va en un Job Object con
 //! `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` (si Kinamp muere, el SO cierra el handle y lo mata);
 //! en Linux, `PR_SET_PDEATHSIG = SIGKILL` (atado al hilo que lo lanza: el de la UI, que vive lo
-//! que el proceso) y además el render sale si su padre cambia (`getppid`).
+//! que el proceso) y además el render sale si su padre cambia (`getppid`); en macOS, solo esto
+//! último (lo comprueba en cada fotograma).
+//!
+//! macOS: el render usa MoltenVK como Vulkan (ver `vis_avs_render::gpu`); nada cambia aquí.
 
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -457,6 +460,11 @@ impl AvsSession {
                 });
             }
         }
+        // macOS: MoltenVK escribe su versión y la GPU por stderr en cada arranque; solo errores,
+        // salvo que se pida diagnóstico (KINAMP_TIMING) o el usuario ya lo haya configurado.
+        if cfg!(target_os = "macos") && std::env::var_os("MVK_CONFIG_LOG_LEVEL").is_none() && std::env::var_os("KINAMP_TIMING").is_none() {
+            cmd.env("MVK_CONFIG_LOG_LEVEL", "1");
+        }
         let child = cmd.spawn().map_err(|e| format!("{}: {e}", exe.display()))?;
         #[cfg(windows)]
         let job = win::Job::kill_on_close(&child).ok();
@@ -552,7 +560,7 @@ impl VisSession for AvsSession {
             if let Some(c) = r.child.as_mut() {
                 let _ = c.kill();
             }
-            self.status = VisStatus::Stopped(if hb == 0 { "el renderizador no arrancó en 10 s".into() } else { "el renderizador no responde (3 s sin latido)".into() });
+            self.status = VisStatus::Stopped(if hb == 0 { format!("el renderizador no arrancó en {} s", vis_avs_proto::START_TIMEOUT.as_secs()) } else { "el renderizador no responde (3 s sin latido)".into() });
             self.run = None;
             return self.status.clone();
         }
@@ -815,7 +823,13 @@ mod tests {
             let rate = 48000.0f32;
             let mut frame = Vec::new();
             let mut got = None;
-            let t0 = Instant::now();
+            // El tiempo de la captura cuenta desde el primer fotograma, no desde el arranque:
+            // el render tarda de décimas a varios segundos en estar listo (en macOS, MoltenVK
+            // compila los shaders a Metal). Sin fotogramas se espera lo mismo que el plugin
+            // (`START_TIMEOUT`), o hasta que el render muera.
+            let begun = Instant::now();
+            let mut t0 = begun;
+            let mut st = VisStatus::Starting;
             let mut k = 0u32;
             let mut shot = 0u32;
             let save = |name: String, fr: &kinamp_core::VisFrame, frame: &[u32]| {
@@ -827,7 +841,14 @@ mod tests {
                 }
                 std::fs::write(out.join(name), bytes).unwrap();
             };
-            while t0.elapsed() < Duration::from_millis(3500 + 400 * (shots as u64 - 1)) {
+            loop {
+                if got.is_none() {
+                    if begun.elapsed() > vis_avs_proto::START_TIMEOUT + Duration::from_secs(5) || matches!(st, VisStatus::Unavailable(_) | VisStatus::Stopped(_)) {
+                        break;
+                    }
+                } else if t0.elapsed() >= Duration::from_millis(3500 + 400 * (shots as u64 - 1)) {
+                    break;
+                }
                 if shot + 1 < shots && t0.elapsed() >= Duration::from_millis(3500 + 400 * shot as u64) {
                     if let Some(fr) = &got {
                         shot += 1;
@@ -851,15 +872,20 @@ mod tests {
                     })
                     .collect();
                 s.push_audio(&VisAudio { rate: 48000, playing: true, wave: &wave, spectrum: &spec });
-                let _ = s.status();
+                st = s.status();
                 if let Some(fr) = s.frame(0, &mut frame) {
+                    if got.is_none() {
+                        if std::env::var_os("KINAMP_TIMING").is_some() {
+                            eprintln!("fx{n}: primer fotograma a los {:.0} ms", begun.elapsed().as_secs_f64() * 1e3);
+                        }
+                        t0 = Instant::now();
+                    }
                     got = Some(fr);
                 }
                 k += 1;
                 std::thread::sleep(Duration::from_millis(33));
             }
-            let st = s.status();
-            let fr = got.unwrap_or_else(|| panic!("sin fotogramas del render: {st:?} ({})", req.plugin_dir.as_ref().unwrap().display()));
+            let fr = got.unwrap_or_else(|| panic!("fx{n}: sin fotogramas del render en {:.1} s: {st:?} ({})", begun.elapsed().as_secs_f64(), req.plugin_dir.as_ref().unwrap().display()));
             save(format!("fx{n}.bgra"), &fr, &frame);
         }
     }

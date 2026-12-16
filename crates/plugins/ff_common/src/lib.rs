@@ -1,9 +1,12 @@
 //! Backend FFmpeg por subproceso: `ffprobe` da formato y metadatos; `ffmpeg` entrega la
 //! primera pista de audio como PCM f32 little-endian a su frecuencia y canales nativos
 //! (sin remuestreo: `-f f32le -c:a pcm_f32le`). Seek = relanzar con `-ss`.
+//!
+//! Lo usan `in_net` (mms:// y rtsp://: en Linux y macOS, y en Windows con
+//! `KINAMP_NET_BACKEND=ffmpeg`) e `in_wma` en macOS (ficheros: [`FfDecoder::open_file`]).
 
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -16,8 +19,25 @@ fn tool(name: &str) -> PathBuf {
     match std::env::var_os("KINAMP_FFMPEG").map(PathBuf::from) {
         Some(ff) if name == "ffmpeg" => ff,
         Some(ff) => ff.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX)),
-        None => PathBuf::from(name),
+        None => {
+            let macos = cfg!(target_os = "macos");
+            let in_path = macos && std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()));
+            mac_fallback(name, in_path, macos, &MAC_BIN_DIRS).unwrap_or_else(|| PathBuf::from(name))
+        }
     }
+}
+
+/// Donde instalan FFmpeg Homebrew (Apple Silicon e Intel) y MacPorts.
+const MAC_BIN_DIRS: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"];
+
+/// macOS: una aplicación abierta desde Finder o el Dock no hereda el `PATH` de la terminal
+/// (solo `/usr/bin:/bin:/usr/sbin:/sbin`), así que el FFmpeg de Homebrew no se encontraría
+/// por su nombre. Si no está en el `PATH`, se busca en `dirs`. En los demás sistemas, nada.
+fn mac_fallback(name: &str, in_path: bool, macos: bool, dirs: &[&str]) -> Option<PathBuf> {
+    if !macos || in_path {
+        return None;
+    }
+    dirs.iter().map(|d| PathBuf::from(d).join(name)).find(|p| p.is_file())
 }
 
 /// Título por defecto de un stream: último segmento de la ruta o el host.
@@ -49,13 +69,15 @@ struct Probe {
     duration: Option<f64>,
     bitrate: Option<u32>,
     title: Option<String>,
+    artist: Option<String>,
+    album: Option<String>,
 }
 
 fn run_probe(url: &str) -> Result<Probe> {
     let mut cmd = Command::new(tool("ffprobe"));
     cmd.args(["-v", "error"])
         .args(transport_args(url))
-        .args(["-select_streams", "a:0", "-show_entries", "stream=sample_rate,channels,codec_name,bit_rate:format=duration,bit_rate:format_tags=title,icy-name", "-of", "default=noprint_wrappers=1", url])
+        .args(["-select_streams", "a:0", "-show_entries", "stream=sample_rate,channels,codec_name,bit_rate:format=duration,bit_rate:format_tags=title,icy-name,artist,album", "-of", "default=noprint_wrappers=1", url])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -77,7 +99,7 @@ fn run_probe(url: &str) -> Result<Probe> {
     if !out.status.success() {
         return Err(err!("ffprobe: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
-    let mut p = Probe { sample_rate: 0, channels: 0, codec: String::new(), duration: None, bitrate: None, title: None };
+    let mut p = Probe { sample_rate: 0, channels: 0, codec: String::new(), duration: None, bitrate: None, title: None, artist: None, album: None };
     for l in text.lines() {
         let Some((k, v)) = l.split_once('=') else { continue };
         let num = v.trim().parse::<f64>().ok();
@@ -88,6 +110,8 @@ fn run_probe(url: &str) -> Result<Probe> {
             "duration" => p.duration = num.filter(|d| *d > 0.0),
             "bit_rate" => p.bitrate = p.bitrate.or(num.map(|b| (b / 1000.0).round() as u32)),
             "TAG:title" | "TAG:icy-name" if !v.trim().is_empty() => p.title = Some(v.trim().to_string()),
+            "TAG:artist" if !v.trim().is_empty() => p.artist = Some(v.trim().to_string()),
+            "TAG:album" if !v.trim().is_empty() => p.album = Some(v.trim().to_string()),
             _ => {}
         }
     }
@@ -157,6 +181,29 @@ impl FfDecoder {
         Err(last)
     }
 
+    /// Fichero local (WMA en macOS): como [`Self::open`], más artista y álbum de las etiquetas;
+    /// sin título, el nombre del fichero. La ruta se pasa absoluta para que FFmpeg no tome un
+    /// nombre con «:» por un protocolo ni uno que empiece por «-» por una opción.
+    pub fn open_file(path: &Path) -> Result<FfDecoder> {
+        let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        let url = abs.to_string_lossy().into_owned();
+        let p = run_probe(&url)?;
+        let (child, out, err) = spawn(&url, 0.0)?;
+        let info = TrackInfo {
+            title: p.title.or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned())),
+            artist: p.artist,
+            album: p.album,
+            duration: p.duration,
+            sample_rate: p.sample_rate,
+            channels: p.channels,
+            bitrate_kbps: p.bitrate,
+            codec: p.codec,
+            ..Default::default()
+        };
+        let spec = StreamSpec { sample_rate: p.sample_rate, channels: p.channels };
+        Ok(FfDecoder { url, child, out, err, info, spec, pending: Vec::new(), frames: 0 })
+    }
+
     fn stop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
@@ -212,5 +259,24 @@ impl Decoder for FfDecoder {
 impl Drop for FfDecoder {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn homebrew_fallback_only_on_macos_and_outside_path() {
+        let dir = std::env::temp_dir().join(format!("kinamp-ffbin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ffmpeg"), b"").unwrap();
+        let d = dir.to_str().unwrap();
+        let dirs = ["/no/existe", d];
+        assert_eq!(mac_fallback("ffmpeg", false, true, &dirs), Some(dir.join("ffmpeg")));
+        assert_eq!(mac_fallback("ffprobe", false, true, &dirs), None, "no instalado ahí");
+        assert_eq!(mac_fallback("ffmpeg", true, true, &dirs), None, "el del PATH manda");
+        assert_eq!(mac_fallback("ffmpeg", false, false, &dirs), None, "solo macOS");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
