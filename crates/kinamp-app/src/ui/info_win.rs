@@ -30,14 +30,14 @@ use super::menu::MenuItem;
 use super::{Action, App, Ctl, Kind};
 use crate::config::{INFO_SIZE_BIG, INFO_SIZE_DEFAULT, INFO_SIZE_MIN};
 use crate::defskin::PAL;
-use crate::gfx::{Canvas, Color, Rect, lerp_color, with_alpha};
+use crate::gfx::{Canvas, Color, Rect, lerp_color};
 use crate::i18n::tr;
 
 /// Marco nativo (skin sin `gen.bmp`): barra de título y borde (unidades).
 const NT_TOP: i32 = 14;
 const NT_EDGE: i32 = 3;
 /// Esquina de redimensionado (unidades).
-const GRIP: i32 = 10;
+use super::genwin::GRIP;
 /// Margen interior del contenido (unidades).
 pub(super) const PAD: i32 = 5;
 /// Tope del fichero de portada de la carpeta (bytes).
@@ -81,6 +81,8 @@ pub struct InfoUi {
     cover: Option<Arc<[u8]>>,
     /// Portada decodificada (≤ `SRC_MAX` px de lado).
     pub(super) src: Option<image::RgbaImage>,
+    /// La portada es de la pista (fichero o carpeta), no de una ficha guardada: no se cambia.
+    pub(super) own_cover: bool,
     /// Miniatura para el lado actual en px (y ese lado).
     thumb: Option<(Img, u32)>,
     /// Última carpeta mirada y su portada.
@@ -89,6 +91,40 @@ pub struct InfoUi {
     hand: u8,
     /// Última pista sin sonar cuya portada incrustada se leyó del fichero.
     embedded: Option<(PathBuf, Option<Arc<[u8]>>)>,
+}
+
+/// Emisora en directo (y no una pista de un servicio).
+pub(super) fn is_live(p: &Path, i: &TrackInfo) -> bool {
+    kinamp_core::is_url(p) && i.duration.is_none() && info_card::service(p).is_none()
+}
+
+/// Nombres que se muestran de una pista y por lo que se pregunta (clave de su ficha guardada).
+/// En un directo sin canción anunciada, `ask.title` va vacío.
+pub(super) struct Named {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub ask: crate::musicbrainz::Ask,
+}
+
+pub(super) fn naming(path: &Path, i: &TrackInfo, live: bool, live_title: Option<&str>) -> Named {
+    let (title, artist, album) = if live {
+        let station = nonempty(&i.title).or(nonempty(&i.album)).unwrap_or_else(|| host_of(path));
+        let (song, artist) = live_title.map(super::toast::split_live).unwrap_or_default();
+        if song.is_empty() { (station, String::new(), tr("En directo").to_string()) } else { (song, artist, station) }
+    } else {
+        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        (nonempty(&i.title).unwrap_or(stem), nonempty(&i.artist).or(nonempty(&i.album_artist)).unwrap_or_default(), nonempty(&i.album).unwrap_or_default())
+    };
+    let song = !live || live_title.is_some_and(|t| !t.trim().is_empty());
+    let ask = crate::musicbrainz::Ask {
+        isrc: nonempty(&i.isrc).unwrap_or_default(),
+        title: if song { title.clone() } else { String::new() },
+        artist: artist.clone(),
+        album: if live { String::new() } else { album.clone() },
+        duration: i.duration,
+    };
+    Named { title, artist, album, ask }
 }
 
 pub(super) fn nonempty(s: &Option<String>) -> Option<String> {
@@ -267,21 +303,16 @@ impl App {
             Some((p, i, _)) => {
                 let def = TrackInfo::default();
                 let i = i.as_ref().unwrap_or(&def);
-                let live_title = self.st.live_title.as_ref().filter(|(lp, _)| lp == p).map(|(_, t)| t.clone());
                 Key {
                     path: Some(p.clone()),
                     title: i.title.clone(),
                     artist: i.artist.clone(),
                     album_artist: i.album_artist.clone(),
                     album: i.album.clone(),
-                    live: kinamp_core::is_url(p) && i.duration.is_none() && info_card::service(p).is_none(),
+                    live: is_live(p, i),
                     cover: i.cover.as_ref().map(|c| (c.data.as_ptr() as usize, c.data.len())),
                     more: (i.duration.map(|d| d as u32), i.date.clone()),
-                    // La emisora no separa artista y título, pero se identificó la canción.
-                    live_title: match &live_title {
-                        Some(t) if !super::toast::split_live(t).1.is_empty() => live_title,
-                        _ => self.identified.as_ref().and_then(|h| h.song(p, live_title.as_deref())).or(live_title),
-                    },
+                    live_title: self.live_song(p),
                 }
             }
         };
@@ -298,6 +329,15 @@ impl App {
         self.mark(Kind::Info);
     }
 
+    /// Canción que anuncia la emisora `p`. Si no separa artista y título, la identificada.
+    pub(super) fn live_song(&self, p: &Path) -> Option<String> {
+        let t = self.st.live_title.as_ref().filter(|(lp, _)| lp == p).map(|(_, t)| t.clone());
+        match &t {
+            Some(s) if !super::toast::split_live(s).1.is_empty() => t,
+            _ => self.identified.as_ref().and_then(|h| h.song(p, t.as_deref())).or(t),
+        }
+    }
+
     fn info_update(&mut self, now: Option<(PathBuf, Option<TrackInfo>, bool)>, key: &Key) {
         let Some((path, info, engine)) = now else {
             self.info.title.clear();
@@ -308,28 +348,10 @@ impl App {
         };
         let i = info.unwrap_or_default();
         let url = kinamp_core::is_url(&path);
-        let (title, artist, album) = if key.live {
-            let station = nonempty(&i.title).or(nonempty(&i.album)).unwrap_or_else(|| host_of(&path));
-            let (song, artist) = key.live_title.as_deref().map(super::toast::split_live).unwrap_or_default();
-            if song.is_empty() { (station, String::new(), tr("En directo").to_string()) } else { (song, artist, station) }
-        } else {
-            let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            (
-                nonempty(&i.title).unwrap_or(stem),
-                nonempty(&i.artist).or(nonempty(&i.album_artist)).unwrap_or_default(),
-                nonempty(&i.album).unwrap_or_default(),
-            )
-        };
+        let Named { title, artist, album, ask } = naming(&path, &i, key.live, key.live_title.as_deref());
         let c = &mut self.info.card;
-        let song = !key.live || key.live_title.as_deref().is_some_and(|t| !t.trim().is_empty());
-        c.station = key.live.then(|| if song { album.clone() } else { title.clone() });
-        c.ask = crate::musicbrainz::Ask {
-            isrc: nonempty(&i.isrc).unwrap_or_default(),
-            title: if song { title.clone() } else { String::new() },
-            artist: artist.clone(),
-            album: if key.live { String::new() } else { album.clone() },
-            duration: i.duration,
-        };
+        c.station = key.live.then(|| if ask.title.is_empty() { title.clone() } else { album.clone() });
+        c.ask = ask;
         c.info = TrackInfo { cover: None, ..i.clone() };
         (self.info.title, self.info.artist, self.info.album) = (title, artist, album);
         let saved = self.info_cached_card();
@@ -343,7 +365,9 @@ impl App {
                 emb.or_else(|| self.info_folder(&path))
             }
         };
-        self.info_set_cover(cover.or(saved));
+        // En la radio, la portada de la canción antes que el logotipo de la emisora.
+        self.info.own_cover = cover.is_some() && !key.live;
+        self.info_set_cover(if key.live { saved.or(cover) } else { cover.or(saved) });
     }
 
     /// Cambia la portada; la misma imagen (otra pista del álbum) no se vuelve a decodificar.
@@ -373,7 +397,7 @@ impl App {
         c
     }
 
-    fn info_folder(&mut self, path: &Path) -> Option<Arc<[u8]>> {
+    pub(super) fn info_folder(&mut self, path: &Path) -> Option<Arc<[u8]>> {
         let dir = path.parent()?.to_path_buf();
         if let Some((d, c)) = &self.info.folder
             && *d == dir
@@ -442,7 +466,7 @@ impl App {
     pub(super) fn info_hit(&self, x: f32, y: f32) -> Ctl {
         let Some(w) = self.win(Kind::Info) else { return Ctl::None };
         let (lw, lh) = (w.lw as f32, w.lh as f32);
-        if x >= lw - 14.0 && y < 14.0 {
+        if x >= lw - super::genwin::CLOSE_W as f32 && y < 18.0 {
             return Ctl::InfoClose;
         }
         if x >= lw - GRIP as f32 && y >= lh - GRIP as f32 {
@@ -468,8 +492,7 @@ impl App {
             return;
         }
         let (_, _, ox, oy) = self.press_vals();
-        let lw = ((x + ox as f32).round() as i32).max(INFO_SIZE_MIN[0]);
-        let lh = ((y + oy as f32).round() as i32).max(INFO_SIZE_MIN[1]);
+        let (lw, lh) = self.snap_size(Kind::Info, x + ox as f32, y + oy as f32, INFO_SIZE_MIN);
         self.resize_win(Kind::Info, lw, lh);
         self.st.cfg.info_size = [lw, lh];
         self.st.dirty_cfg = true;
@@ -515,11 +538,7 @@ impl App {
         };
         // Esquina para agrandar.
         let grip = if self.gen_src.is_some() { self.gen_style().win_fg } else { fg };
-        for i in 1..=3 {
-            let d = (i as f32 * 3.0 + 1.5) * z;
-            let (x1, y1) = (lw as f32 * z - 2.0 * z, lh as f32 * z - 2.0 * z);
-            cv.line(x1 - d, y1, x1, y1 - d, with_alpha(grip, 190));
-        }
+        super::genwin::draw_grip(cv, z, grip);
         if self.info_big() {
             self.draw_info_card(cv, area, z, bg, fg);
             return;

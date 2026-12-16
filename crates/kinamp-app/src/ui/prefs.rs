@@ -13,7 +13,7 @@ use crate::gfx::{Canvas, Color, Rect, lerp_color, with_alpha};
 use crate::i18n::{n_, tr};
 use crate::trf;
 
-pub const PREFS_SIZE: (i32, i32) = (640, 440);
+pub const PREFS_SIZE: (i32, i32) = (690, 490);
 /// Filas visibles de las listas de plugins (el resto con la rueda).
 const LIST_ROWS: usize = 8;
 /// Filas visibles de la lista de skins.
@@ -29,7 +29,7 @@ const FONT: f32 = 14.0;
 const XFADE: [f64; 11] = [0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0];
 
 /// Páginas, por su número interno (el que usan `Action::Prefs` y `KINAMP_DEBUG_PREFS`).
-pub(super) const PAGES: [&str; 9] = [
+pub(super) const PAGES: [&str; 10] = [
     n_("General"),
     n_("Plugins de entrada"),
     n_("Plugins de salida"),
@@ -39,30 +39,36 @@ pub(super) const PAGES: [&str; 9] = [
     n_("Skins"),
     n_("Visualización"),
     n_("Miscelánea"),
+    n_("Volumen"),
 ];
-/// Orden en que se muestran (navegación y menú): del uso diario a lo avanzado.
-pub(super) const NAV_ORDER: [u8; 9] = [0, 5, 3, 1, 2, 4, 7, 6, 8];
+/// Orden en que se muestran (navegación y menú): uso diario, sonido, plugins y aspecto.
+pub(super) const NAV_ORDER: [u8; 10] = [0, 5, 3, 9, 4, 1, 2, 7, 6, 8];
 
-/// Texto del selector de idioma para el valor guardado en la configuración.
-fn language_label(code: &str) -> String {
+/// Opciones del selector de idioma, en el orden de `step_language`, y cuál es la guardada.
+fn language_options(code: &str) -> (Vec<String>, usize) {
     let langs = crate::i18n::available();
-    match langs.iter().find(|l| l.code == code) {
-        Some(l) => l.name.clone(),
-        None => {
-            let eff = crate::i18n::current();
-            let name = langs.iter().find(|l| l.code == eff).map(|l| l.name.clone()).unwrap_or(eff);
-            trf!("Automático ({})", name)
-        }
-    }
+    let cur = langs.iter().position(|l| l.code == code).map_or(0, |i| i + 1);
+    let auto = if cur == 0 {
+        let eff = crate::i18n::current();
+        let name = langs.iter().find(|l| l.code == eff).map(|l| l.name.clone()).unwrap_or(eff);
+        trf!("Automático ({})", name)
+    } else {
+        tr("Automático").to_string()
+    };
+    (std::iter::once(auto).chain(langs.into_iter().map(|l| l.name)).collect(), cur)
 }
 
 /// Preamp/fallback de ReplayGain ofrecidos (dB).
+/// Opacidad del texto de una opción que depende de otra apagada.
+const OFF_ALPHA: u8 = 95;
 const RG_DB: [f64; 13] = [-12.0, -9.0, -6.0, -4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0, 6.0];
 
 /// Regiones activas (se recalculan en cada dibujo; coordenadas en unidades).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Hit {
     Close,
+    /// Desplegable: opciones con lo que hace cada una, y la actual.
+    Select(Vec<(String, Hit)>, usize),
     /// «Acerca de»: enlace al repositorio.
     AboutRepo,
     Nav(u8),
@@ -74,6 +80,8 @@ pub enum Hit {
     TimeRem,
     ShowEq,
     ShowPl,
+    ShowInfo,
+    ShowRadio,
     OpenCfgDir,
     DebugLog,
     OpenLogs,
@@ -88,6 +96,8 @@ pub enum Hit {
     FxDown(usize),
     FxPrev(usize),
     FxNext(usize),
+    /// Ajuste del efecto: avanza tantas opciones.
+    FxStep(usize, i32),
     FxHelp(usize),
     /// Clave secreta de un módulo: pegar del portapapeles / borrar.
     FxPaste(usize),
@@ -98,6 +108,16 @@ pub enum Hit {
     Loud,
     LoudDb(i8),
     LoudFollow,
+    /// Corrección de auriculares: buscar, elegir resultado y leer un fichero.
+    AeqSearch,
+    AeqPick(usize),
+    AeqFile,
+    /// Limitador final y su techo (±0,1 dB).
+    FxLimiter,
+    FxCeil(i32),
+    /// Salida: canales (automático/estéreo) y dither.
+    OutChans,
+    OutDither(i32),
     Skin(usize),
     Smooth,
     /// Tinte: panel tono × saturación, barra de brillo (arrastrables) y restablecer.
@@ -112,10 +132,13 @@ pub enum Hit {
     SysReg,
     SysDefaults,
     Tray,
+    TrayMin,
     XfNext,
     RgMode(i8),
+    LevPreset(i8),
+    /// Valor personalizado del modo continuo: (cuál, ± un paso).
+    LevSet(usize, i8),
     RgPre(i8),
-    RgFb(i8),
     RgClip,
     RgScan,
     XfCurve,
@@ -141,6 +164,7 @@ pub enum Hit {
     // Diálogo de plugin
     SetPrev(usize),
     SetNext(usize),
+    SetStep(usize, i32),
     SetToggle(usize),
     SetBrowse(usize),
     SetClear(usize),
@@ -158,6 +182,10 @@ pub enum Hit {
     /// Menú de presets de EQ desde el editor paramétrico.
     BPresets,
     // Ventanas genéricas
+    /// Pedir datos y portada al cambiar de canción, y a qué servicio.
+    AutoInfo,
+    AutoFrom(i8),
+    LyricsOnline,
     /// Campo de texto (índice en su ventana).
     Field(u8),
     // Radio
@@ -207,6 +235,8 @@ pub struct PrefsUi {
     pub scroll: [usize; 4],
     /// Plugin misceláneo seleccionado.
     pub misc_sel: usize,
+    /// Lo que se dibuja ahora depende de una opción apagada: se ve atenuado y no responde.
+    pub off: bool,
     /// Al mostrar la página de skins, desplazar la lista hasta la skin activa.
     pub skin_reveal: bool,
     /// Plugin del diálogo abierto: (salida?, índice).
@@ -366,8 +396,8 @@ impl App {
         match (pid, key) {
             ("in_mid", "soundfont") => c.soundfont.as_ref().map(|p| p.display().to_string()).unwrap_or_default(),
             ("in_mid", "synth_rate") => c.synth_rate.to_string(),
-            ("out_cpal", "device") => c.device.clone().unwrap_or_else(|| "(por defecto del sistema)".into()),
-            ("out_cpal", "buffer_ms") => c.buffer_ms.to_string(),
+            (crate::config::DEVICE_OUTPUT, "device") => c.device.clone().unwrap_or_else(|| "(por defecto del sistema)".into()),
+            (crate::config::DEVICE_OUTPUT, "buffer_ms") => c.buffer_ms.to_string(),
             ("out_disk", "format") => disk_label(c.disk_format).into(),
             ("out_disk", "dir") => c.disk_dir.display().to_string(),
             _ => c.plugin_settings.get(pid).and_then(|m| m.get(key)).cloned().unwrap_or_else(|| self.setting_default(pid, key)),
@@ -450,13 +480,13 @@ impl App {
                 };
                 st.engine.send(Command::SetInputConfig(ic));
             }
-            ("out_cpal", "device") => {
+            (crate::config::DEVICE_OUTPUT, "device") => {
                 st.cfg.device = (!v.starts_with('(')).then_some(v);
-                if st.cfg.output == "out_cpal" {
-                    st.engine.send(Command::SetOutput { plugin: "out_cpal".into(), device: st.cfg.device.clone() });
+                if st.cfg.output == pid {
+                    st.engine.send(Command::SetOutput { plugin: pid.into(), device: st.cfg.device.clone() });
                 }
             }
-            ("out_cpal", "buffer_ms") => {
+            (crate::config::DEVICE_OUTPUT, "buffer_ms") => {
                 if let Ok(b) = v.parse() {
                     st.cfg.buffer_ms = b;
                 }
@@ -482,6 +512,10 @@ impl App {
                     p.configure(key, &v);
                 } else if let Some(p) = st.reg.outputs.iter().find(|p| p.id() == pid) {
                     p.configure(key, &v);
+                    // WASAPI compartido ↔ exclusivo: se reabre al momento.
+                    if key == "mode" && st.cfg.output == pid {
+                        st.engine.send(Command::SetOutput { plugin: pid.into(), device: st.cfg.device_for(pid) });
+                    }
                 } else if let Some(p) = st.reg.vis.iter().find(|p| p.id() == pid) {
                     // Visualización: el plugin lo aplica en vivo a la sesión abierta.
                     p.configure(key, &v);
@@ -557,7 +591,24 @@ impl App {
         if !inside {
             return;
         }
-        let Some((_, _, h)) = self.prefs.hits.get(i as usize).cloned() else { return };
+        let Some((_, r, h)) = self.prefs.hits.get(i as usize).cloned() else { return };
+        if let Hit::Select(opts, cur) = h {
+            self.open_select(k, r, opts, cur);
+            return;
+        }
+        self.hit_do(k, h);
+    }
+
+    /// Lista de un desplegable, pegada a la esquina inferior izquierda de su campo.
+    fn open_select(&mut self, k: Kind, r: Rect, opts: Vec<(String, Hit)>, cur: usize) {
+        let Some(w) = self.win(k) else { return };
+        self.last_screen = (w.pos.0 + (r.x as f32 * w.zs) as i32, w.pos.1 + ((r.y + r.h) as f32 * w.zs) as i32);
+        let items = opts.into_iter().enumerate().map(|(i, (t, h))| super::MenuItem::check(&t, i == cur, super::Action::Pick(k, (i != cur).then_some(h)))).collect();
+        self.open_menu(items);
+    }
+
+    /// Ejecuta la acción de una región (pulsada, o elegida en un desplegable).
+    pub(super) fn hit_do(&mut self, k: Kind, h: Hit) {
         if matches!(k, Kind::Radio | Kind::TagEd | Kind::About) {
             match h {
                 Hit::Field(id) => {
@@ -570,7 +621,7 @@ impl App {
                     self.mark(k);
                 }
                 Hit::Close if k == Kind::TagEd => self.tags_hit(Hit::TClose),
-                Hit::Close => self.close_win(k),
+                Hit::Close => self.user_close(k),
                 Hit::AboutRepo => super::open_path(std::path::Path::new(super::about::REPO)),
                 _ if k == Kind::About => {}
                 h => {
@@ -581,11 +632,12 @@ impl App {
             return;
         }
         // Clic fuera del campo de texto del diálogo: suelta el foco (lo escrito ya está guardado).
-        if k == Kind::PlugDlg && !matches!(h, Hit::Field(_)) && self.focus.is_some_and(|(fk, _)| fk == Kind::PlugDlg) {
+        if matches!(k, Kind::PlugDlg | Kind::Prefs) && !matches!(h, Hit::Field(_)) && self.focus.is_some_and(|(fk, _)| fk == k) {
             self.focus = None;
         }
         match h {
             Hit::Close => self.close_win(k),
+            Hit::Select(..) => {}
 
             Hit::Nav(p) => {
                 if self.prefs.page != p {
@@ -629,6 +681,10 @@ impl App {
                     self.st.msg(tr("ELIGE EL REPRODUCTOR EN LA CONFIGURACIÓN DEL ESCRITORIO"));
                 }
             }
+            Hit::TrayMin => {
+                self.st.cfg.tray_on_minimize = !self.st.cfg.tray_on_minimize;
+                self.st.dirty_cfg = true;
+            }
             Hit::Tray => {
                 self.st.cfg.close_to_tray = !self.st.cfg.close_to_tray;
                 self.st.dirty_cfg = true;
@@ -644,7 +700,21 @@ impl App {
             }
             Hit::ShowEq => self.act(Action::ToggleEq),
             Hit::ShowPl => self.act(Action::TogglePl),
-            Hit::FxSel(_) | Hit::FxToggle(_) | Hit::FxUp(_) | Hit::FxDown(_) | Hit::FxPrev(_) | Hit::FxNext(_) | Hit::FxHelp(_) | Hit::FxPaste(_) | Hit::FxClear(_) | Hit::FxReset => {
+            Hit::ShowInfo => self.act(Action::ToggleInfo),
+            Hit::ShowRadio if self.win(Kind::Radio).is_some() => self.user_close(Kind::Radio),
+            Hit::ShowRadio => self.act(Action::Radio),
+            Hit::AeqSearch | Hit::AeqPick(_) | Hit::AeqFile => {
+                self.focus = None;
+                self.autoeq_hit(&h);
+                return;
+            }
+            Hit::Field(id) if k == Kind::Prefs => {
+                let f = &mut self.autoeq.field;
+                f.caret = f.text.len();
+                f.all = !f.text.is_empty();
+                self.focus = Some((k, id));
+            }
+            Hit::FxLimiter | Hit::FxCeil(_) | Hit::FxSel(_) | Hit::FxToggle(_) | Hit::FxUp(_) | Hit::FxDown(_) | Hit::FxPrev(_) | Hit::FxNext(_) | Hit::FxStep(..) | Hit::FxHelp(_) | Hit::FxPaste(_) | Hit::FxClear(_) | Hit::FxReset => {
                 self.fx_hit(&h);
                 return;
             }
@@ -712,12 +782,33 @@ impl App {
                 self.st.cfg.crossfade = XFADE[(cur + d).clamp(0, XFADE.len() as i32 - 1) as usize];
                 self.st.send_crossfade();
             }
+            Hit::OutChans => {
+                self.st.cfg.out_stereo = !self.st.cfg.out_stereo;
+                self.st.out_apply();
+            }
+            Hit::OutDither(d) => {
+                self.st.cfg.out_dither = (self.st.cfg.out_dither as i32 + d).rem_euclid(3) as u8;
+                self.st.out_apply();
+            }
             Hit::RgMode(d) => {
-                self.st.cfg.rg_mode = (self.st.cfg.rg_mode as i8 + d).rem_euclid(3) as u8;
+                // El modo continuo necesita el plugin de efectos.
+                let n = if self.fx_base() == 1 { 4 } else { 3 };
+                self.st.cfg.rg_mode = (self.st.cfg.rg_mode as i8 + d).rem_euclid(n) as u8;
                 self.st.send_rg();
             }
-            Hit::RgPre(d) | Hit::RgFb(d) => {
-                let v = if matches!(h, Hit::RgPre(_)) { &mut self.st.cfg.rg_preamp } else { &mut self.st.cfg.rg_fallback };
+            Hit::LevPreset(d) => {
+                self.st.cfg.level_preset = (self.st.cfg.level_preset as i8 + d).rem_euclid(4) as u8;
+                self.st.send_rg();
+            }
+            Hit::LevSet(i, d) => {
+                let (lo, hi, step) = [(0.0, 24.0, 1.0), (1.0, 30.0, 1.0), (0.0, 1.0, 0.05)][i];
+                let v = &mut self.st.cfg.level_user[i];
+                *v = ((*v / step).round() + d as f64) * step;
+                *v = ((*v * 100.0).round() / 100.0).clamp(lo, hi);
+                self.st.send_rg();
+            }
+            Hit::RgPre(d) => {
+                let v = &mut self.st.cfg.rg_preamp;
                 let i = RG_DB.iter().position(|x| x == v).unwrap_or(7) as i32;
                 *v = RG_DB[(i + d as i32).clamp(0, RG_DB.len() as i32 - 1) as usize];
                 self.st.send_rg();
@@ -738,6 +829,19 @@ impl App {
                 self.st.cfg.show_bpm = !self.st.cfg.show_bpm;
                 self.mark(Kind::Main);
             }
+            Hit::AutoInfo => {
+                self.st.cfg.auto_info = !self.st.cfg.auto_info;
+                self.st.dirty_cfg = true;
+                self.auto.again();
+            }
+            Hit::AutoFrom(d) => {
+                let s = &super::info_card::SOURCES;
+                let i = (self.auto_source() as i32 + d as i32).rem_euclid(s.len() as i32);
+                self.st.cfg.auto_info_from = s[i as usize].0.into();
+                self.st.dirty_cfg = true;
+                self.auto.again();
+            }
+            Hit::LyricsOnline => self.vis_act(super::vis_win::VisAct::LyricsOnline),
             Hit::ToastOn => {
                 self.st.cfg.toast = !self.st.cfg.toast;
                 self.st.dirty_cfg = true;
@@ -758,7 +862,7 @@ impl App {
                 (self.st.cfg.toast, self.st.cfg.toast_secs, self.st.cfg.toast_corner) = (on, secs, corner);
                 self.st.dirty_cfg = true;
             }
-            Hit::SetPrev(j) | Hit::SetNext(j) | Hit::SetToggle(j) | Hit::SetBrowse(j) | Hit::SetClear(j) => self.dlg_edit(&h, j),
+            Hit::SetPrev(j) | Hit::SetNext(j) | Hit::SetStep(j, _) | Hit::SetToggle(j) | Hit::SetBrowse(j) | Hit::SetClear(j) => self.dlg_edit(&h, j),
             Hit::MiscToggle(i) => {
                 if let Some(id) = self.st.reg.misc.get(i).map(|p| p.id()) {
                     let on = !self.st.reg.is_enabled(id);
@@ -888,9 +992,8 @@ impl App {
         let cur = self.get_setting(pid, d.key);
         let v = match (&d.kind, h) {
             (SettingKind::Bool, _) => (cur != "true").to_string(),
-            (SettingKind::Choice(opts), Hit::SetPrev(_) | Hit::SetNext(_)) => {
+            (SettingKind::Choice(opts), Hit::SetStep(_, dlt)) if !opts.is_empty() => {
                 let k = opts.iter().position(|o| *o == cur).unwrap_or(0) as i32;
-                let dlt = if matches!(h, Hit::SetNext(_)) { 1 } else { -1 };
                 opts[(k + dlt).rem_euclid(opts.len() as i32) as usize].clone()
             }
             (SettingKind::Int { min, max, step, .. }, Hit::SetPrev(_) | Hit::SetNext(_)) => {
@@ -949,6 +1052,8 @@ impl App {
 
 
     pub(super) fn push_hit(&mut self, k: Kind, r: Rect, h: Hit) {
+        // Atenuado: región vacía (no responde, pero cuenta para medir el alto de la página).
+        let r = if self.prefs.off { Rect::new(r.x, r.y, 0, r.h) } else { r };
         self.prefs.hits.push((k, r, h));
     }
 
@@ -956,6 +1061,7 @@ impl App {
         let z = self.win(Kind::Prefs).map(|w| w.zs).unwrap_or(1.0);
         self.prefs.hits.retain(|h| h.0 != Kind::Prefs);
         self.prefs.list_area = None;
+        self.prefs.off = false;
         let p = pal();
         let (w, h) = (self.prefs_w(), self.prefs_content_h());
         // Borde inferior visible (si la ventana se ha acortado y se desplaza): mensajes y ayudas.
@@ -988,8 +1094,8 @@ impl App {
                 let lt = tr("Idioma");
                 let ltw = self.text_w(lt, z, FONT);
                 self.label(cv, lt, lx - ltw - 10, ly, 26, z, p.fg);
-                let cur = language_label(&self.st.cfg.language);
-                self.stepper(cv, Kind::Prefs, lx, ly, lw, &cur, z, Hit::Lang(-1), Hit::Lang(1));
+                let (langs, cur) = language_options(&self.st.cfg.language);
+                self.select(cv, Kind::Prefs, lx, ly, lw, langs, cur, z, |d| Hit::Lang(d as i8));
                 tips.push((
                     Rect::new(lx, ly, lw, 26),
                     tr("Idioma de la interfaz. Automático: el del sistema (español si el sistema está en español; si no, inglés o el paquete lang/<código>.toml que coincida). Se aplica al momento; los títulos de las ventanas abiertas cambian al reabrirlas.").into(),
@@ -997,18 +1103,24 @@ impl App {
                 // Ventanas.
                 self.label(cv, tr("Ventanas"), x0, y, 24, z, p.fg);
                 y += 28;
-                let items: [(&str, bool, Hit); 4] = [
+                let items: [(&str, bool, Hit); 5] = [
                     (tr("Mostrar ecualizador"), self.st.cfg.show_eq, Hit::ShowEq),
                     (tr("Mostrar playlist"), self.st.cfg.show_playlist, Hit::ShowPl),
+                    (tr("Mostrar información de lo que suena"), self.st.cfg.info_show, Hit::ShowInfo),
+                    (tr("Mostrar RadioCast"), self.st.cfg.radio_show, Hit::ShowRadio),
                     (tr("Mostrar tiempo restante"), self.st.cfg.time_remaining, Hit::TimeRem),
-                    (if cfg!(windows) { tr("Cerrar a la bandeja del sistema (salir desde los menús)") } else { tr("Cerrar a la bandeja (solo Windows)") }, self.st.cfg.close_to_tray, Hit::Tray),
                 ];
                 for (t, on, hh) in items {
                     self.checkbox(cv, x0, y, t, on, z, hh);
                     y += ROW_H;
                 }
-                // Aviso de cambio de pista.
-                y = self.draw_toast_prefs(cv, x0, y + 6, cw, z, &mut tips);
+                // La bandeja solo existe en Windows.
+                self.prefs.off = !cfg!(windows);
+                self.checkbox(cv, x0, y, tr("Minimizar a la bandeja (junto al reloj)"), self.st.cfg.tray_on_minimize, z, Hit::TrayMin);
+                y += ROW_H;
+                self.checkbox(cv, x0, y, tr("Cerrar a la bandeja (para salir, use los menús)"), self.st.cfg.close_to_tray, z, Hit::Tray);
+                y += ROW_H;
+                self.prefs.off = false;
                 // Sistema: integración, carpetas y registro.
                 y += 8;
                 self.label(cv, tr("Sistema"), x0, y, 24, z, p.fg);
@@ -1109,9 +1221,26 @@ impl App {
                     (!pl.settings().is_empty(), tr(pl.description()), pl.id())
                 };
                 self.button(cv, Kind::Prefs, Rect::new(x0, y, 130, 28), tr("Configurar…"), z, has, Hit::Configure);
-                self.label_sz(cv, id, x0 + 146, y, 28, z, p.dim, 12.0);
                 y += 40;
                 self.wrap(cv, desc, x0, y, cw, z, p.dim);
+                if out {
+                    y += 18 * self.wrap_lines(desc, cw, 12.0).len() as i32 + 30;
+                    self.label(cv, tr("Formato de salida"), x0, y, 24, z, p.fg);
+                    y += 30;
+                    self.label_sz(cv, tr("Canales"), x0, y, 28, z, p.fg, 13.0);
+                    let t = [tr("Automático"), tr("Estéreo")].map(String::from).to_vec();
+                    self.select(cv, Kind::Prefs, x0 + 110, y, 180, t, self.st.cfg.out_stereo as usize, z, |_| Hit::OutChans);
+                    y += 34;
+                    self.label_sz(cv, tr("Dither"), x0, y, 28, z, p.fg, 13.0);
+                    let t = [tr("Automático"), tr("Siempre"), tr("Nunca")].map(String::from).to_vec();
+                    self.select(cv, Kind::Prefs, x0 + 110, y, 180, t, self.st.cfg.out_dither.min(2) as usize, z, |d| Hit::OutDither(d as _));
+                    y += 36;
+                    let t = tr("Canales: en automático suenan los del fichero si el dispositivo los admite; en estéreo se mezcla todo a dos. Dither: ruido mínimo que evita la distorsión al reducir bits; en automático, solo cuando hace falta.");
+                    self.wrap(cv, t, x0, y, cw, z, p.dim);
+                    // Región vacía: la página mide su alto por las regiones activas.
+                    let h = 18 * self.wrap_lines(t, cw, 12.0).len() as i32;
+                    self.push_hit(Kind::Prefs, Rect::new(x0, y, 0, h), Hit::OutChans);
+                }
             }
             3 => {
                 let eq = self.st.cfg.eq.clone();
@@ -1125,37 +1254,39 @@ impl App {
                 y += 44;
                 self.label(cv, tr("Loudness (contornos de igual sonoridad ISO 226:2003)"), x0, y, 24, z, p.fg);
                 y += 28;
+                self.prefs.off = !eq.enabled;
                 self.checkbox(cv, x0, y, tr("Compensar graves y agudos a bajo volumen"), eq.loudness, z, Hit::Loud);
                 y += ROW_H + 4;
                 let fol = self.st.cfg.loudness_follow;
                 let dl = trf!("Escucha {:.0} dB por debajo de 80 phon", eq.loudness_db);
-                if fol {
-                    self.label_sz(cv, &dl, x0, y, 26, z, p.dim, 12.5);
-                } else {
-                    self.stepper(cv, Kind::Prefs, x0, y, 300, &dl, z, Hit::LoudDb(-1), Hit::LoudDb(1));
-                }
+                let off = !(eq.enabled && eq.loudness);
+                // Siguiendo el volumen, la cifra cambia sola: se ve, pero no se toca.
+                self.prefs.off = off || fol;
+                self.stepper(cv, Kind::Prefs, x0, y, 300, &dl, z, Hit::LoudDb(-1), Hit::LoudDb(1));
+                self.prefs.off = off;
                 self.checkbox(cv, x0 + 316, y - 2, tr("Seguir el volumen"), fol, z, Hit::LoudFollow);
+                self.prefs.off = false;
                 y += 34;
                 self.wrap(cv, tr("Apagado por defecto (fidelidad). Funciona con el EQ activado; a 0 dB no cambia nada."), x0, y, cw, z, p.dim);
+                y += 46;
+                self.draw_autoeq(cv, x0, y, cw, z);
             }
-            4 => self.draw_fx_page(cv, x0, y, cw, z),
-            7 => self.draw_vis_prefs(cv, x0, y, cw, z, &mut tips),
-            8 => self.draw_misc_prefs(cv, x0, y, cw, z, &mut tips),
-            5 => {
-                self.label(cv, tr("Transición entre pistas"), x0, y, 24, z, p.fg);
-                y += 30;
-                let xf = self.st.cfg.crossfade;
-                let xl = if xf == 0.0 { tr("Gapless (sin fundido)").to_string() } else { trf!("Crossfade {} s", xf) };
-                self.stepper(cv, Kind::Prefs, x0, y, 220, &xl, z, Hit::XfPrev, Hit::XfNext);
-                self.checkbox(cv, x0 + 236, y + 2, tr("Curva lineal"), self.st.cfg.fade_linear, z, Hit::XfCurve);
-                y += 32;
-                self.label_sz(cv, tr("Sin fundido al grabar o con salida a disco: cada fichero = una pista."), x0, y, 20, z, p.dim, 12.0);
-                y += 30;
-                self.label(cv, tr("Normalización de volumen (ReplayGain 2.0 · EBU R128)"), x0, y, 24, z, p.fg);
+            9 => {
+                self.label(cv, tr("Igualar el volumen"), x0, y, 24, z, p.fg);
                 y += 30;
                 let c = self.st.cfg.clone();
-                let ml = tr([n_("Apagada (bit-perfect)"), n_("Por pista"), n_("Por álbum")][c.rg_mode.min(2) as usize]);
-                self.stepper(cv, Kind::Prefs, x0, y, 220, ml, z, Hit::RgMode(-1), Hit::RgMode(1));
+                let modes = [
+                    (n_("Apagado"), n_("Cada canción suena con el volumen con el que se grabó.")),
+                    (n_("Por canción"), n_("Todas las canciones suenan igual de fuerte, sin cambiar su dinámica (ReplayGain). No actúa en la radio.")),
+                    (n_("Por álbum"), n_("Iguala los discos entre sí y respeta las diferencias entre sus canciones (ReplayGain). No actúa en la radio.")),
+                    (n_("Continuo"), n_("Ajusta el volumen poco a poco mientras suena: canciones, radio y locuciones.")),
+                ];
+                let m = c.rg_mode.min(3) as usize;
+                let mt = modes[m].1;
+                // El modo continuo necesita el plugin de efectos.
+                let n = if self.fx_base() == 1 { 4 } else { 3 };
+                let t = modes[..n.max(m + 1)].iter().map(|x| tr(x.0).to_string()).collect();
+                self.select(cv, Kind::Prefs, x0, y, 220, t, m, z, |d| Hit::RgMode(d as i8));
                 let gl = match self.st.status.gain {
                     Some((db, src)) => {
                         let o = match src {
@@ -1169,16 +1300,76 @@ impl App {
                     None => String::new(),
                 };
                 self.label_sz(cv, &gl, x0 + 232, y, 28, z, p.dim, 12.0);
-                y += 36;
-                self.label(cv, tr("Preamp"), x0, y, 28, z, p.fg);
-                self.stepper(cv, Kind::Prefs, x0 + 64, y, 110, &format!("{:+} dB", c.rg_preamp), z, Hit::RgPre(-1), Hit::RgPre(1));
-                self.label(cv, tr("Sin datos"), x0 + 190, y, 28, z, p.fg);
-                self.stepper(cv, Kind::Prefs, x0 + 262, y, 110, &format!("{:+} dB", c.rg_fallback), z, Hit::RgFb(-1), Hit::RgFb(1));
-                y += 36;
+                y += 32;
+                // Alto fijo (2 líneas): cambiar de modo no mueve lo de abajo.
+                self.wrap(cv, tr(mt), x0, y, cw, z, p.dim);
+                y += 42;
+                self.prefs.off = c.rg_mode == 0;
+                self.label(cv, tr("Ganancia extra"), x0, y, 28, z, p.fg);
+                self.stepper(cv, Kind::Prefs, x0 + 220, y, 120, &format!("{:+} dB", c.rg_preamp), z, Hit::RgPre(-1), Hit::RgPre(1));
+                y += 34;
+                self.prefs.off = !matches!(c.rg_mode, 1 | 2);
                 self.checkbox(cv, x0, y, tr("Evitar recorte (limitar por el pico)"), c.rg_clip, z, Hit::RgClip);
                 y += ROW_H + 2;
                 self.checkbox(cv, x0, y, tr("Medir pistas sin etiquetas (actual + 2 siguientes)"), c.rg_scan, z, Hit::RgScan);
-                y += ROW_H + 10;
+                y += ROW_H + 4;
+                // Modo continuo: ajustes hechos y uno libre.
+                self.prefs.off = c.rg_mode != 3;
+                self.label(cv, tr("Modo continuo"), x0, y, 28, z, p.fg);
+                let t = [tr("Suave"), tr("Normal"), tr("Noche"), tr("Personalizado")].map(String::from).to_vec();
+                let lp = c.level_preset.min(3);
+                self.select(cv, Kind::Prefs, x0 + 220, y, 200, t, lp as usize, z, |d| Hit::LevPreset(d as i8));
+                tips.push((
+                    Rect::new(x0, y, 420, 26),
+                    tr("Suave: conserva parte de las diferencias. Normal: iguala del todo, despacio. Noche: sube más lo flojo y reacciona antes, para escuchar bajito. Personalizado: los valores que elijas tú.").into(),
+                ));
+                y += 32;
+                self.prefs.off = c.rg_mode != 3 || lp != 3;
+                let v = c.level_values();
+                let colw = (cw - 24) / 3;
+                for (i, (t, help, val)) in [
+                    (tr("Subida máxima"), tr("Cuánto puede subir lo que suena flojo."), format!("{:.0} dB", v[0])),
+                    (tr("Tiempo"), tr("Lo que tarda en subir el volumen; bajarlo es cuatro veces más rápido."), format!("{:.0} s", v[1])),
+                    (tr("Intensidad"), tr("0 = original sin tocar; 1 = iguala del todo."), format!("{:.2}", v[2])),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let cx = x0 + i as i32 * (colw + 12);
+                    self.label_sz(cv, t, cx, y, 18, z, p.dim, 12.0);
+                    self.stepper(cv, Kind::Prefs, cx, y + 19, colw, &val, z, Hit::LevSet(i, -1), Hit::LevSet(i, 1));
+                    tips.push((Rect::new(cx, y, colw, 45), help.into()));
+                }
+                self.prefs.off = false;
+                y += 56;
+                self.label(cv, tr("Protección contra distorsión"), x0, y, 24, z, p.fg);
+                y += 28;
+                self.checkbox(cv, x0, y, tr("Limitador final"), c.fx_limiter, z, Hit::FxLimiter);
+                self.prefs.off = !c.fx_limiter;
+                let t = trf!("Techo {} dBFS", format!("{:.1}", c.fx_ceiling));
+                self.stepper(cv, Kind::Prefs, x0 + 220, y, 200, &t, z, Hit::FxCeil(-1), Hit::FxCeil(1));
+                self.prefs.off = false;
+                y += 36;
+                let t = tr("Solo frena los picos que el ecualizador o los efectos harían llegar distorsionados a la salida; el resto del sonido no lo toca.");
+                self.wrap(cv, t, x0, y, cw, z, p.dim);
+                let h = 18 * self.wrap_lines(t, cw, 12.0).len() as i32;
+                self.push_hit(Kind::Prefs, Rect::new(x0, y, 0, h), Hit::FxLimiter);
+            }
+            4 => self.draw_fx_page(cv, x0, y, cw, z),
+            7 => self.draw_vis_prefs(cv, x0, y, cw, z, &mut tips),
+            8 => self.draw_misc_prefs(cv, x0, y, cw, z, &mut tips),
+            5 => {
+                self.label(cv, tr("Transición entre pistas"), x0, y, 24, z, p.fg);
+                y += 30;
+                let xf = self.st.cfg.crossfade;
+                let xl = if xf == 0.0 { tr("Gapless (sin fundido)").to_string() } else { trf!("Crossfade {} s", xf) };
+                self.stepper(cv, Kind::Prefs, x0, y, 220, &xl, z, Hit::XfPrev, Hit::XfNext);
+                self.prefs.off = xf == 0.0;
+                self.checkbox(cv, x0 + 236, y + 2, tr("Curva lineal"), self.st.cfg.fade_linear, z, Hit::XfCurve);
+                self.prefs.off = false;
+                y += 32;
+                self.label_sz(cv, tr("Sin fundido al grabar o con salida a disco: cada fichero = una pista."), x0, y, 20, z, p.dim, 12.0);
+                y += 30;
                 self.label(cv, tr("Tempo"), x0, y, 24, z, p.fg);
                 y += 28;
                 self.checkbox(cv, x0, y, tr("Detectar el tempo (BPM) y mostrarlo en el player"), self.st.cfg.show_bpm, z, Hit::Bpm);
@@ -1188,6 +1379,36 @@ impl App {
                 self.label(cv, tr("Al arrancar"), x0, y, 24, z, p.fg);
                 y += 28;
                 self.checkbox(cv, x0, y, tr("Reanudar: Play sigue la última pista donde se quedó"), self.st.cfg.resume, z, Hit::Resume);
+                y += ROW_H + 6;
+                self.label(cv, tr("Al cambiar de pista"), x0, y, 24, z, p.fg);
+                self.draw_toast_prefs(cv, x0, y + 28, cw, z, &mut tips);
+                y += 28 + ROW_H + 2 + 34;
+                let on = self.st.cfg.auto_info;
+                let t = tr("Completar datos y portada con");
+                self.checkbox(cv, x0, y, t, on, z, Hit::AutoInfo);
+                let wl = 26 + self.text_w(t, z, FONT) + 12;
+                self.prefs.off = !on;
+                let names = super::info_card::SOURCES.iter().map(|s| s.0.to_string()).collect();
+                let cur = self.auto_source();
+                self.select(cv, Kind::Prefs, x0 + wl, y, 170.min(cw - wl), names, cur, z, |d| Hit::AutoFrom(d as i8));
+                self.prefs.off = false;
+                tips.push((
+                    Rect::new(x0 - 4, y, wl + 170, ROW_H),
+                    tr("Se envían al servicio el título y el artista (a MusicBrainz, también el álbum y la duración). Si hay varias coincidencias se toma la primera; para pedirlos a otro, clic derecho en la ventana Info. MusicBrainz necesita su plugin activo; Spotify, la sesión iniciada; SoundCloud, su clave. Por defecto: desactivado.").into(),
+                ));
+                y += ROW_H + 2;
+                let t = match &self.auto.err {
+                    Some(e) if on => trf!("La última petición falló: {}", e),
+                    _ => tr("También en las radios que dicen qué canción suena. Solo si falta algo y una vez por canción; lo usan la ventana Info, el aviso y el editor de etiquetas.").to_string(),
+                };
+                self.wrap(cv, &t, x0 + 26, y, cw - 26, z, p.dim);
+                y += 42;
+                let t = tr("Buscar letras en LRCLIB (Internet)");
+                self.checkbox(cv, x0, y, t, self.st.cfg.lyrics_online, z, Hit::LyricsOnline);
+                tips.push((
+                    Rect::new(x0 - 4, y, 34 + self.text_w(t, z, FONT), ROW_H),
+                    tr("Al cambiar de canción, si no hay letra en el fichero ni guardada. Se pide una vez y sirve para la visualización y la ventana Info. Se envían el título, el artista, el álbum y la duración. Por defecto: desactivado.").into(),
+                ));
             }
             _ => {
                 let mut names = vec![(tr("Kinamp (vectorial, cualquier escala)").to_string(), self.st.cfg.skin.is_empty())];
@@ -1430,8 +1651,8 @@ impl App {
         }
     }
 
-    /// Preferencias → General: aviso de cambio de pista. Devuelve la `y` siguiente.
-    fn draw_toast_prefs(&mut self, cv: &mut Canvas, x0: i32, mut y: i32, cw: i32, z: f32, tips: &mut Vec<(Rect, String)>) -> i32 {
+    /// Preferencias → Reproducción: aviso de cambio de pista.
+    fn draw_toast_prefs(&mut self, cv: &mut Canvas, x0: i32, mut y: i32, cw: i32, z: f32, tips: &mut Vec<(Rect, String)>) {
         let p = pal();
         let c = self.st.cfg.clone();
         let (d_on, d_secs, d_corner) = crate::config::TOAST_DEFAULT;
@@ -1449,14 +1670,16 @@ impl App {
         self.button(cv, Kind::Prefs, rb, tr("Valores por defecto"), z, true, Hit::ToastReset);
         tips.push((rb, trf!("Restablece el aviso: {}, {} s, {}.", if d_on { tr("activado") } else { tr("desactivado") }, d_secs, tr(super::toast::CORNERS[d_corner as usize]).to_lowercase())));
         y += ROW_H + 2;
-        let col = if c.toast { p.fg } else { p.dim };
-        self.label(cv, tr("Duración"), x0 + 26, y, 26, z, col);
+        self.prefs.off = !c.toast;
+        self.label(cv, tr("Duración"), x0 + 26, y, 26, z, p.fg);
         let sr = Rect::new(x0 + 94, y, 86, 26);
         self.stepper(cv, Kind::Prefs, sr.x, sr.y, sr.w, &format!("{} s", c.toast_secs.round()), z, Hit::ToastSecs(-1), Hit::ToastSecs(1));
         tips.push((sr, trf!("Segundos que el aviso queda visible, sin contar los fundidos (0,18 s de entrada y 0,32 s de salida). Con el puntero encima no se va. De 1 a 15 s; por defecto {} s.", d_secs)));
-        self.label(cv, tr("Esquina"), x0 + 196, y, 26, z, col);
+        self.label(cv, tr("Esquina"), x0 + 196, y, 26, z, p.fg);
         let er = Rect::new(x0 + 258, y, cw - 258, 26);
-        self.stepper(cv, Kind::Prefs, er.x, er.y, er.w, tr(super::toast::CORNERS[c.toast_corner.min(3) as usize]), z, Hit::ToastCorner(-1), Hit::ToastCorner(1));
+        let t = super::toast::CORNERS.iter().map(|x| tr(x).to_string()).collect();
+        self.select(cv, Kind::Prefs, er.x, er.y, er.w, t, c.toast_corner.min(3) as usize, z, |d| Hit::ToastCorner(d as i8));
+        self.prefs.off = false;
         tips.push((
             er,
             trf!(
@@ -1464,7 +1687,6 @@ impl App {
                 tr(super::toast::CORNERS[d_corner as usize]).to_lowercase()
             ),
         ));
-        y + 30
     }
 
     pub(super) fn draw_dlg(&mut self, cv: &mut Canvas) {
@@ -1500,7 +1722,11 @@ impl App {
                     self.check_box(cv, cx, y + 5, v == "true", z);
                     self.push_hit(Kind::PlugDlg, Rect::new(cx - 4, y, cw, 26), Hit::SetToggle(j));
                 }
-                SettingKind::Choice(_) => self.stepper(cv, Kind::PlugDlg, cx, y, cw, tr(&v), z, Hit::SetPrev(j), Hit::SetNext(j)),
+                SettingKind::Choice(o) => {
+                    let cur = o.iter().position(|x| *x == v).unwrap_or(0);
+                    let t = o.iter().map(|x| tr(x).to_string()).collect();
+                    self.select(cv, Kind::PlugDlg, cx, y, cw, t, cur, z, |d| Hit::SetStep(j, d));
+                }
                 SettingKind::Int { unit, .. } | SettingKind::Float { unit, .. } => self.stepper(cv, Kind::PlugDlg, cx, y, cw, &format!("{v} {unit}"), z, Hit::SetPrev(j), Hit::SetNext(j)),
                 SettingKind::File { .. } | SettingKind::Dir => {
                     // Carpeta: sin "Quitar" (una ruta vacía no es un destino válido).
@@ -1596,6 +1822,7 @@ impl App {
 
     #[allow(clippy::too_many_arguments)]
     pub(super) fn label_sz(&mut self, cv: &mut Canvas, s: &str, x: i32, y: i32, h: i32, z: f32, c: Color, sz: f32) {
+        let c = if self.prefs.off { with_alpha(c, OFF_ALPHA) } else { c };
         // Depuración (KINAMP_DEBUG_OVERFLOW): texto que se sale del lienzo (margen 6) o de la
         // zona de recorte activa.
         static OVERFLOW: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -1653,7 +1880,8 @@ impl App {
     pub(super) fn check_box(&mut self, cv: &mut Canvas, x: i32, y: i32, on: bool, z: f32) {
         let p = pal();
         let r = Rect::new(x, y, 16, 16).scale(z);
-        cv.round_rect(r, 3.0 * z, if on { p.acc } else { p.box_c }, if on { lerp_color(p.acc, p.bg, 0.25) } else { p.box_c });
+        let acc = if self.prefs.off { lerp_color(p.bg, p.acc, 0.35) } else { p.acc };
+        cv.round_rect(r, 3.0 * z, if on { acc } else { p.box_c }, if on { lerp_color(acc, p.bg, 0.25) } else { p.box_c });
         if on {
             let (x0, y0) = (r.x as f32, r.y as f32);
             for o in 0..((1.6 * z).round().max(1.0) as i32) {
@@ -1664,7 +1892,7 @@ impl App {
         }
     }
 
-    fn checkbox(&mut self, cv: &mut Canvas, x: i32, y: i32, text: &str, on: bool, z: f32, h: Hit) {
+    pub(super) fn checkbox(&mut self, cv: &mut Canvas, x: i32, y: i32, text: &str, on: bool, z: f32, h: Hit) {
         self.check_box(cv, x, y + (ROW_H - 16) / 2, on, z);
         self.label(cv, text, x + 26, y, ROW_H, z, pal().fg);
         let w = 26 + self.text_w(text, z, FONT) + 8;
@@ -1697,6 +1925,30 @@ impl App {
         if enabled {
             self.push_hit(k, r, h);
         }
+    }
+
+    /// Desplegable: la opción actual y, al pulsar, la lista completa. `step(d)` es la acción de
+    /// la opción que está `d` puestos más allá de la actual.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn select(&mut self, cv: &mut Canvas, k: Kind, x: i32, y: i32, w: i32, opts: Vec<String>, cur: usize, z: f32, step: impl Fn(i32) -> Hit) {
+        let p = pal();
+        let r = Rect::new(x, y, w, 26);
+        let hov = !self.prefs.off && self.win(k).map(|w| w.cursor).is_some_and(|(x, y)| r.contains(x as i32, y as i32));
+        let c = if hov { lerp_color(p.box_c, p.acc, 0.25) } else { p.box_c };
+        cv.round_rect(r.scale(z), 3.0 * z, c, c);
+        let t = opts.get(cur).cloned().unwrap_or_default();
+        let t = self.ellipsize_right(&t, (w - 38) as f32, z);
+        self.label_sz(cv, &t, x + 10, y, 26, z, p.fg, 13.0);
+        // Punta de flecha hacia abajo.
+        let col = if self.prefs.off { lerp_color(p.bg, p.acc, 0.35) } else { p.acc };
+        let (ax, ay) = ((x + w - 20) as f32 * z, (y + 11) as f32 * z);
+        for o in 0..((1.6 * z).round().max(1.0) as i32) {
+            let o = o as f32;
+            cv.line(ax, ay + o, ax + 4.5 * z, ay + 4.5 * z + o, col);
+            cv.line(ax + 4.5 * z, ay + 4.5 * z + o, ax + 9.0 * z, ay + o, col);
+        }
+        let hits = opts.into_iter().enumerate().map(|(i, t)| (t, step(i as i32 - cur as i32))).collect();
+        self.push_hit(k, r, Hit::Select(hits, cur));
     }
 
     #[allow(clippy::too_many_arguments)]

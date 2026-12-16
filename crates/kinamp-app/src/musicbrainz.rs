@@ -21,6 +21,7 @@ pub struct Hit {
     /// Dirección en otro servicio (Spotify, SoundCloud): su portada se pide allí.
     pub url: String,
     pub genre: String,
+    pub composer: String,
     pub title: String,
     pub artist: String,
     pub album: String,
@@ -177,6 +178,26 @@ impl Ask {
         let s = format!("{}\t{}\t{}", self.artist.trim().to_lowercase(), self.title.trim().to_lowercase(), self.album.trim().to_lowercase());
         crate::config::config_dir().join("info").join(format!("{:016x}.{ext}", crate::lyrics::fnv(&s)))
     }
+    /// La misma canción: misma ficha guardada.
+    pub fn same(&self, o: &Ask) -> bool {
+        self.file("") == o.file("")
+    }
+    pub fn has_img(&self) -> bool {
+        self.file("img").is_file()
+    }
+    /// ¿Ya se pidió sola a `service` hace poco? (Aunque no la tuviera: no se insiste.)
+    pub fn tried(&self, service: &str) -> bool {
+        let f = self.file("auto");
+        let age = std::fs::metadata(&f).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+        age.is_some_and(|a| a.as_secs() < crate::lyrics::RETRY_DAYS * 86400) && std::fs::read_to_string(f).is_ok_and(|s| s == service)
+    }
+    pub fn mark_tried(&self, service: &str) {
+        let f = self.file("auto");
+        if let Some(d) = f.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        let _ = std::fs::write(f, service);
+    }
     /// Guarda la ficha y, si hay, su portada.
     pub fn save(&self, c: &Card, img: Option<&[u8]>) {
         let f = self.file("json");
@@ -195,6 +216,37 @@ impl Ask {
         }
         let Some(c) = std::fs::read(self.file("json")).ok().and_then(|b| serde_json::from_slice(&b).ok()) else { return (None, None) };
         (Some(c), std::fs::read(self.file("img")).ok())
+    }
+}
+
+/// Tope de las portadas pedidas solas (horas de radio): pasado, fuera las más antiguas.
+const AUTO_MAX: u64 = 200 << 20;
+
+/// Aplica [`AUTO_MAX`]. Las que pidió el usuario no cuentan ni se tocan.
+pub fn prune_auto() {
+    let Ok(dir) = std::fs::read_dir(crate::config::config_dir().join("info")) else { return };
+    let mut v: Vec<(std::time::SystemTime, u64, PathBuf)> = dir
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "auto"))
+        .filter_map(|p| {
+            let p = p.with_extension("img");
+            let m = std::fs::metadata(&p).ok()?;
+            Some((m.modified().ok()?, m.len(), p))
+        })
+        .collect();
+    let mut total: u64 = v.iter().map(|x| x.1).sum();
+    if total <= AUTO_MAX {
+        return;
+    }
+    v.sort();
+    for (_, n, p) in v {
+        if total <= AUTO_MAX / 4 * 3 {
+            break;
+        }
+        if std::fs::remove_file(p).is_ok() {
+            total -= n;
+        }
     }
 }
 

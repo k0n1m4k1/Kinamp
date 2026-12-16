@@ -44,6 +44,10 @@ pub const fn n_(s: &'static str) -> &'static str {
 const PLUGIN_KEYS: &[&str] = &[
     // Dispositivos (out_cpal, out_wasapi, in_mid) y unidades de CD.
     n_("(por defecto del sistema)"),
+    // out_wasapi
+    n_("Compartido"),
+    n_("Respuesta rápida"),
+    n_("Exclusivo (máxima fidelidad)"),
     n_("(ninguna unidad óptica detectada)"),
     // in_mid
     n_("GS Wavetable de Windows (gm.dls)"),

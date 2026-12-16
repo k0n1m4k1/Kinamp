@@ -5,13 +5,16 @@ use std::f64::consts::PI;
 
 use kinamp_core::DspEffect;
 
-pub const MODULES: [&str; 7] = ["crossfeed", "spatial", "width", "compressor", "reverb", "bass", "exciter"];
+pub const MODULES: [&str; 8] = ["crossfeed", "width", "leveler", "compressor", "reverb", "bass", "exciter", "media"];
 
 /// Ajustes que dejan cada módulo en "cantidad 0".
 pub fn zero_params(id: &str) -> &'static [(&'static str, &'static str)] {
     match id {
-        "crossfeed" | "spatial" | "reverb" => &[("mix", "0")],
+        "crossfeed" | "reverb" => &[("mix", "0")],
         "width" | "bass" | "exciter" => &[("amount", "0")],
+        "leveler" => &[("strength", "0")],
+        // Sin cantidad: siempre filtra y retrasa.
+        "media" => &[("age", "0"), ("noise", "0"), ("wow", "0"), ("drive", "0")],
         "compressor" => &[("ratio", "1"), ("auto_makeup", "true")],
         _ => unreachable!(),
     }
@@ -21,12 +24,13 @@ pub fn zero_params(id: &str) -> &'static [(&'static str, &'static str)] {
 pub fn active_params(id: &str) -> &'static [(&'static str, &'static str)] {
     match id {
         "crossfeed" => &[("level", "9"), ("fc", "900"), ("mix", "1")],
-        "spatial" => &[("angle", "45"), ("mix", "1")],
         "width" => &[("amount", "0.8")],
+        "leveler" => &[("target", "-14"), ("speed", "2"), ("strength", "1")],
         "compressor" => &[("threshold", "-30"), ("ratio", "6"), ("lookahead", "3")],
         "reverb" => &[("size", "0.8"), ("mix", "0.5")],
         "bass" => &[("fc", "120"), ("amount", "1")],
         "exciter" => &[("fx", "3000"), ("amount", "1")],
+        "media" => &[("type", "Vinilo"), ("age", "0.6"), ("noise", "0.6"), ("wow", "0.6")],
         _ => unreachable!(),
     }
 }

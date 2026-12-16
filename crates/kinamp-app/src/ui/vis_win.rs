@@ -31,7 +31,7 @@ const SPEC_N: usize = 128;
 const NT_TOP: i32 = 14;
 const NT_EDGE: i32 = 3;
 /// Esquina de redimensionado (unidades).
-const GRIP: i32 = 10;
+use super::genwin::GRIP;
 
 /// Acciones del menú contextual de la visualización.
 #[derive(Clone, Debug)]
@@ -495,6 +495,8 @@ impl App {
                 self.st.dirty_cfg = true;
                 // Las «no encontradas» sin conexión se vuelven a buscar.
                 self.lyrics.cache.retain(|_, l| l.is_some());
+                self.auto.again();
+                self.mark(Kind::Prefs);
                 None
             }
             VisAct::LyricShift(d) => {
@@ -557,7 +559,7 @@ impl App {
     pub(super) fn vis_hit(&self, x: f32, y: f32) -> Ctl {
         let Some(w) = self.win(Kind::Vis) else { return Ctl::None };
         let (lw, lh) = (w.lw as f32, w.lh as f32);
-        if x >= lw - 14.0 && y < 14.0 {
+        if x >= lw - super::genwin::CLOSE_W as f32 && y < 18.0 {
             return Ctl::VisClose;
         }
         if x >= lw - GRIP as f32 && y >= lh - GRIP as f32 {
@@ -587,8 +589,7 @@ impl App {
             return;
         }
         let (_, _, ox, oy) = self.press_vals();
-        let lw = ((x + ox as f32).round() as i32).max(VIS_SIZE_MIN[0]);
-        let lh = ((y + oy as f32).round() as i32).max(VIS_SIZE_MIN[1]);
+        let (lw, lh) = self.snap_size(Kind::Vis, x + ox as f32, y + oy as f32, VIS_SIZE_MIN);
         self.resize_win(Kind::Vis, lw, lh);
         self.st.cfg.vis_size = [lw, lh];
         self.st.dirty_cfg = true;
@@ -654,6 +655,8 @@ impl App {
             self.label_sz(cv, &l1, area.x + 4, cy - 12, 12, z, PAL.lcd_text, 8.0);
             self.label_sz(cv, &l2, area.x + 4, cy + 1, 12, z, lerp_color(PAL.lcd_text, PAL.lcd, 0.4), 7.0);
         }
+        let grip = if self.gen_src.is_some() { self.gen_style().win_fg } else { PAL.edge_hi };
+        super::genwin::draw_grip(cv, z, grip);
         // Ayuda de los controles del marco (solo cerrar y redimensionar: sobre la imagen, nada).
         let tip = match self.vis_hit(cursor.0, cursor.1) {
             _ if cursor.0 < 0.0 || self.press.is_some() => None,
@@ -678,17 +681,13 @@ impl App {
         let title = "AVS";
         let tw = self.text_w(title, z, 8.0);
         self.label_sz(cv, title, (w - tw) / 2, 0, NT_TOP, z, if focused { PAL.title_on } else { PAL.title_off }, 8.0);
-        // Cerrar (×) y agarre de redimensionado.
+        // Cerrar (×).
         let c = Rect::new(w - 11, 3, 8, 8).scale(z);
         let (x0, y0, x1, y1) = (c.x as f32, c.y as f32, (c.x + c.w) as f32, (c.y + c.h) as f32);
         for o in 0..t {
             let o = o as f32;
             cv.line(x0 + o, y0, x1 + o, y1, PAL.btn_text);
             cv.line(x0 + o, y1, x1 + o, y0, PAL.btn_text);
-        }
-        for k in 1..=3 {
-            let d = (k * 3) as f32 * z;
-            cv.line(pw as f32 - d, ph as f32 - 1.0, pw as f32 - 1.0, ph as f32 - d, PAL.edge_hi);
         }
     }
 
@@ -767,26 +766,8 @@ mod tests {
 impl App {
     /// Consulta de letra para lo que suena (`None`: parado o en directo).
     fn lyric_query(&self) -> Option<crate::lyrics::Query> {
-        if self.st.status.state == kinamp_engine::PlayState::Stopped {
-            return None;
-        }
-        let path = self.st.status.path.clone()?;
-        let def = kinamp_core::TrackInfo::default();
-        let info = self.st.status.info.as_ref().unwrap_or(&def);
-        if kinamp_core::is_url(&path) && info.duration.is_none() {
-            return None;
-        }
-        let ne = |s: &Option<String>| s.as_ref().map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
-        let (mut title, mut artist) = (ne(&info.title).unwrap_or_default(), ne(&info.artist).or(ne(&info.album_artist)).unwrap_or_default());
-        // Sin etiquetas: «Artista - Título» del nombre del fichero.
-        if title.is_empty() {
-            let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            match stem.split_once(" - ") {
-                Some((a, t)) if artist.is_empty() => (artist, title) = (a.trim().into(), t.trim().into()),
-                _ => title = stem,
-            }
-        }
-        Some(crate::lyrics::Query { path, title, artist, album: ne(&info.album).unwrap_or_default(), duration: info.duration, online: self.st.cfg.lyrics_online, force: false })
+        let (path, ask, live) = self.playing_song()?;
+        if live { None } else { self.lyric_query_of(&path, false, &ask, false) }
     }
 
     /// Letra ya conocida de lo que suena (sin lanzar búsquedas).

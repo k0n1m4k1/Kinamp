@@ -42,7 +42,7 @@ a la vista, ocupa unos **53 MB de memoria** y usa menos del **4 % de un núcleo*
 **Privado por diseño.** Kinamp no recopila datos. No lleva telemetría, métricas ni cookies y no
 se actualiza solo. Tal como viene, no hace ninguna petición que usted no haya pedido: solo se
 conecta cuando reproduce una dirección o una emisora, pulsa un enlace o activa una función en
-línea. Las que consultan un servicio —letras en LRCLIB, títulos de CD en gnudb, identificar una
+línea. Las que consultan un servicio —letras en LRCLIB, datos y portadas automáticos, títulos de CD en gnudb, identificar una
 canción, scrobbling— vienen desactivadas, y ninguna petición lleva identificadores suyos ni de
 su equipo. Funciona sin conexión a Internet: los ficheros locales, el ecualizador, los efectos, las visualizaciones, los skins, las letras `.lrc` y la búsqueda en el catálogo de más de 62 000 emisoras no necesitan red. El manual enumera
 [todas las conexiones, qué envían y cómo se activan](docs/manual.es.md#privacidad-y-conexiones).
@@ -62,7 +62,7 @@ audio, algo que el mismo botón deshace. Desinstalarlo es borrar la carpeta:
 - **Sonido cuidado y medido.** Sin ecualizador, la ruta es bit a bit exacta. El ecualizador es
   un FIR de fase lineal o mínima de hasta 131 071 taps (con 65 535, error de 0,012 dB frente al
   prototipo analógico); hay salidas bit-perfect (WASAPI exclusivo, ALSA directo), reproducción
-  sin pausas, fundido cruzado y ReplayGain 2.0. Las cifras salen de los tests:
+  sin pausas, fundido cruzado y volumen igualado (ReplayGain 2.0, o continuo para la radio). Las cifras salen de los tests:
   [notas técnicas](docs/tecnico.md).
 - **Todo son plugins, y los desactivados no pesan.** Formatos, salidas, efectos, visualización y
   servicios son bibliotecas que se cargan al arrancar. Un plugin desactivado en Preferencias no
@@ -77,14 +77,14 @@ audio, algo que el mismo botón deshace. Desinstalarlo es borrar la carpeta:
 |---|---|
 | **Formatos** | MP3, FLAC, Ogg Vorbis, Opus, WAV, M4A/MP4 (AAC, ALAC), AAC, WMA (Windows), MIDI (SoundFont, GS Wavetable o puerto MIDI), módulos MOD/XM/S3M/IT y CD de audio |
 | **Skins** | clásicos de Winamp 2 (`.wsz`) y skin vectorial propio; zoom 1×–4×, suavizado Scale2x/3x y tinte de color. Miles más en el [Winamp Skin Museum](https://skins.webamp.org/) |
-| **Ecualizador** | 10 bandas rápidas y editor paramétrico (pico, shelves, paso alto/bajo, notch, paso banda), fase lineal o mínima, presets y loudness ISO 226 |
-| **Efectos (DSP)** | crossfeed bs2b, virtualizador para auriculares, ancho estéreo, compresor, reverb, realce de graves y excitador, en una cadena ordenable con limitador de seguridad al final |
+| **Ecualizador** | 10 bandas rápidas y editor paramétrico (pico, shelves, paso alto/bajo, notch, paso banda), fase lineal o mínima, presets y loudness ISO 226, y corrección de auriculares con medidas de [AutoEq](https://github.com/jaakkopasanen/AutoEq) |
+| **Efectos (DSP)** | crossfeed, ancho estéreo, compresor, reverb de placa y de salas, realce de graves, excitador y sonido de casete, vinilo o cinta, en una cadena ordenable con un limitador configurable al final |
 | **Visualización AVS** | 28 efectos en GPU (Vulkan) que siguen el tempo, diez de ellos al estilo MilkDrop; ventana acoplable y pantalla completa |
 | **Letras sincronizadas** | sobre la visualización, desde ficheros `.lrc` o las etiquetas, sin conexión; opcionalmente, de [LRCLIB](https://lrclib.net) |
 | **Radio por Internet** | ventana RadioCast con un catálogo incluido de 62 094 emisoras de 234 países ([Radio Browser](https://www.radio-browser.info)), búsqueda sin conexión, favoritos y comprobación; Icecast, SHOUTcast, HLS, MMS y RTSP |
 | **Spotify** | sus listas y enlaces con una cuenta Premium (librespot, cliente no oficial), a través del ecualizador y los efectos |
 | **SoundCloud** | fichas, búsqueda y sus listas con su propia clave de API (Artist Pro); los temas se abren en su web |
-| **Ventana Info** | portada, datos completos con su procedencia, letra sincronizada y artista; si lo pide, los completa con MusicBrainz, Spotify, Apple Music o SoundCloud; abre la canción en Spotify, YouTube Music, Apple Music, Amazon Music, SoundCloud o YouTube |
+| **Ventana Info** | portada, datos completos con su procedencia, letra sincronizada y artista; si lo pide, o solo al cambiar de canción si lo activa (también en la radio), los completa con Apple Music, MusicBrainz, SoundCloud o Spotify; abre la canción en Spotify, YouTube Music, Apple Music, Amazon Music, SoundCloud o YouTube |
 | **Radio FM** | con un dongle RTL-SDR: estéreo, RDS y barrido de la banda |
 | **Grabación** | graba lo que suena o convierte a disco en FLAC o WAV, un fichero por pista con etiquetas y portada |
 | **¿Qué suena?** | identifica la canción de una emisora con [AudD](https://audd.io) (con su clave) |

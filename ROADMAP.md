@@ -50,6 +50,37 @@
   audio real; repetir Kinamp con salida real para que la comparación sea del mismo método.
 - Descartado: descarga de skins del Winamp Skin Museum.
 
+## Plan aprobado: biblioteca y RadioCast Library (15-12-2026)
+
+Fase 1, la ventana Info, está hecha. Queda, por este orden:
+
+1. **Índice de la biblioteca local.** Carpetas elegidas en Preferencias → Biblioteca o con el «+» de
+   RadioCast. Primera lectura en segundo plano, sin parar la música y con progreso; después, solo lo
+   nuevo o modificado. No modifica los ficheros: índice y miniaturas en la carpeta de configuración.
+   Disco o NAS desconectado: conserva sus temas, marcados «sin conexión». Sin Internet. Memoria: solo
+   las miniaturas visibles; medirla con una biblioteca grande. Por decidir: SQLite (compila C) o
+   formato propio en Rust.
+2. **RadioCast Library.** Biblioteca (temas, álbumes, artistas, géneros, carpetas), Spotify y
+   SoundCloud (listas y «me gusta»), radio por Internet (directorio, favoritas, «Ha sonado») y radio
+   FM (SDR), cada una en su apartado. Filas compactas con miniatura o cuadrícula de portadas; ficha
+   lateral, la misma que Info. La casilla «Mostrar RadioCast» pasa a «RadioCast / Librería».
+   - **Etiquetar un álbum entero:** se elige la carpeta, se busca el disco como conjunto (número de
+     pistas y duraciones) cruzando todos los servicios, una sola portada; guarda si todo casa, enseña
+     lo que no, y se puede deshacer.
+3. **Sintonizador FM vintage:** dial con aguja, mando giratorio, buscar ◀◀ ▶▶, ajuste fino ±0,1, seis
+   memorias, luces de estéreo y sintonizada, señal y texto RDS.
+4. **Búsquedas:** en todo el catálogo de Spotify y «Buscar en todo».
+
+Al hacerlo: README, web y manuales dicen ahora que Kinamp no tiene biblioteca.
+
+Después, sin fecha: Navidrome/Subsonic, sonido espacial HRIR, efecto multibanda.
+
+### Letras para fans del anime (pedido el 16-12-2026, tras la biblioteca)
+
+Para la ventana Info, por concretar con el usuario: sincronizar la letra a mano al ritmo de la canción,
+cambiar el tipo de letra y los temas, japonés, coreano y mandarín, y extras frikis. Ya hay: LRC, caché en
+`letras/`, desfase por canción y fuentes de reserva CJK (`lazyfont.rs`).
+
 ## Ideas anotadas (sin empezar)
 
 ### Identificar la canción que suena en una emisora (deseable, 06-12-2026)

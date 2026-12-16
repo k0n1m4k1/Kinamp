@@ -12,7 +12,21 @@ use crate::net::{self, enc};
 
 pub const NAME: &str = "Apple Music";
 
-/// Letras y cifras en minúsculas, sin lo que va entre paréntesis: para comparar títulos.
+/// Sin tilde: las emisoras suelen mandar los títulos sin ellas.
+fn plain(c: char) -> char {
+    match c {
+        'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ó' | 'ò' | 'ô' | 'ö' | 'õ' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        'ñ' => 'n',
+        'ç' => 'c',
+        c => c,
+    }
+}
+
+/// Letras y cifras en minúsculas y sin tildes, sin lo que va entre paréntesis: para comparar títulos.
 pub fn norm(s: &str) -> String {
     let mut depth = 0;
     let cut: String = s
@@ -29,7 +43,7 @@ pub fn norm(s: &str) -> String {
             _ => depth <= 0,
         })
         .collect();
-    let n = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
+    let n = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).map(plain).collect::<String>();
     let r = n(&cut);
     if r.is_empty() { n(s) } else { r }
 }

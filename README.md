@@ -40,7 +40,7 @@ about **53 MB of memory** and less than **4 % of one core** ([measured figures](
 **Private by design.** Kinamp collects no data. It has no telemetry, no metrics and no cookies,
 and it does not update itself. Out of the box it makes no request you have not asked for: it only
 connects when you play an address or a station, click a link or turn on an online feature. The
-ones that query a service (lyrics on LRCLIB, CD titles on gnudb, identifying a song, scrobbling)
+ones that query a service (lyrics on LRCLIB, automatic details and covers, CD titles on gnudb, identifying a song, scrobbling)
 are off by default, and no request carries an identifier of you or your computer. It works offline: local files, the equalizer, effects, visualizations, skins, `.lrc` lyrics and searching the bundled catalogue of over 62,000 stations need no network. The manual
 lists [every connection, what it sends and how it is enabled](docs/manual.md#privacy-and-connections).
 
@@ -58,7 +58,7 @@ undoes. Uninstalling it is deleting the folder:
 - **Careful, measured sound.** Without the equalizer the path is bit-exact. The equalizer is a
   linear- or minimum-phase FIR with up to 131,071 taps (with 65,535, 0.012 dB error against the
   analog prototype); there are bit-perfect outputs (WASAPI exclusive, ALSA direct), gapless
-  playback, crossfade and ReplayGain 2.0. The figures come from the tests:
+  playback, crossfade and volume matching (ReplayGain 2.0, or continuous for radio). The figures come from the tests:
   [technical notes](docs/tecnico.md).
 - **Everything is a plugin, and disabled ones cost nothing.** Formats, outputs, effects,
   visualization and services are libraries loaded at startup. A plugin disabled in Preferences is
@@ -73,14 +73,14 @@ undoes. Uninstalling it is deleting the folder:
 |---|---|
 | **Formats** | MP3, FLAC, Ogg Vorbis, Opus, WAV, M4A/MP4 (AAC, ALAC), AAC, WMA (Windows), MIDI (SoundFont, GS Wavetable or a MIDI port), MOD/XM/S3M/IT modules and audio CDs |
 | **Skins** | classic Winamp 2 (`.wsz`) and its own vector skin; 1×–4× zoom, Scale2x/3x smoothing and colour tint. Thousands more at the [Winamp Skin Museum](https://skins.webamp.org/) |
-| **Equalizer** | 10 quick bands and a parametric editor (peak, shelves, high/low-pass, notch, band-pass), linear or minimum phase, presets and ISO 226 loudness |
-| **Effects (DSP)** | bs2b crossfeed, headphone virtualizer, stereo width, compressor, reverb, bass enhancer and exciter, in a reorderable chain with a safety limiter at the end |
+| **Equalizer** | 10 quick bands and a parametric editor (peak, shelves, high/low-pass, notch, band-pass), linear or minimum phase, presets, ISO 226 loudness and headphone correction with [AutoEq](https://github.com/jaakkopasanen/AutoEq) measurements |
+| **Effects (DSP)** | crossfeed, stereo width, compressor, plate and hall reverb, bass enhancer, exciter and cassette, vinyl or tape sound, in a reorderable chain with a configurable final limiter |
 | **AVS visualization** | 28 GPU effects (Vulkan) that follow the tempo, ten of them in the MilkDrop style; dockable window and full screen |
 | **Synced lyrics** | over the visualization, from `.lrc` files or tags, offline; optionally from [LRCLIB](https://lrclib.net) |
 | **Internet radio** | the RadioCast window, with a built-in catalog of 62,094 stations from 234 countries ([Radio Browser](https://www.radio-browser.info)), offline search, favorites and checking; Icecast, SHOUTcast, HLS, MMS and RTSP |
 | **Spotify** | your playlists and links with a Premium account (librespot, an unofficial client), through the equalizer and effects |
 | **SoundCloud** | details, search and your playlists with your own API key (Artist Pro); tracks open on its website |
-| **Info window** | cover, full details with their source, synced lyrics and artist; on request, completes them from MusicBrainz, Spotify, Apple Music or SoundCloud; opens the song on Spotify, YouTube Music, Apple Music, Amazon Music, SoundCloud or YouTube |
+| **Info window** | cover, full details with their source, synced lyrics and artist; on request, or automatically on song change if you turn it on (radio included), completes them from Apple Music, MusicBrainz, SoundCloud or Spotify; opens the song on Spotify, YouTube Music, Apple Music, Amazon Music, SoundCloud or YouTube |
 | **FM radio** | with an RTL-SDR dongle: stereo, RDS and band scan |
 | **Recording** | records what is playing or converts to disk as FLAC or WAV, one file per track with tags and cover |
 | **What's playing?** | identifies the song on a station with [AudD](https://audd.io) (with your key) |

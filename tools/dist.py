@@ -35,7 +35,7 @@ CARGO = os.environ.get("CARGO") or shutil.which("cargo") or str(Path.home() / ".
 # Plugins que no van en el zip: el ejemplo y los que en ese SO no funcionan. En macOS:
 # in_cdaudio compila con un relleno sin lector de CD y vis_avs no tiene superficie Metal
 # (su proceso de render tampoco se empaqueta: ver HELPERS). El resto del programa no cambia.
-EXCLUDE = {"ext_tone"} | ({"out_alsa"} if WIN else {"out_wasapi", "in_wma"} if LINUX else {"out_wasapi", "out_alsa", "in_wma", "in_cdaudio", "vis_avs"})
+EXCLUDE = {"ext_tone"} | ({"out_alsa", "out_cpal"} if WIN else {"out_wasapi", "in_wma"} if LINUX else {"out_wasapi", "out_alsa", "in_wma", "in_cdaudio", "vis_avs"})
 # Nombre del fichero de un plugin (cdylib) en cada SO.
 LIB = "{}.dll" if WIN else "lib{}.dylib" if MAC else "lib{}.so"
 

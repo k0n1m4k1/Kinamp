@@ -1,6 +1,7 @@
 //! Piezas compartidas por la GUI (`kinamp`) y el CLI (`kinamp-cli`).
 
 pub mod apple;
+pub mod autoeq;
 pub mod clip;
 pub mod config;
 

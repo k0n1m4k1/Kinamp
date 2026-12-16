@@ -23,8 +23,10 @@ propia licencia y sus propios derechos.
 | `tools/spotify-probe/vendor/librespot-core` 0.8.0 | ídem (prototipo; no va en los zips) | MIT |
 
 Las bibliotecas MPL-2.0 se usan sin modificar. Varios efectos son implementaciones propias de
-algoritmos publicados por otros: crossfeed bs2b (Boris Mikhaylov), reverb Freeverb (Jezar at
-Dreampoint), escalado Scale2x (Andrea Mazzoleni), curvas ISO 226:2003 y medida EBU R128.
+algoritmos publicados por otros: crossfeed (Boris Mikhaylov), reverb de placa (Jon
+Dattorro, 1997), escalado Scale2x (Andrea Mazzoleni), curvas ISO 226:2003 y medida EBU R128.
+La reverb de placa y el efecto de casete, vinilo y cinta proceden de
+[KoniSynth](https://konisynth.es/), del mismo autor y con la misma licencia.
 Los efectos de la visualización AVS son originales, no adaptaciones de presets de AVS o MilkDrop.
 
 ## Skins
@@ -54,6 +56,7 @@ with their permission.*
 |---|---|
 | Catálogo de emisoras (`data/emisoras/*.json`, `tools/radio_browser/out/`) | [Radio Browser](https://www.radio-browser.info), directorio comunitario y abierto de emisoras de radio |
 | Emisoras de España (`data/emisoras/ES.json`, `tools/radio_es/out/`) | además, [emisora.org.es](https://emisora.org.es), con los flujos comprobados uno a uno |
+| Correcciones de auriculares (no van en los zips: se descargan al buscarlas) | [AutoEq](https://github.com/jaakkopasanen/AutoEq), de Jaakko Pasanen y quienes hicieron las medidas; licencia MIT |
 
 El catálogo contiene nombres, etiquetas y direcciones públicas de emisión. Kinamp no aloja ni
 retransmite ninguna emisora: se conecta a la dirección que publica cada una. Los nombres, los

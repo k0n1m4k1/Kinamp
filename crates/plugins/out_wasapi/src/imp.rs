@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -7,13 +7,19 @@ use kinamp_core::{OutputPlugin, OutputRequest, OutputSink, Result, SampleFormat,
 use kinamp_dsp::dither::Quantizer;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, PROPERTYKEY, WAIT_OBJECT_0};
 use windows::Win32::Media::Audio::*;
-use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, STGM_READ};
+use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, STGM_READ, StringFromIID};
 use windows::Win32::System::Threading::{AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, CreateEventW, WaitForSingleObject};
-use windows::core::{GUID, w};
+use windows::core::{GUID, IUnknown, Interface, w};
 
 use super::Pack;
 
-pub struct WasapiOutput;
+/// Modos, en el orden de `MODES`: 0 compartido, 1 compartido con baja latencia, 2 exclusivo.
+pub struct WasapiOutput {
+    pub(super) mode: AtomicU8,
+}
+
+const MODES: [&str; 3] = ["Compartido", "Respuesta rápida", "Exclusivo (máxima fidelidad)"];
+const EXCLUSIVE: u8 = 2;
 
 const DEFAULT_DEV: &str = "(por defecto del sistema)";
 const WAVE_FORMAT_EXTENSIBLE: u16 = 0xFFFE;
@@ -136,29 +142,113 @@ struct Opened {
     rates: Vec<u32>,
 }
 
+/// Cliente del dispositivo predeterminado que Windows traslada solo si cambia (al conectar unos
+/// auriculares, por ejemplo). Es el mismo camino que usa cpal.
+fn default_client() -> windows::core::Result<IAudioClient> {
+    type Reply = std::sync::mpsc::Sender<windows::core::Result<IUnknown>>;
+    #[windows::core::implement(IActivateAudioInterfaceCompletionHandler)]
+    struct Done(Reply);
+    impl IActivateAudioInterfaceCompletionHandler_Impl for Done_Impl {
+        fn ActivateCompleted(&self, op: windows::core::Ref<'_, IActivateAudioInterfaceAsyncOperation>) -> windows::core::Result<()> {
+            let r = op.ok().and_then(|op| {
+                let (mut hr, mut itf) = (windows::core::HRESULT::default(), None);
+                unsafe { op.GetActivateResult(&mut hr, &mut itf)? };
+                hr.ok()?;
+                itf.ok_or_else(|| AUDCLNT_E_DEVICE_INVALIDATED.into())
+            });
+            let _ = self.0.send(r);
+            Ok(())
+        }
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let h: IActivateAudioInterfaceCompletionHandler = Done(tx).into();
+    unsafe {
+        let path = StringFromIID(&DEVINTERFACE_AUDIO_RENDER)?;
+        let op = ActivateAudioInterfaceAsync(path, &IAudioClient::IID, None, &h);
+        CoTaskMemFree(Some(path.0 as *const _));
+        op?;
+    }
+    rx.recv_timeout(Duration::from_secs(5)).map_err(|_| windows::core::Error::from(AUDCLNT_E_DEVICE_INVALIDATED))??.cast()
+}
+
+/// Modo compartido: formato de mezcla del dispositivo (float 32), por eventos. Con `low`, el
+/// periodo mínimo del driver (`IAudioClient3`, Windows 10 o posterior); si no lo admite, el normal.
+fn open_shared(dev: Option<&str>, low: bool) -> std::result::Result<(IAudioClient, u32, u16), String> {
+    let named = dev.filter(|n| *n != DEFAULT_DEV);
+    // El cliente que sigue al predeterminado no admite baja latencia (E_NOTIMPL): ahí se abre el
+    // dispositivo concreto.
+    let activate = |low: bool| -> std::result::Result<IAudioClient, String> {
+        match named {
+            n if n.is_some() || low => unsafe { find(n).map_err(|e| e.0)?.Activate(CLSCTX_ALL, None).map_err(|e| e.to_string()) },
+            _ => default_client().map_err(|e| format!("sin dispositivo de salida: {e}")),
+        }
+    };
+    unsafe {
+        let mut client = activate(low)?;
+        let mix = client.GetMixFormat().map_err(|e| e.to_string())?;
+        let (rate, ch) = ((*mix).nSamplesPerSec, (*mix).nChannels);
+        // La mezcla de Windows es float 32; se conserva su máscara de altavoces.
+        let mut fmt = wfx(rate, ch, Pack::F32);
+        if (*mix).wFormatTag == WAVE_FORMAT_EXTENSIBLE {
+            fmt.dwChannelMask = (*(mix as *const WAVEFORMATEXTENSIBLE)).dwChannelMask;
+        }
+        CoTaskMemFree(Some(mix as *const _));
+        if low {
+            let r = client.cast::<IAudioClient3>().and_then(|c| {
+                let (mut def, mut fund, mut min, mut max) = (0, 0, 0, 0);
+                c.GetSharedModeEnginePeriod(&fmt.Format, &mut def, &mut fund, &mut min, &mut max)?;
+                c.InitializeSharedAudioStream(AUDCLNT_STREAMFLAGS_EVENTCALLBACK, min, &fmt.Format, None)
+            });
+            match r {
+                Ok(()) => return Ok((client, rate, ch)),
+                Err(e) => eprintln!("out_wasapi: sin baja latencia, modo compartido normal: {e}"),
+            }
+            client = activate(false)?;
+        }
+        let flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+        client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 0, 0, &fmt.Format, None).map_err(|e| format!("Initialize: {e}"))?;
+        Ok((client, rate, ch))
+    }
+}
+
+/// Modo exclusivo: cliente, formato aceptado y frecuencias a las que se puede reabrir.
+type Exclusive = (IAudioClient, u32, u16, Pack, Vec<u32>);
+
+fn open_exclusive(dev: Option<&str>, want: StreamSpec) -> std::result::Result<Exclusive, String> {
+    let dev = find(dev).map_err(|e| e.0)?;
+    unsafe {
+        let mut client: IAudioClient = dev.Activate(CLSCTX_ALL, None).map_err(|e| e.to_string())?;
+        let (rate, ch, pack) = negotiate(&client, want).ok_or("el dispositivo no acepta ningún formato PCM en modo exclusivo")?;
+        let rates: Vec<u32> = std::iter::once(want.sample_rate).chain(RATES).filter(|&r| supported(&client, r, ch, pack)).collect();
+        let fmt = wfx(rate, ch, pack);
+        let mut period = 0i64;
+        client.GetDevicePeriod(Some(&mut period), None).map_err(|e| e.to_string())?;
+        let flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK;
+        if let Err(e) = client.Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, flags, period, period, &fmt.Format, None) {
+            if e.code() != AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED {
+                return Err(format!("Initialize: {e} (¿otra aplicación usa el dispositivo en exclusivo?)"));
+            }
+            // Periodo alineado al tamaño de búfer que propone el driver.
+            let n = client.GetBufferSize().map_err(|e| e.to_string())?;
+            period = (1e7 * n as f64 / rate as f64).round() as i64;
+            client = dev.Activate(CLSCTX_ALL, None).map_err(|e| e.to_string())?;
+            client.Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, flags, period, period, &fmt.Format, None).map_err(|e| format!("Initialize alineado: {e}"))?;
+        }
+        Ok((client, rate, ch, pack, rates))
+    }
+}
+
 /// Hilo de render: abre, negocia, rellena por eventos hasta `stop`.
-fn render(dev: Option<String>, want: StreamSpec, buffer_ms: u32, sh: Arc<Shared>, tx: std::sync::mpsc::Sender<std::result::Result<Opened, String>>) {
+fn render(mode: u8, dev: Option<String>, want: StreamSpec, buffer_ms: u32, sh: Arc<Shared>, tx: std::sync::mpsc::Sender<std::result::Result<Opened, String>>) {
     com();
     let r = (|| -> std::result::Result<_, String> {
-        let dev = find(dev.as_deref()).map_err(|e| e.0)?;
+        let (client, rate, ch, pack, rates) = if mode == EXCLUSIVE {
+            open_exclusive(dev.as_deref(), want)?
+        } else {
+            let (c, r, ch) = open_shared(dev.as_deref(), mode == 1)?;
+            (c, r, ch, Pack::F32, Vec::new())
+        };
         unsafe {
-            let mut client: IAudioClient = dev.Activate(CLSCTX_ALL, None).map_err(|e| e.to_string())?;
-            let (rate, ch, pack) = negotiate(&client, want).ok_or("el dispositivo no acepta ningún formato PCM en modo exclusivo")?;
-            let rates: Vec<u32> = std::iter::once(want.sample_rate).chain(RATES).filter(|&r| supported(&client, r, ch, pack)).collect();
-            let fmt = wfx(rate, ch, pack);
-            let mut period = 0i64;
-            client.GetDevicePeriod(Some(&mut period), None).map_err(|e| e.to_string())?;
-            let flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK;
-            if let Err(e) = client.Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, flags, period, period, &fmt.Format, None) {
-                if e.code() != AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED {
-                    return Err(format!("Initialize: {e} (¿otra aplicación usa el dispositivo en exclusivo?)"));
-                }
-                // Periodo alineado al tamaño de búfer que propone el driver.
-                let n = client.GetBufferSize().map_err(|e| e.to_string())?;
-                period = (1e7 * n as f64 / rate as f64).round() as i64;
-                client = dev.Activate(CLSCTX_ALL, None).map_err(|e| e.to_string())?;
-                client.Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, flags, period, period, &fmt.Format, None).map_err(|e| format!("Initialize alineado: {e}"))?;
-            }
             let event = CreateEventW(None, false, false, None).map_err(|e| e.to_string())?;
             client.SetEventHandle(event).map_err(|e| e.to_string())?;
             let rc: IAudioRenderClient = client.GetService().map_err(|e| e.to_string())?;
@@ -230,10 +320,13 @@ fn render(dev: Option<String>, want: StreamSpec, buffer_ms: u32, sh: Arc<Shared>
             continue;
         }
         unsafe {
-            match rc.GetBuffer(frames) {
-                Ok(p) => {
-                    fill(std::slice::from_raw_parts_mut(p, frames as usize * bpf), &mut cons);
-                    let _ = rc.ReleaseBuffer(frames, 0);
+            // Exclusivo: el búfer entero en cada evento. Compartido: lo que se haya vaciado.
+            let r = if mode == EXCLUSIVE { Ok(frames) } else { client.GetCurrentPadding().map(|p| frames.saturating_sub(p)) };
+            match r.and_then(|n| if n == 0 { Ok(None) } else { rc.GetBuffer(n).map(|p| Some((p, n))) }) {
+                Ok(None) => {}
+                Ok(Some((p, n))) => {
+                    fill(std::slice::from_raw_parts_mut(p, n as usize * bpf), &mut cons);
+                    let _ = rc.ReleaseBuffer(n, 0);
                 }
                 Err(e) => {
                     eprintln!("out_wasapi: GetBuffer: {e}");
@@ -267,21 +360,44 @@ impl OutputPlugin for WasapiOutput {
         "out_wasapi"
     }
     fn name(&self) -> &'static str {
-        "WASAPI exclusivo (bit-perfect)"
+        "Dispositivo de sonido"
     }
     fn description(&self) -> &'static str {
-        "Acceso exclusivo al dispositivo: sin mezclador ni remuestreo de Windows. Abre a la frecuencia de cada pista si el dispositivo la admite (cambia entre pistas). Otras aplicaciones no suenan mientras tanto."
+        "Suena por los altavoces o auriculares que elija. En «Configurar…» puede pasar a modo exclusivo: la música llega sin que Windows la toque, pero los demás programas no suenan mientras tanto."
     }
     fn settings(&self) -> Vec<SettingDef> {
         let mut devs = vec![DEFAULT_DEV.to_string()];
         devs.extend(self.devices());
-        vec![SettingDef {
-            key: "device",
-            label: "Dispositivo",
-            help: "Dispositivo que se usará en exclusivo.",
-            kind: SettingKind::Choice(devs),
-            default: DEFAULT_DEV.into(),
-        }]
+        vec![
+            SettingDef {
+                key: "device",
+                label: "Dispositivo",
+                help: "Dispositivo de salida (VB-Audio Cable aparece aquí si está instalado).",
+                kind: SettingKind::Choice(devs),
+                default: DEFAULT_DEV.into(),
+            },
+            SettingDef {
+                key: "mode",
+                label: "Modo",
+                help: "Compartido es lo normal. Respuesta rápida reduce el retardo, pero no mejora el sonido; para notarla, baje también el búfer. Exclusivo entrega la música sin que Windows la toque.",
+                kind: SettingKind::Choice(MODES.iter().map(|m| m.to_string()).collect()),
+                default: MODES[0].into(),
+            },
+            SettingDef {
+                key: "buffer_ms",
+                label: "Búfer",
+                help: "Latencia de salida. Menos = respuesta más rápida; más = más margen ante cortes. Se aplica al reiniciar Kinamp.",
+                kind: SettingKind::Int { min: 50, max: 2000, step: 50, unit: "ms" },
+                default: "250".into(),
+            },
+        ]
+    }
+    fn configure(&self, key: &str, value: &str) {
+        if key == "mode"
+            && let Some(i) = MODES.iter().position(|m| *m == value)
+        {
+            self.mode.store(i as u8, Ordering::Relaxed);
+        }
     }
     fn devices(&self) -> Vec<String> {
         list().into_iter().map(|x| x.0).collect()
@@ -297,10 +413,11 @@ impl OutputPlugin for WasapiOutput {
             stop: AtomicBool::new(false),
         });
         let (tx, rx) = std::sync::mpsc::channel();
+        let mode = self.mode.load(Ordering::Relaxed);
         let (dev, want, ms, sh2) = (req.device.clone(), req.preferred, req.buffer_ms.clamp(50, 2000), sh.clone());
         let thread = std::thread::Builder::new()
             .name("kinamp-wasapi".into())
-            .spawn(move || render(dev, want, ms, sh2, tx))
+            .spawn(move || render(mode, dev, want, ms, sh2, tx))
             .map_err(|e| err!("hilo de audio: {e}"))?;
         let o = rx
             .recv_timeout(Duration::from_secs(10))

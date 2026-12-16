@@ -124,7 +124,7 @@ impl OutputPlugin for DiskOutput {
         "out_disk"
     }
     fn name(&self) -> &'static str {
-        "Disk writer (WAV/FLAC)"
+        "Guardar en fichero (WAV o FLAC)"
     }
     fn description(&self) -> &'static str {
         "Escribe lo reproducido (post-EQ) a WAV o FLAC (flacenc, Apache-2.0). Como salida activa CONVIERTE: no suena y va más rápido que el tiempo real (una emisora, al ritmo de la red). Para escuchar y grabar a la vez, deje su salida normal y active «Grabar mientras suena» (menú principal o Ctrl+R)."

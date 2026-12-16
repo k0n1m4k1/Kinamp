@@ -124,6 +124,15 @@ pub type Found = (String, TrackInfo);
 /// (Apple Music no es un plugin: su buscador es público.)
 pub const SERVICES: [(&str, &str); 3] = [("Spotify", "in_spotify"), ("SoundCloud", "in_soundcloud"), (crate::apple::NAME, "")];
 
+/// Dónde pedir datos, por orden alfabético (el de los menús): nombre e índice en [`SERVICES`]
+/// (`None` = MusicBrainz).
+pub const SOURCES: [(&str, Option<u8>); 4] = [(crate::apple::NAME, Some(2)), ("MusicBrainz", None), ("SoundCloud", Some(1)), ("Spotify", Some(0))];
+
+/// Título y artista para buscar. Sin artista en las etiquetas, «Artista - Título» del nombre.
+pub fn song_of(a: &Ask) -> (String, String) {
+    if a.artist.trim().is_empty() { super::toast::split_live(&plain_title(&a.title, "")) } else { (a.title.clone(), a.artist.clone()) }
+}
+
 /// Busca una canción en el servicio `s`. Bloquea (red).
 pub fn find_in(reg: &kinamp_core::PluginRegistry, s: usize, title: &str, artist: &str) -> Result<Vec<Found>, String> {
     let (name, id) = SERVICES[s];
@@ -508,6 +517,11 @@ impl App {
         self.info.key.as_ref()?.path.clone()
     }
 
+    /// Por lo que pregunta Info para `p`, si es lo que muestra (la clave de su ficha guardada).
+    pub(super) fn info_ask_for(&self, p: &Path) -> Option<Ask> {
+        (self.win(Kind::Info).is_some() && !self.info_live() && self.info_path().as_deref() == Some(p)).then(|| self.info.card.ask.clone())
+    }
+
     fn info_live(&self) -> bool {
         self.info.key.as_ref().is_some_and(|k| k.live)
     }
@@ -588,11 +602,12 @@ impl App {
                         self.info.card.note.clear();
                         self.info.card.card = Some(c);
                         self.info_apply_card();
-                        if self.info.src.is_none()
+                        if !self.info.own_cover
                             && let Some(b) = img
                         {
                             self.info_set_cover(Some(b.into()));
                         }
+                        self.tags_from_info();
                     }
                     Ok(None) => self.info.card.note = tr("MusicBrainz no tiene esta pista").into(),
                     Err(e) => self.info.card.note = trf!("ERROR: {}", tr(&e)),
@@ -619,14 +634,15 @@ impl App {
                         if let Some(old) = &self.info.card.card {
                             c.fill(old);
                         }
-                        // La portada del fichero manda; la del servicio, solo si no hay otra.
-                        let img = i.cover.filter(|_| self.info.src.is_none()).map(|c| c.data);
+                        // La portada del fichero manda; la de una petición anterior se cambia.
+                        let img = i.cover.filter(|_| !self.info.own_cover).map(|c| c.data);
                         ask.save(&c, img.as_deref());
                         self.info.card.card = Some(c);
                         self.info_apply_card();
                         if img.is_some() {
                             self.info_set_cover(img);
                         }
+                        self.tags_from_info();
                     }
                     Err(e) => self.info_tell(e),
                 }
@@ -649,12 +665,17 @@ impl App {
     }
 
     fn info_query(&self, path: &Path, force: bool) -> Option<Query> {
-        let a = &self.info.card.ask;
+        self.lyric_query_of(path, self.info_live(), &self.info.card.ask, force)
+    }
+
+    /// Consulta de letra, la misma para Info y la visualización: se busca una vez para las dos.
+    pub(super) fn lyric_query_of(&self, path: &Path, live: bool, a: &Ask, force: bool) -> Option<Query> {
+        let (title, artist) = song_of(a);
         // Un rótulo de emisora sin artista puede ser un eslogan: solo se busca si se pide.
-        (!a.title.is_empty() && (force || !self.info_live() || !a.artist.is_empty())).then(|| Query {
-            path: lyric_path(path, self.info_live(), a),
-            title: a.title.clone(),
-            artist: a.artist.clone(),
+        (!title.is_empty() && (force || !live || !artist.is_empty())).then(|| Query {
+            path: lyric_path(path, live, a),
+            title,
+            artist,
             album: a.album.clone(),
             duration: a.duration,
             online: force || self.st.cfg.lyrics_online,
@@ -721,6 +742,19 @@ impl App {
         img.map(Arc::from)
     }
 
+    /// Ficha recién guardada de `ask` (petición automática): se enseña si es la mostrada.
+    pub(super) fn info_refresh_card(&mut self, ask: &Ask) {
+        if self.win(Kind::Info).is_none() || !self.info.card.ask.same(ask) {
+            return;
+        }
+        let img = self.info_cached_card();
+        self.info_apply_card();
+        if !self.info.own_cover && img.is_some() {
+            self.info_set_cover(img);
+        }
+        self.mark(Kind::Info);
+    }
+
     /// «Completar datos»: MusicBrainz (plugin), solo porque lo pide el usuario.
     pub(super) fn info_complete(&mut self) {
         if self.info.card.busy {
@@ -732,7 +766,7 @@ impl App {
             self.info.card.note = tr("Faltan el título o el artista para buscar").into();
         } else if let Some(plug) = self.mb_plugin() {
             self.info.card.busy = true;
-            let cover = self.info.src.is_none();
+            let cover = !self.info.own_cover;
             self.job(move || {
                 let r = musicbrainz::complete(&plug, &a, cover);
                 if !matches!(r, Ok(None)) {
@@ -911,10 +945,12 @@ impl App {
     /// Fichero sin artista en sus etiquetas: se muestran el título y el artista de la ficha.
     pub(super) fn info_apply_card(&mut self) {
         let Some(c) = self.info.card.card.as_ref().filter(|c| !c.artist.is_empty()) else { return };
-        if self.info.artist.is_empty() && !self.info.key.as_ref().is_some_and(|k| k.live) {
+        // Según lo que trae el fichero, no lo mostrado: otra petición cambia los datos de la anterior.
+        let (ask, live) = (&self.info.card.ask, self.info.card.station.is_some());
+        if ask.artist.is_empty() && !live && !c.title.is_empty() {
             (self.info.title, self.info.artist) = (c.title.clone(), c.artist.clone());
         }
-        if self.info.album.is_empty() {
+        if ask.album.is_empty() && !live {
             self.info.album = c.album.clone();
         }
     }
@@ -943,9 +979,10 @@ impl App {
 
     /// «Completar datos con…» (lápiz y menú contextual).
     pub(super) fn info_sources(&self) -> Vec<MenuItem> {
-        let mut v = vec![MenuItem::header(tr("Completar datos con")), MenuItem::new("MusicBrainz", Action::InfoComplete)];
-        v.extend(SERVICES.iter().enumerate().map(|(i, s)| MenuItem::new(s.0, Action::InfoFind(i as u8))));
-        v.push(MenuItem::new(tr("Enlace copiado (Spotify, SoundCloud, Apple Music)"), Action::InfoLink));
+        let t = if self.info.card.card.is_some() { tr("Volver a pedir los datos a") } else { tr("Completar datos con") };
+        let mut v = vec![MenuItem::header(t)];
+        v.extend(SOURCES.iter().map(|(n, s)| MenuItem::new(n, s.map_or(Action::InfoComplete, Action::InfoFind))));
+        v.push(MenuItem::new(tr("Enlace copiado (Apple Music, SoundCloud, Spotify)"), Action::InfoLink));
         v
     }
 
@@ -986,7 +1023,7 @@ impl App {
         self.info.card.note.clear();
         let (reg, a) = (self.st.reg.clone(), self.info.card.ask.clone());
         if let Some((rec, rel)) = url.strip_prefix(MB).and_then(|s| s.split_once('/')) {
-            let (rec, rel, cover, plug) = (rec.to_string(), rel.to_string(), self.info.src.is_none(), self.mb_plugin());
+            let (rec, rel, cover, plug) = (rec.to_string(), rel.to_string(), !self.info.own_cover, self.mb_plugin());
             self.job(move || {
                 let r = plug.map_or(Ok(None), |p| musicbrainz::complete_hit(&p, &a, &rec, &rel, cover));
                 Job::Card(a, r)

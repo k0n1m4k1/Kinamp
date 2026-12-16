@@ -39,7 +39,7 @@ use crate::trf;
 pub const TAGS_SIZE: (i32, i32) = (700, 560);
 const TAGS_DEFAULT: (i32, i32) = (780, 640);
 /// Esquina de redimensionado (unidades).
-const GRIP: i32 = 12;
+use super::genwin::GRIP;
 /// Tope de una portada nueva (bytes).
 const MAX_COVER: u64 = 16 << 20;
 /// Fila de campos (rótulo encima) y alto del campo.
@@ -102,6 +102,11 @@ pub struct TagUi {
     pub searching: bool,
     /// Guardado en curso: (hechas, total, errores).
     pub saving: Option<(usize, usize, Vec<String>)>,
+    /// Clave de la ficha que guarda Info de esta pista (una sola), y la portada de esa ficha.
+    ask: Option<musicbrainz::Ask>,
+    info_img: Option<Vec<u8>>,
+    /// Textos tras rellenar los huecos con esa ficha: cerrarlo así no avisa de cambios.
+    auto: Option<Vec<String>>,
     jobs: Vec<Receiver<Job>>,
 }
 
@@ -183,6 +188,31 @@ fn hit_of(url: &str, i: &TrackInfo) -> musicbrainz::Hit {
         disc: n(i.disc_no),
         genre: s(&i.genre),
         length: i.duration.unwrap_or(0.0),
+        ..Default::default()
+    }
+}
+
+/// Origen de la coincidencia que sale de la ficha de la ventana Info.
+const INFO: &str = "Info";
+
+/// Ficha que ya consultó Info, como coincidencia de la lista.
+fn hit_of_card(c: &musicbrainz::Card) -> musicbrainz::Hit {
+    let mut src: Vec<&str> = Vec::new();
+    for (k, v) in [("album", c.album.as_str()), ("date", c.date.as_str()), ("genres", c.genres.first().map_or("", String::as_str))] {
+        if !v.is_empty() && !src.contains(&c.source(k)) {
+            src.push(c.source(k));
+        }
+    }
+    musicbrainz::Hit {
+        source: if src.is_empty() { INFO.into() } else { format!("{INFO}: {}", src.join(", ")) },
+        url: c.links.iter().find(|l| info_card::link_service(&l.1).is_some()).map(|l| l.1.clone()).unwrap_or_default(),
+        title: c.title.clone(),
+        artist: c.artist.clone(),
+        album: c.album.clone(),
+        year: c.date.chars().take(4).collect(),
+        genre: c.genres.first().cloned().unwrap_or_default(),
+        composer: c.authors.join(", "),
+        release: c.release.clone(),
         ..Default::default()
     }
 }
@@ -270,6 +300,11 @@ impl TagUi {
         self.cover_changed || !self.changes().is_empty()
     }
 
+    /// Cambios que ha hecho el usuario (no solo los huecos que rellenó Info al abrir).
+    fn touched(&self) -> bool {
+        self.dirty() && self.auto.as_ref().is_none_or(|a| self.fields.iter().zip(a).any(|(f, t)| f.text != *t))
+    }
+
     /// Campos cambiados (índice, valor nuevo).
     pub fn changes(&self) -> Vec<(usize, String)> {
         self.fields.iter().zip(&self.orig).enumerate().filter(|(_, (f, o))| f.text.trim() != o.trim()).map(|(i, (f, _))| (i, f.text.trim().to_string())).collect()
@@ -351,6 +386,73 @@ impl App {
         self.tags = t;
         self.tags_thumb();
         self.focus = None;
+        self.tags.ask = self.tags_ask();
+        self.tags_from_info();
+    }
+
+    /// Clave con la que Info guarda la ficha de la pista en edición (solo con una).
+    fn tags_ask(&self) -> Option<musicbrainz::Ask> {
+        let [p] = self.tags.paths.as_slice() else { return None };
+        if let Some(a) = self.info_ask_for(p) {
+            return Some(a);
+        }
+        let s = |v: &str| Some(v.trim().to_string()).filter(|v| !v.is_empty());
+        let o = &self.tags.orig;
+        Some(musicbrainz::Ask {
+            title: s(&o[0]).or_else(|| p.file_stem().map(|s| s.to_string_lossy().into_owned())).unwrap_or_default(),
+            artist: s(&o[1]).or_else(|| s(&o[2])).unwrap_or_default(),
+            album: o[3].trim().to_string(),
+            ..Default::default()
+        })
+    }
+
+    /// Llegaron los datos de `ask`, pedidos al cambiar de canción.
+    pub(super) fn tags_arrived(&mut self, ask: &musicbrainz::Ask) {
+        if self.win(Kind::TagEd).is_some() && self.tags.ask.as_ref().is_some_and(|a| a.same(ask)) {
+            self.tags_from_info();
+        }
+    }
+
+    /// Aprovecha lo que ya consultó la ventana Info de esta pista (guardado en disco, sin red):
+    /// rellena los campos vacíos y la portada que falte, y lo deja en la lista para aplicarlo
+    /// entero. Al abrir el editor y, si ya estaba abierto, cuando Info recibe datos nuevos.
+    pub(super) fn tags_from_info(&mut self) {
+        let Some(a) = self.tags.ask.clone().filter(|_| self.tags.editable && self.tags.saving.is_none()) else { return };
+        let (Some(c), img) = a.cached() else { return };
+        let h = hit_of_card(&c);
+        let touched = self.tags.touched();
+        let mut n = 0;
+        for (k, v) in [(0, &h.title), (1, &h.artist), (3, &h.album), (4, &h.year), (7, &h.genre), (8, &h.composer)] {
+            if !v.is_empty() && self.tags.fields[k].text.trim().is_empty() && self.focus != Some((Kind::TagEd, k as u8)) {
+                self.tags.fields[k] = TextField::new(v);
+                n += 1;
+            }
+        }
+        if self.tags.cover.is_none()
+            && let Some(d) = &img
+        {
+            let m = mime_sniff(d);
+            self.tags.cover = Some((d.clone(), m));
+            self.tags.cover_changed = true;
+            self.tags_thumb();
+            n += 1;
+        }
+        self.tags.info_img = img;
+        if !touched {
+            self.tags.auto = Some(self.tags.fields.iter().map(|f| f.text.clone()).collect());
+        }
+        self.tags.info = if n > 0 {
+            tr("Huecos rellenados con lo que ya buscó Info: revise y pulse Guardar").into()
+        } else {
+            tr("Info ya tiene datos de esta canción: elíjalos en la lista para usarlos").into()
+        };
+        if !self.tags.searching {
+            self.tags.hits.retain(|h| !h.source.starts_with(INFO));
+            self.tags.hits.insert(0, h);
+            self.tags.hit_sel = None;
+            self.tags.scroll = 0;
+        }
+        self.mark(Kind::TagEd);
     }
 
     fn tags_thumb(&mut self) {
@@ -384,8 +486,7 @@ impl App {
             return;
         }
         let (_, _, ox, oy) = self.press_vals();
-        let lw = ((x + ox as f32).round() as i32).max(TAGS_SIZE.0);
-        let lh = ((y + oy as f32).round() as i32).max(TAGS_SIZE.1);
+        let (lw, lh) = self.snap_size(Kind::TagEd, x + ox as f32, y + oy as f32, [TAGS_SIZE.0, TAGS_SIZE.1]);
         self.resize_win(Kind::TagEd, lw, lh);
         self.st.cfg.tags_size = [lw, lh];
         self.st.dirty_cfg = true;
@@ -558,7 +659,13 @@ impl App {
         let Some(h) = self.tags.hits.get(i) else { return };
         // Portada: la suya; si es de Apple, mejor la de otro servicio con el mismo disco, y si no, esa.
         let from = has_cover(h).then(|| h.clone()).or_else(|| self.tags.hits.iter().find(|o| has_cover(o) && same_song(h, o) && same_album(h, o)).cloned()).or_else(|| (!h.url.is_empty()).then(|| h.clone()));
+        // De Info y con la portada ya bajada: nada que pedir.
+        let saved = if h.source.starts_with(INFO) { self.tags.info_img.clone() } else { None };
         self.tags_fill(i);
+        if saved.is_some() {
+            self.tags_job(Job::Cover(Ok(saved)));
+            return;
+        }
         match (from, self.mb_plugin()) {
             (Some(o), Some(plug)) if !o.release.is_empty() => {
                 let (tx, rx) = channel();
@@ -591,6 +698,7 @@ impl App {
             (5, h.track.as_str(), !multi),
             (6, h.disc.as_str(), true),
             (7, h.genre.as_str(), true),
+            (8, h.composer.as_str(), !multi),
         ];
         for (k, v, ok) in set {
             if ok && !v.is_empty() {
@@ -663,6 +771,22 @@ impl App {
             Job::Cover(Ok(None)) => self.tags.info = tr("Datos aplicados (pulse Guardar); ese lanzamiento no tiene portada").into(),
             Job::Cover(Err(e)) => self.tags.info = trf!("Datos aplicados; portada: {}", e),
             Job::Saved(p, err) => {
+                // La ficha de Info va por título, artista y álbum: con las etiquetas nuevas la
+                // buscaría en otro sitio y habría que pedirla otra vez. Se copia.
+                if err.is_none()
+                    && let Some(old) = self.tags.ask.clone()
+                {
+                    self.tags.orig = self.tags.fields.iter().map(|f| f.text.trim().to_string()).collect();
+                    let o = &self.tags.orig;
+                    let title = if o[0].is_empty() { p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default() } else { o[0].clone() };
+                    let new = musicbrainz::Ask { title, artist: if o[1].is_empty() { o[2].clone() } else { o[1].clone() }, album: o[3].clone(), ..old.clone() };
+                    if new.cached().0.is_none()
+                        && let (Some(c), img) = old.cached()
+                    {
+                        new.save(&c, img.as_deref());
+                    }
+                    self.tags.ask = Some(new);
+                }
                 if let Some((done, n, errs)) = self.tags.saving.as_mut() {
                     *done += 1;
                     if let Some(e) = err {
@@ -692,7 +816,7 @@ impl App {
 
     /// Siguiente/anterior pista de la playlist (con aviso si hay cambios sin guardar).
     fn tags_step(&mut self, d: i32) {
-        if self.tags.dirty() && !self.tags.warned {
+        if self.tags.touched() && !self.tags.warned {
             self.tags.warned = true;
             self.tags.info = tr("Hay cambios sin guardar: pulse «Guardar» o «Descartar y cerrar»").into();
             return;
@@ -721,7 +845,7 @@ impl App {
         match h {
             Hit::TSave => self.tags_save(),
             Hit::TClose => {
-                if self.tags.dirty() && !self.tags.warned {
+                if self.tags.touched() && !self.tags.warned {
                     self.tags.warned = true;
                     self.tags.info = tr("Hay cambios sin guardar: pulse «Guardar» o «Descartar y cerrar»").into();
                 } else {
@@ -873,7 +997,7 @@ impl App {
         }
         // Búsqueda en línea.
         let sy = top + 5 * ROW + 4;
-        let btns = [(4, tr("Todos")), (0, "MusicBrainz"), (1, "Spotify"), (3, "Apple Music"), (2, "SoundCloud"), (5, tr("Enlace copiado"))].map(|(i, s)| (i, s, self.text_w(s, z, 13.0) + 18));
+        let btns = [(4, tr("Todos")), (3, "Apple Music"), (0, "MusicBrainz"), (2, "SoundCloud"), (1, "Spotify"), (5, tr("Enlace copiado"))].map(|(i, s)| (i, s, self.text_w(s, z, 13.0) + 18));
         let total: i32 = btns.iter().map(|b| b.2 + 5).sum();
         let mut t = tr("Buscar datos y portada en");
         let mut lead = self.text_w(t, z, 13.0) + 8;
@@ -960,12 +1084,7 @@ impl App {
         let bw = wide(self, tr("Guardar"));
         x -= bw + 6;
         self.tag_button(cv, Rect::new(x, by, bw, BTN_H), tr("Guardar"), z, editable && dirty && self.tags.saving.is_none(), true, Hit::TSave);
-        // Esquina de redimensionado.
-        let (gx1, gy1) = (w as f32 * z, h as f32 * z);
-        for i in 1..=3 {
-            let d = (i as f32 * 3.5 + 1.0) * z;
-            cv.line(gx1 - d, gy1 - 2.0 * z, gx1 - 2.0 * z, gy1 - d, with_alpha(st.win_fg, 160));
-        }
+        super::genwin::draw_grip(cv, z, st.win_fg);
     }
 }
 

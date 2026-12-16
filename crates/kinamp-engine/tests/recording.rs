@@ -212,7 +212,7 @@ fn rig(tracks: usize, delay: Duration, fail_at: Option<usize>) -> Rig {
         fade_curve: Default::default(),
         rg: Default::default(),
         loudness: None,
-        dsp: Vec::new(),
+        dsp: Vec::new(), fx: Default::default(), out: Default::default(),
     };
     let left = AtomicUsize::new(tracks - 1);
     let next = Box::new(move || {

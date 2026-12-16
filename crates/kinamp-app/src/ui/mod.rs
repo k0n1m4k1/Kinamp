@@ -5,6 +5,7 @@
 //! Planificación: 0 fps en reposo, 30 fps reproduciendo, 60 fps con animaciones.
 
 mod about;
+mod autoinfo;
 mod band_ed;
 mod eq_win;
 mod fxpage;
@@ -23,6 +24,7 @@ mod prefs;
 mod scroll;
 mod shade;
 mod vis_win;
+mod autoeq_ui;
 mod identify;
 #[cfg(windows)]
 mod tray;
@@ -32,7 +34,7 @@ mod taskbar;
 pub mod skinrt;
 pub mod state;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -255,6 +257,8 @@ pub enum Action {
     IdentifyHistory,
     /// Mostrar/ocultar la ventana «Info» (botón «I» de la principal).
     ToggleInfo,
+    /// Opción elegida en un desplegable de esta ventana (`None`: la que ya estaba).
+    Pick(Kind, Option<prefs::Hit>),
     /// Ventana «Info» con la pista seleccionada de la lista, aunque no suene.
     InfoTrack,
     /// «Info» vuelve a lo que suena.
@@ -389,9 +393,15 @@ pub struct App {
     pub info: info_win::InfoUi,
     pub info_pending: bool,
     /// «¿Qué suena?» en curso.
+    autoeq: autoeq_ui::AutoEqUi,
     /// Letra de la barra O-A-I-D-V bajo el puntero.
     clutter_hover: Option<u8>,
+    /// Ventanas con el puntero de cambiar el tamaño puesto.
+    grip_cursor: HashSet<Kind>,
+    /// RadioCast se abre sola (arranque, vuelta de la bandeja): no se queda con el foco.
+    radio_quiet: bool,
     identify: Option<identify::Pending>,
+    auto: autoinfo::AutoInfo,
     /// Última canción identificada, para la ventana «Info».
     identified: Option<identify::Heard>,
     /// Campo de texto con foco: (ventana, índice).
@@ -526,8 +536,12 @@ pub fn run(files: Vec<PathBuf>) -> Result<(), String> {
         vis_pending: false,
         info: info_win::InfoUi::default(),
         info_pending: false,
+        autoeq: Default::default(),
         clutter_hover: None,
+        grip_cursor: HashSet::new(),
+        radio_quiet: false,
         identify: None,
+        auto: Default::default(),
         identified: None,
         focus: None,
         gen_src: None,
@@ -718,7 +732,8 @@ impl App {
         self.create_win(el, k, lw, lh, p, title);
         self.redraw(k);
         self.set_visible(k, true);
-        if let Some(w) = self.win(k) {
+        let f = if k == Kind::Radio && std::mem::take(&mut self.radio_quiet) { Kind::Main } else { k };
+        if let Some(w) = self.win(f) {
             w.window.focus_window();
         }
     }
@@ -734,6 +749,7 @@ impl App {
 
     pub fn close_win(&mut self, k: Kind) {
         self.wins[k as usize] = None;
+        self.grip_cursor.remove(&k);
         // Cerrar el menú cierra también su submenú.
         if k == Kind::Menu {
             self.wins[Kind::SubMenu as usize] = None;
@@ -742,6 +758,18 @@ impl App {
         if matches!(k, Kind::Menu | Kind::SubMenu) {
             self.reset_sub();
         }
+    }
+
+    /// Cierre pedido por el usuario (×, Escape, sistema). Al ir a la bandeja se usa `close_win`,
+    /// que no olvida que RadioCast estaba abierta.
+    pub(super) fn user_close(&mut self, k: Kind) {
+        if k == Kind::Radio {
+            self.save_positions();
+            self.st.cfg.radio_show = false;
+            self.st.dirty_cfg = true;
+            self.mark(Kind::Prefs);
+        }
+        self.close_win(k);
     }
 
     fn kind_of(&self, id: WindowId) -> Option<Kind> {
@@ -901,6 +929,94 @@ impl App {
         g
     }
 
+    /// Ventanas a las que se pegan las demás, salvo las de `except`.
+    fn snap_targets(&self, except: &[Kind]) -> Vec<(i32, i32, i32, i32)> {
+        [Kind::Main, Kind::Eq, Kind::Pl, Kind::Vis, Kind::Info, Kind::Radio].into_iter().filter(|g| !except.contains(g)).filter_map(|g| self.rect(g)).collect()
+    }
+
+    /// Imán al cambiar el tamaño de `k` (`w`, `h`: unidades pedidas): el borde derecho y el
+    /// inferior se pegan a los bordes de las ventanas cercanas y de la pantalla, y el ancho y el
+    /// alto a los de las demás ventanas.
+    pub(super) fn snap_size(&self, k: Kind, w: f32, h: f32, min: [i32; 2]) -> (i32, i32) {
+        let free = ((w.round() as i32).max(min[0]), (h.round() as i32).max(min[1]));
+        let Some(win) = self.win(k) else { return free };
+        let (zs, (x, y)) = (win.zs, win.pos);
+        let snap = (8.0 * self.z) as i32;
+        let (pw, ph) = ((free.0 as f32 * zs).round() as i32, (free.1 as f32 * zs).round() as i32);
+        let (mut cw, mut ch) = (Vec::new(), Vec::new());
+        let mut edges = |t: (i32, i32, i32, i32)| {
+            if y < t.1 + t.3 + snap && t.1 < y + ph + snap {
+                cw.extend([t.0 - x, t.0 + t.2 - x]);
+            }
+            if x < t.0 + t.2 + snap && t.0 < x + pw + snap {
+                ch.extend([t.1 - y, t.1 + t.3 - y]);
+            }
+        };
+        let targets = self.snap_targets(&[k]);
+        targets.iter().for_each(|t| edges(*t));
+        if let Some((l, t, r, b)) = self.work_area_at((x + pw / 2, y + ph / 2)) {
+            edges((l, t, r - l, b - t));
+        }
+        // Los bordes mandan sobre las medidas iguales, que solo se miran si no hay ninguno cerca.
+        let near = |c: &[i32], now: i32, min: i32| c.iter().copied().filter(|v| (v - now).abs() <= snap && (*v as f32 / zs).round() as i32 >= min).min_by_key(|v| (v - now).abs());
+        let same = |f: fn(&(i32, i32, i32, i32)) -> i32| targets.iter().map(f).collect::<Vec<_>>();
+        let units = |v: Option<i32>, free: i32| v.map_or(free, |v| (v as f32 / zs).round() as i32);
+        (
+            units(near(&cw, pw, min[0]).or_else(|| near(&same(|t| t.2), pw, min[0])), free.0),
+            units(near(&ch, ph, min[1]).or_else(|| near(&same(|t| t.3), ph, min[1])), free.1),
+        )
+    }
+
+    /// Primer arranque: todas las ventanas abiertas, pegadas y alineadas, centradas en la
+    /// pantalla. Columnas: principal + EQ + lista, visualización + Info y RadioCast. Si no caben
+    /// baja el zoom (hasta 2×) y, si aun así no, RadioCast se queda cerrada.
+    fn first_layout(&mut self, el: &ActiveEventLoop, sf: f64) -> Option<[(i32, i32); 3]> {
+        const W: i32 = 275;
+        const H: i32 = 464;
+        const RADIO_W: i32 = 745;
+        let m = el.primary_monitor()?;
+        let (mp, ms) = (m.position(), m.size());
+        let (mw, mh) = (ms.width as i32, ms.height as i32);
+        let mg = mh * 4 / 100;
+        let (l, t, r, b) = self.work_area_at((mp.x + mw / 2, mp.y + mh / 2)).unwrap_or((mp.x, mp.y + mg, mp.x + mw, mp.y + mh - mg));
+        let sf = sf.max(1.0) as f32;
+        let px = |u: i32, z: f32| (u as f32 * z).round() as i32;
+        let radio_h = |z: f32| (px(H, z) as f32 / sf).round() as i32;
+        let fits = |z: f32, radio: bool| {
+            let w = 2 * px(W, z) + if radio { px(RADIO_W, sf) } else { 0 };
+            w <= r - l && px(H, z) <= b - t && (!radio || radio_h(z) >= crate::config::RADIO_SIZE_MIN[1])
+        };
+        let auto = self.z;
+        let zooms: Vec<f32> = std::iter::successors(Some(auto), |z| Some(z - 1.0)).take_while(|z| *z >= auto.min(2.0)).collect();
+        let with_radio = self.plugin_on("in_http");
+        let (z, radio) = [true, false]
+            .into_iter()
+            .filter(|radio| with_radio || !radio)
+            .find_map(|radio| zooms.iter().find(|z| fits(**z, radio)).map(|z| (*z, radio)))?;
+        let total = 2 * px(W, z) + if radio { px(RADIO_W, sf) } else { 0 };
+        let (x, y) = (l + (r - l - total) / 2, t + (b - t - px(H, z)) / 2);
+        let pos = [(x, y), (x, y + px(116, z)), (x, y + px(232, z))];
+        let x2 = x + px(W, z);
+        let vis = self.st.reg.active_vis().is_some();
+        let c = &mut self.st.cfg;
+        if z != auto {
+            c.zoom = z;
+        }
+        c.win_pos = pos.iter().map(|p| [p.0, p.1]).collect();
+        c.pl_size = [W, 232];
+        let vis_h = if vis { 184 } else { 0 };
+        if vis {
+            (c.vis_show, c.vis_pos, c.vis_size) = (true, Some([x2, y]), [W, vis_h]);
+        }
+        (c.info_show, c.info_pos, c.info_size) = (true, Some([x2, y + px(vis_h, z)]), [W, H - vis_h]);
+        if radio {
+            (c.radio_show, c.radio_pos, c.radio_size) = (true, Some([x2 + px(W, z), y]), [RADIO_W, radio_h(z)]);
+        }
+        self.st.dirty_cfg = true;
+        self.z = z;
+        Some(pos)
+    }
+
     fn begin_move(&mut self, k: Kind, local: (f32, f32)) {
         let group = if k == Kind::Main { self.docked_group() } else { vec![k] };
         let Some(w) = self.win(k) else { return };
@@ -920,11 +1036,13 @@ impl App {
         let (mut dx, mut dy) = ((scr.0 - mv.start.0).round() as i32, (scr.1 - mv.start.1).round() as i32);
         let members: Vec<Kind> = mv.group.iter().map(|g| g.0).collect();
         let snap = (10.0 * z) as i32;
-        let mut targets: Vec<(i32, i32, i32, i32)> =
-            [Kind::Main, Kind::Eq, Kind::Pl, Kind::Vis, Kind::Info, Kind::Radio].into_iter().filter(|g| !members.contains(g)).filter_map(|g| self.rect(g)).collect();
+        let mut targets = self.snap_targets(&members);
         if let Some(m) = w.window.current_monitor() {
             let (p, s) = (m.position(), m.size());
             targets.push((p.x, p.y, s.width as i32, s.height as i32));
+        }
+        if let Some((l, t, r, b)) = self.work_area_at((scr.0 as i32, scr.1 as i32)) {
+            targets.push((l, t, r - l, b - t));
         }
         let (mut bx, mut by) = (snap + 1, snap + 1);
         for (g, p0) in &mv.group {
@@ -997,6 +1115,12 @@ impl App {
             self.st.cfg.info_pos = Some([w.pos.0, w.pos.1]);
             self.st.dirty_cfg = true;
         }
+        if let Some(w) = self.win(Kind::Radio)
+            && self.st.cfg.radio_pos != Some([w.pos.0, w.pos.1])
+        {
+            self.st.cfg.radio_pos = Some([w.pos.0, w.pos.1]);
+            self.st.dirty_cfg = true;
+        }
     }
 
     // ------------------------------------------------------------ dibujo
@@ -1011,7 +1135,11 @@ impl App {
             Kind::Menu | Kind::SubMenu => self.draw_menu(k, cv),
             Kind::Band => self.draw_band(cv),
             Kind::Prefs | Kind::PlugDlg => self.draw_scrolled(k, cv),
-            Kind::Radio => self.draw_radio(cv),
+            Kind::Radio => {
+                self.draw_radio(cv);
+                let z = self.win(k).map_or(1.0, |w| w.zs);
+                genwin::draw_grip(cv, z, self.gen_style().win_fg);
+            }
             Kind::TagEd => self.draw_tags(cv),
             Kind::About => self.draw_about(cv),
             Kind::Toast => self.draw_toast(cv),
@@ -1255,6 +1383,20 @@ impl App {
             if matches!(k, Kind::Menu | Kind::SubMenu) {
                 self.menu_hover_at(k, x, y);
             }
+            // Puntero de cambiar el tamaño sobre la esquina (Info lleva el suyo).
+            if !matches!(k, Kind::Info | Kind::Menu | Kind::SubMenu | Kind::Toast) {
+                let on = matches!(self.hit(k, x, y), Ctl::PlResize | Ctl::VisResize | Ctl::RadioResize | Ctl::BandResize | Ctl::TagResize | Ctl::PrefsResize);
+                if on != self.grip_cursor.contains(&k) {
+                    if let Some(w) = self.win(k) {
+                        w.window.set_cursor(if on { winit::window::CursorIcon::SeResize } else { winit::window::CursorIcon::Default });
+                    }
+                    if on {
+                        self.grip_cursor.insert(k);
+                    } else {
+                        self.grip_cursor.remove(&k);
+                    }
+                }
+            }
             if k == Kind::Main {
                 let i = match self.hit(k, x, y) {
                     Ctl::Clutter(i) => Some(i),
@@ -1398,6 +1540,7 @@ impl App {
             Kind::Radio => self.radio.fields.get_mut(id as usize),
             Kind::TagEd => self.tags.fields.get_mut(id as usize),
             Kind::PlugDlg => Some(&mut self.prefs.dlg_field),
+            Kind::Prefs => Some(&mut self.autoeq.field),
             _ => None,
         };
         let Some(f) = f else {
@@ -1407,6 +1550,10 @@ impl App {
         let r = f.key(key, text, ctrl, crate::clip::text);
         if k == Kind::PlugDlg {
             self.dlg_field_key(id as usize, r);
+            return;
+        }
+        if k == Kind::Prefs {
+            self.autoeq_key(r);
             return;
         }
         match r {
@@ -1498,7 +1645,7 @@ impl App {
             Key::Named(NamedKey::ArrowRight) => self.act(Action::SeekRel(5.0)),
             Key::Named(NamedKey::ArrowUp) if k != Kind::Pl => self.act(Action::VolRel(0.02)),
             Key::Named(NamedKey::ArrowDown) if k != Kind::Pl => self.act(Action::VolRel(-0.02)),
-            Key::Named(NamedKey::Escape) if k == Kind::Band || is_dialog(k) => self.close_win(k),
+            Key::Named(NamedKey::Escape) if k == Kind::Band || is_dialog(k) => self.user_close(k),
             Key::Named(NamedKey::Space) => self.act(Action::Pause),
             Key::Character(c) => match (c.to_lowercase().as_str(), ctrl, alt) {
                 ("z", false, false) => self.act(Action::Prev),
@@ -1632,6 +1779,7 @@ impl App {
             }
             #[cfg(windows)]
             Action::HideToTray if self.tray.is_some() => {
+                self.save_positions();
                 let tip = self.tray_tip();
                 for k in [Kind::Menu, Kind::SubMenu, Kind::Band, Kind::PlugDlg, Kind::Prefs, Kind::Radio, Kind::TagEd, Kind::About] {
                     self.close_win(k);
@@ -1658,12 +1806,18 @@ impl App {
                         w.dirty = true;
                     }
                 }
+                if self.st.cfg.radio_show {
+                    self.radio_quiet = true;
+                    self.open_radio();
+                }
                 if let Some(w) = self.win(Kind::Main) {
                     w.window.focus_window();
                 }
             }
             // Sin icono de bandeja (Linux, o falló al crearse): minimizar normal.
             Action::HideToTray => self.act(Action::Minimize),
+            #[cfg(windows)]
+            Action::Minimize if st.cfg.tray_on_minimize && self.tray.is_some() => self.act(Action::HideToTray),
             Action::Minimize => {
                 for w in self.wins.iter().flatten() {
                     if cfg!(windows) && w.kind != Kind::Main {
@@ -1833,7 +1987,7 @@ impl App {
                     crate::dlog!("INFO", "salida a disco: convierte la lista a ficheros sin sonar; para oír y grabar: Grabar mientras suena (Ctrl+R)");
                 }
                 st.cfg.output = plugin.clone();
-                if plugin == "out_cpal" {
+                if plugin == crate::config::DEVICE_OUTPUT {
                     st.cfg.device = device.clone();
                 }
                 st.engine.send(Command::SetOutput { plugin, device });
@@ -1913,6 +2067,14 @@ impl App {
             Action::ToggleVis => self.toggle_vis(),
             Action::Vis(a) => self.vis_act(a),
             Action::ToggleInfo => self.toggle_info(),
+            Action::Pick(k, h) => {
+                if let Some(h) = h
+                    && self.win(k).is_some()
+                {
+                    self.hit_do(k, h);
+                    self.mark(k);
+                }
+            }
             Action::InfoTrack => self.info_track_sel(),
             Action::InfoNow => self.info.pin = None,
             Action::InfoTags => self.info_edit_tags(),
@@ -2119,6 +2281,8 @@ impl App {
         self.vis_tick();
         self.info_tick();
         self.identify_tick();
+        self.auto_tick();
+        self.autoeq_tick();
         self.media_tick();
         anim |= main_anim || eq_anim || pl_anim || self.st.eq_pending || self.press.is_some();
         // Guardado diferido de configuración (≥ 2 s entre escrituras).
@@ -2153,8 +2317,10 @@ impl ApplicationHandler<UserEv> for App {
         let mon = el.primary_monitor();
         let sf = mon.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0);
         self.z = self.compute_z(sf, mon.map(|m| m.size().height));
+        // Sin posiciones guardadas (primer arranque). Las capturas siguen con las tres de siempre.
+        let first = if self.st.cfg.win_pos.is_empty() && self.shot.is_none() { self.first_layout(el, sf) } else { None };
         self.load_skin();
-        let mut pos = self.default_positions(el);
+        let mut pos = first.unwrap_or_else(|| self.default_positions(el));
         if self.st.cfg.win_pos.len() == 3 {
             // Solo si la principal cae dentro de algún monitor actual.
             let p = self.st.cfg.win_pos[0];
@@ -2205,6 +2371,11 @@ impl ApplicationHandler<UserEv> for App {
         }
         if self.st.cfg.info_show {
             self.info_pending = true;
+        }
+        // Igual con RadioCast (el catálogo es local: no usa la red).
+        if self.st.cfg.radio_show && self.plugin_on("in_http") && self.shot.is_none() {
+            self.radio_quiet = true;
+            self.open_radio();
         }
         if let Some(e) = self.st.errors.first() {
             let e = e.clone();
@@ -2283,6 +2454,11 @@ impl ApplicationHandler<UserEv> for App {
         }
         if let Some(p) = std::env::var("KINAMP_DEBUG_PREFS").ok().and_then(|v| v.parse::<u8>().ok()) {
             self.open_prefs(p);
+            // KINAMP_DEBUG_AUTOEQ=<modelo>: lo busca (con KINAMP_DEBUG_PREFS=3).
+            if let Ok(q) = std::env::var("KINAMP_DEBUG_AUTOEQ") {
+                self.autoeq.field.set(&q);
+                self.autoeq_search();
+            }
             // KINAMP_DEBUG_DLG=<n>: diálogo del plugin n de la página; v<n>: de visualización.
             if let Ok(v) = std::env::var("KINAMP_DEBUG_DLG") {
                 let vis = v.starts_with('v');
@@ -2366,7 +2542,7 @@ impl ApplicationHandler<UserEv> for App {
                 if k == Kind::Main {
                     self.act(Action::Close);
                 } else {
-                    self.close_win(k);
+                    self.user_close(k);
                 }
             }
             WindowEvent::RedrawRequested => self.redraw(k),
@@ -2488,6 +2664,7 @@ impl ApplicationHandler<UserEv> for App {
                 && self.radio.rx.is_none()
                 && !self.radio.fm_scanning
                 && !self.identifying()
+                && !self.autoeq_busy()
                 && !fs;
             let ms = if idle || quiet && !self.anim { 100 } else if self.anim { 16 } else { 33 };
             self.next_tick = (self.next_tick + Duration::from_millis(ms)).max(now);
@@ -2587,7 +2764,7 @@ impl ApplicationHandler<UserEv> for App {
         }
         let period = if anim {
             Some(16)
-        } else if self.st.playing() || self.st.msg.is_some() || self.shot.is_some() || self.radio.rx.is_some() || self.radio.fm_scanning || self.win(Kind::Vis).is_some() || self.identifying() || self.info_waiting() {
+        } else if self.st.playing() || self.st.msg.is_some() || self.shot.is_some() || self.radio.rx.is_some() || self.radio.fm_scanning || self.win(Kind::Vis).is_some() || self.identifying() || self.autoeq_busy() || self.info_waiting() {
             Some(33)
         } else {
             None

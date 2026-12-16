@@ -26,7 +26,7 @@ use crate::i18n::{n_, tr};
 use crate::trf;
 
 /// Esquina de redimensionado (unidades), como la de AVS.
-const GRIP: i32 = 12;
+use super::genwin::GRIP;
 const NAV_W: i32 = 160;
 const ROW: i32 = 18;
 /// Ancho de las barras de desplazamiento (unidades).
@@ -887,6 +887,9 @@ fn spawn_check(reg: PluginRegistry, urls: Vec<String>) -> Receiver<Msg> {
 
 impl App {
     pub fn open_radio(&mut self) {
+        self.st.cfg.radio_show = true;
+        self.st.dirty_cfg = true;
+        self.mark(Kind::Prefs);
         let c = &self.st.cfg;
         self.radio.sort = [(c.radio_sort[0], c.radio_sort_desc[0]), (c.radio_sort[1], c.radio_sort_desc[1])];
         if let Some(w) = self.win(Kind::Radio) {
@@ -1511,8 +1514,7 @@ impl App {
         match ctl {
             Ctl::RadioResize => {
                 let (_, _, ox, oy) = self.press_vals();
-                let lw = ((x + ox as f32).round() as i32).max(RADIO_SIZE_MIN[0]);
-                let lh = ((y + oy as f32).round() as i32).max(RADIO_SIZE_MIN[1]);
+                let (lw, lh) = self.snap_size(Kind::Radio, x + ox as f32, y + oy as f32, RADIO_SIZE_MIN);
                 self.resize_win(Kind::Radio, lw, lh);
                 self.st.cfg.radio_size = [lw, lh];
                 self.st.dirty_cfg = true;

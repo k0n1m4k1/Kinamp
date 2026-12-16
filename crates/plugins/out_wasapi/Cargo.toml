@@ -19,6 +19,8 @@ kinamp-dsp = { path = "../../kinamp-dsp" }
 [target.'cfg(windows)'.dependencies]
 kinamp-dsp = { path = "../../kinamp-dsp" }
 rtrb = "0.4.1"
+# La macro `implement` la nombra directamente (misma versión que usa `windows`).
+windows-core = "0.62.2"
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_Media_Audio",

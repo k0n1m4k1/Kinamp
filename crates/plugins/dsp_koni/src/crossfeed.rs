@@ -10,10 +10,10 @@ pub const ID: &str = "crossfeed";
 pub fn info() -> DspModuleInfo {
     DspModuleInfo {
         id: ID,
-        name: "Crossfeed (bs2b)",
+        name: "Crossfeed",
         description: "Mezcla cruzada filtrada para auriculares: quita la sensación de sonido dentro de la cabeza en estéreo muy separado. Solo 2 canales.",
         settings: vec![
-            float("level", "Atenuación del cruce", "Cuánto se atenúa la mezcla cruzada: menos = más efecto (bs2b: 4,5 dB por defecto). Pensado para auriculares; en altavoces solo estrecha la imagen.", (1.0, 15.0, 0.5), "dB", 4.5),
+            float("level", "Atenuación del cruce", "Cuánto se atenúa la mezcla cruzada: menos = más efecto (4,5 dB por defecto). Pensado para auriculares; en altavoces solo estrecha la imagen.", (1.0, 15.0, 0.5), "dB", 4.5),
             float("fc", "Corte", "Frecuencia de corte del paso bajo de la rama cruzada.", (300.0, 2000.0, 50.0), "Hz", 700.0),
             float("mix", "Cantidad", "0 = original sin tocar, 1 = efecto completo.", (0.0, 1.0, 0.05), "", 1.0),
         ],

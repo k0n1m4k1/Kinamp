@@ -1,4 +1,4 @@
-//! Tests de comportamiento de los 7 módulos a través de la API pública del plugin.
+//! Tests de comportamiento de los 8 módulos a través de la API pública del plugin.
 
 mod common;
 
@@ -11,7 +11,7 @@ use dsp_koni::util::{halfband_mag, kaiser_halfband};
 fn plugin_lists_all_modules() {
     let p = dsp_koni::plugin();
     assert_eq!(p.id(), "dsp_koni");
-    assert_eq!(p.name(), "Efectos Koni");
+    assert_eq!(p.name(), "Efectos de sonido");
     let ids: Vec<_> = p.modules().iter().map(|m| m.id).collect();
     assert_eq!(ids, MODULES);
     for m in p.modules() {
@@ -30,7 +30,7 @@ fn plugin_lists_all_modules() {
 #[test]
 fn amount_zero_is_bit_exact() {
     let fs = 48000;
-    for id in MODULES {
+    for id in MODULES.into_iter().filter(|m| *m != "media") {
         for ch in [1usize, 2, 6] {
             let x = noise(fs as usize * ch, 0.9, 7 + ch as u64);
             // a) desde el principio
@@ -130,8 +130,6 @@ fn parameter_changes_are_smooth() {
         ("crossfeed", &[], "level", "1", "15"),
         ("crossfeed", &[], "fc", "300", "2000"),
         ("crossfeed", &[], "mix", "0", "1"),
-        ("spatial", &[], "angle", "10", "90"),
-        ("spatial", &[], "mix", "0", "1"),
         ("width", &[], "amount", "0", "1"),
         ("compressor", &[], "threshold", "0", "-60"),
         ("compressor", &[("threshold", "-40")], "ratio", "1", "20"),
@@ -141,6 +139,10 @@ fn parameter_changes_are_smooth() {
         ("compressor", &[("auto_makeup", "false")], "makeup", "0", "24"),
         ("compressor", &[("threshold", "-40"), ("makeup", "0")], "auto_makeup", "false", "true"),
         ("compressor", &[], "lookahead", "0", "10"),
+        ("leveler", &[], "target", "-30", "-10"),
+        ("leveler", &[], "strength", "0", "1"),
+        ("reverb", &[], "space", "Habitación", "Catedral"),
+        ("reverb", &[], "predelay", "0", "100"),
         ("reverb", &[], "size", "0", "1"),
         ("reverb", &[], "damping", "500", "16000"),
         ("reverb", &[], "width", "0", "1"),
@@ -149,6 +151,12 @@ fn parameter_changes_are_smooth() {
         ("bass", &[], "amount", "0", "1"),
         ("exciter", &[], "fx", "2000", "8000"),
         ("exciter", &[], "amount", "0", "1"),
+        ("media", &[("noise", "0")], "type", "Casete", "Vinilo"),
+        ("media", &[("noise", "0")], "type", "Vinilo", "Cinta de bobina"),
+        ("media", &[("noise", "0")], "age", "0", "1"),
+        ("media", &[("noise", "0")], "wow", "0", "1"),
+        ("media", &[("noise", "0")], "drive", "0", "1"),
+        ("media", &[], "noise", "0", "1"),
     ];
     let warm = (fs as f64 * 1.5) as usize;
     let meas = (fs as f64 * 0.5) as usize;
@@ -190,11 +198,12 @@ fn response_independent_of_sample_rate() {
     type Case = (&'static str, &'static [(&'static str, &'static str)], &'static [(f64, f64)], &'static [(f64, f64)], &'static [(usize, f64)]);
     let cases: &[Case] = &[
         ("crossfeed", &[("fc", "700"), ("level", "4.5")], &[(0.5, 700.0)], &[], &[(0, 700.0), (1, 700.0)]),
-        ("spatial", &[("angle", "30")], &[(0.5, 1248.0)], &[], &[(0, 1248.0), (1, 1248.0)]),
         ("width", &[("amount", "1")], &[(0.5, 1000.0)], &[(0.25, 1500.0)], &[(0, 1000.0), (1, 1000.0)]),
         ("compressor", &[("threshold", "-20"), ("ratio", "4"), ("knee", "0"), ("auto_makeup", "false")], &[(0.5, 1000.0)], &[(0.5, 1000.0)], &[(0, 1000.0)]),
+        ("leveler", &[("target", "-20")], &[(0.02, 1000.0)], &[(0.02, 1000.0)], &[(0, 1000.0)]),
         ("bass", &[("fc", "100"), ("amount", "1")], &[(0.5, 50.0)], &[(0.5, 50.0)], &[(0, 100.0)]),
         ("exciter", &[("fx", "2000"), ("amount", "1")], &[(0.3, 3000.0)], &[(0.3, 3000.0)], &[(0, 9000.0)]),
+        ("media", &[("noise", "0"), ("wow", "0"), ("age", "1")], &[(0.1, 100.0), (0.1, 1000.0)], &[(0.1, 1000.0)], &[(0, 100.0), (0, 1000.0), (1, 1000.0)]),
     ];
     for &(id, params, l, r, meas) in cases {
         let mut res: Vec<Vec<f64>> = Vec::new();
@@ -335,6 +344,103 @@ fn compressor_static_curve_latency_and_tail() {
     assert_eq!(out[1000 - 10 + lat], 0.75);
 }
 
+/// Cada espacio dura lo que dice (RT60 por la integral de Schroeder) y suena al mismo nivel con
+/// cualquier duración; la cola es densa, sin picos aislados.
+#[test]
+fn reverb_spaces_decay_and_level() {
+    let fs = 48000u32;
+    let f = fs as f64;
+    for (space, size, rt) in [("Habitación", "0", 0.2), ("Habitación", "1", 0.9), ("Sala de conciertos", "0.5", 1.7), ("Placa", "0", 0.9), ("Placa", "0.5", 2.51), ("Placa", "1", 7.0), ("Catedral", "1", 9.0)] {
+        let p: &[(&str, &str)] = &[("space", space), ("size", size), ("mix", "1"), ("predelay", "0"), ("damping", "16000")];
+        let mut e = make("reverb", fs, 2, p);
+        let mut imp = vec![0.0; (f * (1.5 * rt + 0.5)) as usize * 2];
+        (imp[0], imp[1]) = (1.0, 1.0);
+        let h = channel(&run(e.as_mut(), &imp, 2, 1024), 2, 0);
+        let left = |t: f64| 10.0 * h[(t * f) as usize..].iter().map(|v| v * v).sum::<f64>().log10();
+        let (a, b) = (0.15 * rt + 0.08, 0.55 * rt + 0.08);
+        let got = 60.0 * (b - a) / (left(a) - left(b));
+        let w = &h[((0.3 * rt + 0.08) * f) as usize..][..(0.05 * f) as usize];
+        // Sin la propia caída (60 dB en `rt`), que en 50 ms ya separa el principio del final.
+        let w: Vec<f64> = w.iter().enumerate().map(|(i, v)| v * 10f64.powf(3.0 * i as f64 / f / rt)).collect();
+        let rms = (w.iter().map(|v| v * v).sum::<f64>() / w.len() as f64).sqrt();
+        let crest = w.iter().fold(0.0f64, |m, v| m.max(v.abs())) / rms;
+        let mut e = make("reverb", fs, 2, p);
+        let x = noise(fs as usize * 2 * 8, 0.3, 21);
+        let y = run(e.as_mut(), &x, 2, 1024);
+        let pw = |v: &[f64]| v.iter().map(|v| v * v).sum::<f64>() / v.len() as f64;
+        let lv = 10.0 * (pw(&y[fs as usize * 2 * 6..]) / pw(&x)).log10();
+        println!("reverb {space} {size}: RT60 {got:.2} s (pedido {rt}), cresta {crest:.1}, nivel {lv:+.1} dB");
+        assert!((got / rt - 1.0).abs() < 0.25, "{space}: {got} s");
+        assert!(crest < 6.0, "{space}: cresta {crest}");
+        assert!((-9.0..=1.0).contains(&lv), "{space}: {lv} dB");
+    }
+}
+
+/// Dos temas a −30 y −12 dBFS acaban a ±1,5 dB; un silencio no sube el ruido de fondo.
+#[test]
+fn leveler_evens_songs_and_holds_in_silence() {
+    let fs = 48000u32;
+    let f = fs as f64;
+    let mut e = make("leveler", fs, 2, &[("target", "-20"), ("boost", "24"), ("speed", "3")]);
+    let song = |a: f64| tones(f, fs as usize * 15, 2, &[(a, 1000.0)], 0.0);
+    let end = |y: &[f64]| db(amp_at(&channel(y, 2, 0)[fs as usize * 13..], f, 1000.0));
+    let quiet = end(&run(e.as_mut(), &song(0.0316), 2, 480));
+    let loud = end(&run(e.as_mut(), &song(0.25), 2, 480));
+    println!("nivelador: floja {quiet:+.2} dB, fuerte {loud:+.2} dB");
+    assert!((quiet - loud).abs() < 1.5, "{quiet} / {loud}");
+    let after = end(&run(e.as_mut(), &song(0.0003), 2, 480)) - db(0.0003);
+    assert!(after < 1.0, "el fondo sube {after} dB");
+}
+
+/// Agudos, ruido y lloro de cada soporte nuevo, cerca de los datos publicados.
+#[test]
+fn media_matches_its_specs() {
+    let fs = 48000u32;
+    let f = fs as f64;
+    for (kind, f3, snr, flutter) in [("Casete", 14000.0, 58.0, 0.0008), ("Vinilo", 20000.0, 58.0, 0.00025), ("Cinta de bobina", 23500.0, 65.0, 0.0005)] {
+        let base = [("type", kind), ("age", "0"), ("drive", "0")];
+        let with = |extra: &[(&'static str, &'static str)]| {
+            let p: Vec<_> = base.iter().chain(extra).copied().collect();
+            make("media", fs, 2, &p)
+        };
+        // −3 dB en f3 respecto a 1 kHz, sin ruido ni lloro.
+        if f3 < 0.45 * f {
+            let x = tones(f, fs as usize, 2, &[(0.02, 1000.0), (0.02, f3)], 0.0);
+            let y = channel(&run(with(&[("noise", "0"), ("wow", "0")]).as_mut(), &x, 2, 480), 2, 0);
+            let d = db(amp_at(&y[4800..], f, f3) / amp_at(&y[4800..], f, 1000.0));
+            println!("{kind}: {d:+.2} dB a {f3} Hz");
+            assert!((-4.5..=-1.5).contains(&d), "{kind}: {d}");
+        }
+        // Ruido con silencio a la entrada.
+        let y = channel(&run(with(&[]).as_mut(), &vec![0.0; fs as usize * 8], 2, 480), 2, 0);
+        let n = db((y.iter().map(|v| v * v).sum::<f64>() / y.len() as f64).sqrt());
+        println!("{kind}: ruido {n:+.1} dBFS (pedido {:.1})", -12.04 - snr);
+        assert!((n - (-12.04 - snr)).abs() < 4.0, "{kind}: {n}");
+        let y = run(with(&[("noise", "0")]).as_mut(), &vec![0.0; 9600], 2, 480);
+        assert!(y.iter().all(|v| v.abs() < 1e-9), "{kind}: ruido con 0");
+        // Desviación de velocidad, por la frecuencia instantánea de un tono de 3150 Hz.
+        let x = tones(f, fs as usize * 20, 2, &[(0.02, 3150.0)], 0.0);
+        let y = channel(&run(with(&[("noise", "0")]).as_mut(), &x, 2, 480), 2, 0);
+        let w = 240; // 5 ms
+        let ph: Vec<f64> = y[fs as usize..].chunks_exact(w).enumerate().map(|(k, c)| {
+            let (mut re, mut im) = (0.0, 0.0);
+            for (i, v) in c.iter().enumerate() {
+                let a = 2.0 * std::f64::consts::PI * 3150.0 * (k * w + i) as f64 / f;
+                re += v * a.cos();
+                im += v * a.sin();
+            }
+            im.atan2(re)
+        }).collect();
+        let dev: Vec<f64> = ph.windows(2).map(|p| {
+            let d = (p[1] - p[0] + std::f64::consts::PI).rem_euclid(2.0 * std::f64::consts::PI) - std::f64::consts::PI;
+            d / (2.0 * std::f64::consts::PI * 3150.0 * w as f64 / f)
+        }).collect();
+        let rms = (dev.iter().map(|v| v * v).sum::<f64>() / dev.len() as f64).sqrt();
+        println!("{kind}: lloro {:.3} % (pedido {:.3} %)", rms * 100.0, flutter * 100.0);
+        assert!((rms / flutter - 1.0).abs() < 0.4, "{kind}: {rms}");
+    }
+}
+
 #[test]
 fn exciter_latency_and_tail() {
     let mut e = make("exciter", 48000, 2, &[("amount", "0")]);
@@ -345,6 +451,25 @@ fn exciter_latency_and_tail() {
     e.tail(&mut out);
     assert_eq!(out.len(), x.len() + lat * 2);
     assert_eq!(&out[lat * 2..], &x[..]);
+}
+
+/// Los efectos que suman, suman: la reverb no baja el original ni se queda sin cola.
+#[test]
+fn reverb_adds_level() {
+    let fs = 48000u32;
+    let x = noise(fs as usize * 12, 0.2, 2);
+    let rms = |v: &[f64]| (v.iter().map(|a| a * a).sum::<f64>() / v.len() as f64).sqrt();
+    for space in ["Placa", "Habitación", "Sala de conciertos", "Catedral"] {
+        let level = |size: &str, ch: usize| {
+            let mut e = make("reverb", fs, ch, &[("space", space), ("size", size), ("mix", "0.5")]);
+            let o = run(e.as_mut(), &x, ch, 512);
+            db(rms(&o[o.len() / 2..]) / rms(&x[x.len() / 2..]))
+        };
+        let (short, long) = (level("0", 2), level("1", 2));
+        println!("{space}: {short:+.2} … {long:+.2} dB; mono {:+.2} dB", level("0.5", 1));
+        assert!(short > 1.0 && long > short + 0.4, "{space}");
+        assert!(level("0.5", 1) > 0.5, "{space} en mono");
+    }
 }
 
 #[test]

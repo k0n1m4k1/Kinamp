@@ -84,6 +84,23 @@ pub const SK_TOP: i32 = 20;
 pub const SK_LEFT: i32 = 11;
 pub const SK_RIGHT: i32 = 8;
 pub const SK_BOTTOM: i32 = 14;
+/// Ancho de la zona de cerrar, en la esquina superior derecha.
+pub const CLOSE_W: i32 = 26;
+/// Esquina inferior derecha que cambia el tamaño (unidades), en todas las ventanas que se dejan.
+pub const GRIP: i32 = 16;
+
+/// Marca de esa esquina: tres trazos diagonales.
+pub(super) fn draw_grip(cv: &mut Canvas, z: f32, col: Color) {
+    let (x1, y1) = (cv.w as f32, cv.h as f32);
+    let m = 2.0 * z;
+    for i in 1..=3 {
+        let d = (i as f32 * 3.5 + 1.0) * z;
+        for o in 0..z.round().max(1.0) as i32 {
+            let o = o as f32 * 0.7;
+            cv.line(x1 - d - o, y1 - m, x1 - m, y1 - d - o, with_alpha(col, 180));
+        }
+    }
+}
 
 fn sample(img: &Img, s: f32, lx: f32, ly: f32) -> u32 {
     let x = ((lx * s + s * 0.5) as u32).min(img.w.saturating_sub(1));
@@ -231,9 +248,20 @@ impl App {
         put(cv, false, spr("GEN_BOTTOM_LEFT"), 0, h - SK_BOTTOM);
         put(cv, false, spr("GEN_BOTTOM_RIGHT"), w - 125, h - SK_BOTTOM);
         // Cerrar: el icono está en la pieza derecha; pulsado = GEN_CLOSE_SELECTED.
-        let cb = Rect::new(w - 11, 3, 9, 9);
-        if self.win(k).is_some_and(|wn| wn.cursor.0 >= cb.x as f32 && wn.cursor.1 < 14.0 && wn.cursor.1 >= 0.0) && self.press.is_some() {
-            put(cv, false, spr("GEN_CLOSE_SELECTED"), cb.x, cb.y);
+        // Los 9×9 del skin son muy poco para acertar: se dibuja más grande encima del original (los
+        // diálogos van a la escala del sistema, menor que la del skin) y se pulsa la esquina entera.
+        let hit = Rect::new(w - CLOSE_W, 0, CLOSE_W, SK_TOP);
+        let down = self.press.is_some() && self.win(k).is_some_and(|wn| hit.contains(wn.cursor.0 as i32, wn.cursor.1 as i32));
+        {
+            let s = if matches!(k, Kind::Info | Kind::Vis) { 12 } else { 15 };
+            let icon = if down {
+                spr("GEN_CLOSE_SELECTED")
+            } else {
+                let r = spr("GEN_TOP_RIGHT");
+                Rect::new(r.x + 14, r.y + 3, 9, 9)
+            };
+            let p = rescale(&crop(&src.gen_img, icon.scale(src.s)), z / src.s * s as f32 / 9.0);
+            cv.blit(&p, whole(&p), px(w - 2 - s), px(2), 255);
         }
         // Texto del título.
         let tx = cx + (fill_w - tw) / 2;
@@ -256,7 +284,7 @@ impl App {
         if !skin_font {
             self.label_sz(cv, title, tx, 0, 20, z, st.win_fg, 11.0);
         }
-        self.push_hit(k, Rect::new(w - 14, 0, 14, 14), Hit::Close);
+        self.push_hit(k, hit, Hit::Close);
         Rect::new(SK_LEFT, SK_TOP, w - SK_LEFT - SK_RIGHT, body)
     }
 
