@@ -25,14 +25,18 @@
 
 ### Pendiente
 - macOS: compila y pasa los tests en la CI de GitHub, pero **nada se ha ejecutado en un Mac
-  con pantalla y sonido**. Escrito sin poder probarlo (15-12-2026): la visualización AVS sobre
-  MoltenVK (carga de `libMoltenVK.dylib`, extensiones de portabilidad, superficie Metal para la
-  pantalla completa con `raw-window-metal`, proceso «accesorio» sin icono en el Dock y pantalla
+  con pantalla y sonido**. Comprobado en la CI (16-12-2026; `macos-latest` arm64 y
+  `macos-15-intel`, GPU paravirtual de Apple, MoltenVK 1.4.2 de Homebrew): la visualización AVS
+  sin ventana (`vis_avs-render --probe`, los 28 efectos de `effect_shots` y
+  `tools/check_avs_shots.py`; los PNG quedan en el artefacto `avs-frames-*`). El render desactiva
+  los «argument buffers» de MoltenVK (con ellos abortaba en la GPU paravirtual de Intel). En esas
+  máquinas el arranque tarda décimas de segundo, pero algunas veces de 5 a 15 s (compilación de
+  los shaders a Metal al crear los pipelines); el plugin espera 30 s. Posible mejora: crear solo
+  el pipeline del efecto en uso. Escrito sin poder probarlo: la pantalla completa del AVS
+  (superficie Metal con `raw-window-metal`, proceso «accesorio» sin icono en el Dock y pantalla
   completa simple), el CD de audio leyendo el volumen que monta el sistema (`in_cdaudio/src/cddafs.rs`,
   probado con un disco simulado en una carpeta), WMA con el FFmpeg del usuario (`in_wma/src/ff.rs`
-  sobre `ff_common`, probado en Windows) y la búsqueda de FFmpeg en Homebrew. La CI prueba el AVS
-  sin ventana (`vis_avs-render --probe`, test `effect_shots` y `tools/check_avs_shots.py`): mirar
-  su resultado y los PNG del artefacto `avs-frames-*` en el primer push. Falta: probar la pantalla
+  sobre `ff_common`, probado en Windows) y la búsqueda de FFmpeg en Homebrew. Falta: probar la pantalla
   completa del AVS y el CD en un Mac; decidir si el zip lleva MoltenVK (`KINAMP_MOLTENVK` en
   `tools/dist.py`, paso comentado en `release.yml`) o se pide instalarla con Homebrew; registro de
   tipos de fichero (necesita un paquete `.app` y atender el evento «abrir documento», que winit 0.30
@@ -41,13 +45,20 @@
 - Probar `misc_lastfm`, `misc_listenbrainz`, LRCLIB y AudD contra los servicios reales.
 - La CI salta dos tests de tiempo real (`sequencer_timing_seek_pause` de `in_mid` y
   `heard_tracks_wall_clock_and_pause` de `kinamp-engine`): fallan en las máquinas virtuales de
-  GitHub. Se ejecutan en local; en macOS, comprobarlos en un Mac real.
+  GitHub. Se ejecutan en local; en macOS, comprobarlos en un Mac real. En los dos macOS salta
+  además `slow_recorder_never_starves_output` y `disk_error_stops_recording_not_playback`
+  (`kinamp-engine`): miden huecos con el reloj de pared sobre una salida simulada, sin tocar
+  Core Audio, y allí pasan unas veces y otras no.
+- CI, Windows: los tests de `in_mid` terminaron dos veces con `STATUS_ACCESS_VIOLATION`
+  (16-12-2026) con el mismo binario que otras veces pasa, cada vez durante un test distinto de
+  los que abren el sintetizador del sistema (`system_ports`, `engine_selection`). No se
+  reproduce en local (25 pasadas). Por investigar.
 - Firma de código (Authenticode): sin hacer; el manual explica el aviso de SmartScreen.
 - macOS, empaquetado: `tools/dist.py` solo deja fuera del zip de macOS las salidas de otros
   sistemas (`out_wasapi`, `out_alsa`). CI y release compilan Apple Silicon (`macos-latest`) e
-  Intel (`macos-15-intel`) como experimentales (`continue-on-error`). El código nuevo de macOS
-  (`cfg(target_os = "macos")` en `vis_avs_render`) no se ha podido compilar en local (solo está
-  instalado el target de Windows): hasta que pase en GitHub no se sabe si compila ahí.
+  Intel (`macos-15-intel`) como experimentales (`continue-on-error`). El código de macOS
+  (`cfg(target_os = "macos")`) solo se compila en la CI: en local solo está instalado el target
+  de Windows.
 - GitHub: flujo `develop` → `main` → etiqueta `v*` (la pone el usuario). Antes del primer
   commit, renombrar la rama local `master`; en GitHub, `main` como rama por defecto (el entorno
   `github-pages` solo admite despliegues desde ella) y Pages con origen «GitHub Actions».
