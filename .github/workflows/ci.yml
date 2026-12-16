@@ -30,6 +30,7 @@ env:
   # Tests que abren ficheros de testdata/gen. Nombres completos: --skip compara por subcadena en todo el workspace.
   SKIP_WITHOUT_TESTDATA: >-
     --skip roundtrip_formats
+    --skip undo_restores
     --skip icy_radio_titles_and_samples
     --skip live_stream_seek_is_refused
     --skip redirect_playlist_chunked_and_range_seek

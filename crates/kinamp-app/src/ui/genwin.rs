@@ -84,7 +84,8 @@ pub const SK_LEFT: i32 = 11;
 pub const SK_RIGHT: i32 = 8;
 pub const SK_BOTTOM: i32 = 14;
 /// Ancho de la zona de cerrar, en la esquina superior derecha.
-pub const CLOSE_W: i32 = 26;
+pub const CLOSE_W: i32 = 34;
+pub const CLOSE_H: i32 = 22;
 /// Esquina inferior derecha que cambia el tamaño (unidades), en todas las ventanas que se dejan.
 pub const GRIP: i32 = 16;
 
@@ -261,8 +262,13 @@ impl App {
         // Cerrar: el icono está en la pieza derecha; pulsado = GEN_CLOSE_SELECTED.
         // Los 9×9 del skin son muy poco para acertar: se dibuja más grande encima del original (los
         // diálogos van a la escala del sistema, menor que la del skin) y se pulsa la esquina entera.
-        let hit = Rect::new(w - CLOSE_W, 0, CLOSE_W, SK_TOP);
-        let down = self.press.is_some() && self.win(k).is_some_and(|wn| hit.contains(wn.cursor.0 as i32, wn.cursor.1 as i32));
+        let hit = Rect::new(w - CLOSE_W, 0, CLOSE_W, CLOSE_H);
+        let over = self.win(k).is_some_and(|wn| wn.cursor.0 >= 0.0 && hit.contains(wn.cursor.0 as i32, wn.cursor.1 as i32));
+        let down = self.press.is_some() && over;
+        // Puntero encima: se ilumina toda la zona que cierra (ventanas que se redibujan al moverlo).
+        if over && (super::is_dialog(k) || k == Kind::Band) {
+            cv.round_rect(Rect::new(hit.x, 1, hit.w - 1, SK_TOP - 2).scale(z), 3.0 * z, 0xB0C4_314B, 0xB0C4_314B);
+        }
         {
             let s = if matches!(k, Kind::Info | Kind::Vis) { 12 } else { 15 };
             let icon = if down {

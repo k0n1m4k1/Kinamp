@@ -299,7 +299,7 @@ pub struct RadioUi {
     pub view: View,
     /// 0 = búsqueda / filtro; 1 = nombre de la carpeta que se renombra (en la columna
     /// izquierda); 2 = lugar (país/región).
-    pub fields: [TextField; 3],
+    pub fields: [TextField; 5],
     pub results: Vec<Station>,
     /// Emisoras FM (in_sdr), ordenadas por frecuencia.
     pub fm: Vec<Station>,
@@ -698,7 +698,7 @@ impl RadioUi {
                         self.info = tr("Barrido iniciado…").into();
                     } else if q == FM_STOP {
                         self.info = tr("Deteniendo el barrido…").into();
-                    } else if !live {
+                    } else if !live && self.view == View::Fm {
                         self.info = if v.is_empty() { tr("Sin emisoras guardadas: pulse «Barrer banda» (RTL-SDR conectado)").into() } else { trf!("{} emisoras FM ({} con nombre RDS)", v.len(), named) };
                     }
                     self.fm = v.into_iter().map(Station::from).collect();
@@ -1058,6 +1058,7 @@ impl App {
     /// Campo de texto con foco recibió Intro.
     pub(super) fn radio_submit(&mut self, id: u8) {
         match id {
+            3 | 4 => self.tagger_hit(super::album_tag::AHit::Find),
             0 | 2 if self.radio.view == View::Directory => self.radio_search(),
             0 if super::online::slot(self.radio.view).is_some() => self.web_search(self.radio.view),
             0 if matches!(self.radio.view, View::Library(_)) && self.radio.fields[0].text.trim().is_empty() => {}
@@ -1146,7 +1147,7 @@ impl App {
     /// Clic derecho: menú de la emisora (o de las marcadas) o de la carpeta.
     pub(super) fn radio_context(&mut self, x: f32, y: f32) {
         let Ctl::Ui(i) = self.ui_hit(Kind::Radio, x, y) else { return };
-        let Some((_, _, h)) = self.prefs.hits.get(i as usize).cloned() else { return };
+        let Some((_, _, h)) = self.hit_at(Kind::Radio, i) else { return };
         let a = Action::RadioAct;
         let mut v: Vec<MenuItem> = Vec::new();
         match h {
@@ -1299,6 +1300,7 @@ impl App {
 
     /// Cambia de vista, desde su principio, y carga lo que necesite.
     pub(super) fn radio_view(&mut self, v: View) {
+        self.tagger_leave();
         let r = &mut self.radio;
         // De la biblioteca al resto y al revés: el aviso del pie es de la otra.
         if super::library::is_table(v) || super::library::is_table(r.view) {
@@ -1530,7 +1532,7 @@ impl App {
             // Posible arrastre: filas (a una carpeta o, en favoritos, a otro puesto) y carpetas.
             Ctl::Ui(i) => {
                 let r = &self.radio;
-                let drag = match self.prefs.hits.get(i as usize).map(|h| h.2.clone()) {
+                let drag = match self.hit_at(Kind::Radio, i).map(|h| h.2) {
                     Some(Hit::RRow(vi)) => r.rows_cache.get(vi).map(|row| {
                         Drag::Stations(if r.marked.contains(&row.st.url) {
                             r.rows_cache.iter().filter(|x| r.marked.contains(&x.st.url)).map(|x| x.st.clone()).collect()
@@ -1578,7 +1580,7 @@ impl App {
     fn radio_target(&self, x: f32, y: f32) -> Option<(Target, Rect, i8)> {
         let drag = self.radio.drag.as_ref()?;
         let Ctl::Ui(i) = self.ui_hit(Kind::Radio, x, y) else { return None };
-        let (_, r, h) = self.prefs.hits.get(i as usize)?.clone();
+        let (_, r, h) = self.hit_at(Kind::Radio, i)?;
         let s = &self.radio.store;
         let rel = (y - r.y as f32) / r.h.max(1) as f32;
         match (drag, h) {

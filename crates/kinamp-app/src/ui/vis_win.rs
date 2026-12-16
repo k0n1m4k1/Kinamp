@@ -559,7 +559,7 @@ impl App {
     pub(super) fn vis_hit(&self, x: f32, y: f32) -> Ctl {
         let Some(w) = self.win(Kind::Vis) else { return Ctl::None };
         let (lw, lh) = (w.lw as f32, w.lh as f32);
-        if x >= lw - super::genwin::CLOSE_W as f32 && y < 18.0 {
+        if x >= lw - super::genwin::CLOSE_W as f32 && y < super::genwin::CLOSE_H as f32 {
             return Ctl::VisClose;
         }
         if x >= lw - GRIP as f32 && y >= lh - GRIP as f32 {

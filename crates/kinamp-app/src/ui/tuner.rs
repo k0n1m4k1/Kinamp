@@ -164,7 +164,7 @@ impl App {
         }
         // Frecuencia, nombre y texto de la emisora.
         let name = now.and_then(|f| self.radio.fm.iter().find(|s| super::radio::fm_khz(&s.url) == Some(f))).map(|s| s.name.clone()).filter(|n| !n.ends_with(" MHz"));
-        let rds = self.st.status.path.as_ref().and_then(|p| self.st.live_title.as_ref().filter(|t| t.0 == *p)).map(|t| t.1.clone());
+        let rds = self.st.status.path.as_ref().filter(|_| now.is_some()).and_then(|p| self.st.live_title.as_ref().filter(|t| t.0 == *p)).map(|t| t.1.clone());
         let freq = shown.map_or("– –".to_string(), |f| crate::i18n::decimal_comma(fm_mhz_str(f)));
         let fw = self.bold(cv, &freq, Rect::new(g.x + 36, g.y + 5, 90, 26), z, AMBER, 21.0);
         let line = [name, rds].into_iter().flatten().collect::<Vec<_>>().join(" · ");
@@ -222,8 +222,8 @@ impl App {
         let mem = self.st.cfg.fm_memory.clone();
         let mut keys: Vec<(String, i32, bool, Hit, &'static str)> = vec![
             ("«".into(), 30, false, Hit::RDial(Dial::Seek(-1)), tr("Emisora anterior de las encontradas")),
-            ("−0,1".into(), 42, false, Hit::RStep(-1), tr("Baja 100 kHz desde la emisora que suena (o la escrita/seleccionada)")),
-            ("+0,1".into(), 42, false, Hit::RStep(1), tr("Sube 100 kHz desde la emisora que suena (o la escrita/seleccionada)")),
+            (crate::i18n::decimal_comma("−0.1".into()), 42, false, Hit::RStep(-1), tr("Baja 100 kHz desde la emisora que suena (o la escrita/seleccionada)")),
+            (crate::i18n::decimal_comma("+0.1".into()), 42, false, Hit::RStep(1), tr("Sube 100 kHz desde la emisora que suena (o la escrita/seleccionada)")),
             ("»".into(), 30, false, Hit::RDial(Dial::Seek(1)), tr("Emisora siguiente de las encontradas")),
         ];
         for i in 0..6u8 {

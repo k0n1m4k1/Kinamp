@@ -43,6 +43,15 @@ pub fn search(p: &Arc<dyn MiscPlugin>, title: &str, artist: &str, album: &str) -
     serde_json::from_str(&j).map_err(|e| e.to_string())
 }
 
+/// Discos con todas sus pistas (orden `album_find`), los que más se acercan a `n` canciones.
+/// Bloqueante (hasta cuatro consultas, una por segundo).
+pub fn albums(p: &Arc<dyn MiscPlugin>, album: &str, artist: &str, n: usize) -> Result<Vec<crate::album::Disc>, String> {
+    let arg = format!("{}\t{}\t{n}", album.replace(['\t', '\n'], " "), artist.replace(['\t', '\n'], " "));
+    let j = p.command("album_find", &arg).map_err(|e| e.0)?;
+    let v: Vec<crate::album::Disc> = serde_json::from_str(&j).map_err(|e| e.to_string())?;
+    Ok(v.into_iter().map(|d| crate::album::Disc { source: "MusicBrainz".into(), ..d }).collect())
+}
+
 /// Ficha de una pista (orden `track_info`). Vacío = desconocido.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]

@@ -238,7 +238,7 @@ impl App {
                 }
             }
             Ctl::Ui(j) => {
-                if let Some((_, _, Hit::BField(f))) = self.prefs.hits.get(j as usize).cloned() {
+                if let Some((_, _, Hit::BField(f))) = self.hit_at(Kind::Band, j) {
                     if dbl {
                         let sel = self.band_sel;
                         let v = match f {
@@ -319,7 +319,7 @@ impl App {
         let fine = self.mods.shift_key();
         match self.band_hit(x, y) {
             Ctl::Ui(j) => {
-                if let Some((_, _, Hit::BField(f))) = self.prefs.hits.get(j as usize).cloned() {
+                if let Some((_, _, Hit::BField(f))) = self.hit_at(Kind::Band, j) {
                     let v = self.field_value(f);
                     let nv = match f {
                         0 => v * 2f64.powf(s / if fine { 48.0 } else { 12.0 }),

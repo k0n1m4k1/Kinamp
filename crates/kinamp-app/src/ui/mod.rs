@@ -20,6 +20,7 @@ mod shots;
 mod tuner;
 mod radio;
 mod tags;
+pub(crate) use tags::FIELDS as TAG_FIELDS;
 mod text;
 mod tint;
 mod toast;
@@ -30,6 +31,7 @@ mod prefs;
 mod scroll;
 mod shade;
 mod vis_win;
+mod album_tag;
 mod autoeq_ui;
 mod identify;
 #[cfg(windows)]

@@ -444,7 +444,7 @@ fn is_various(s: &str) -> bool {
 }
 
 /// «CD1», «Disc 2», «Disco 3»: partes de un mismo álbum.
-fn is_disc_dir(s: &str) -> bool {
+pub fn is_disc_dir(s: &str) -> bool {
     let f = fold(s);
     ["cd", "disc", "disco", "disk", "dvd"].iter().any(|p| f.strip_prefix(p).is_some_and(|r| !r.is_empty() && r.trim_matches([' ', '-', '_', '.']).chars().all(|c| c.is_ascii_digit())))
 }

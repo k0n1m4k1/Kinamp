@@ -8,8 +8,10 @@
 //!   year, track, disc, release, detail}, …]`.
 //! - `track_info` con `isrc\ttítulo\tartista\tálbum\tduración` → ficha JSON de la pista y su artista
 //!   para la ventana Info ([`card`]); "" = sin coincidencia fiable.
+//! - `album_find` con `álbum\tartista\tcanciones` → discos JSON con sus pistas ([`album`]).
 //! - `tag_cover` con el id del lanzamiento → bytes de la imagen en hexadecimal ("" = no tiene).
 
+mod album;
 mod card;
 mod net;
 
@@ -242,7 +244,7 @@ impl MiscPlugin for MusicBrainz {
         NAME
     }
     fn description(&self) -> &'static str {
-        "Botón «Buscar en MusicBrainz» del editor de etiquetas: busca título, artista, álbum, año y número de pista en MusicBrainz y la portada en Cover Art Archive. «Completar datos» de la ventana Info: autores, productor, sello, géneros y enlaces. Solo se conecta al pulsar esos botones (envía título, artista, álbum, duración e ISRC) y al elegir una coincidencia (pide su portada). Sin cuenta ni clave."
+        "Botón «Buscar en MusicBrainz» del editor de etiquetas: busca título, artista, álbum, año y número de pista en MusicBrainz y la portada en Cover Art Archive. «Etiquetar álbum» de la biblioteca: el disco entero con sus pistas. «Completar datos» de la ventana Info: autores, productor, sello, géneros y enlaces. Solo se conecta al pulsar esos botones (envía título, artista, álbum, duración e ISRC) y al elegir una coincidencia (pide su portada). Sin cuenta ni clave."
     }
     fn command(&self, cmd: &str, arg: &str) -> KResult<String> {
         match cmd {
@@ -253,6 +255,7 @@ impl MiscPlugin for MusicBrainz {
             }
             "track_info" => card::track_info(arg).map_err(|e| err!("{e}")),
             "track_card" => card::track_card(arg).map_err(|e| err!("{e}")),
+            "album_find" => album::find(arg).map_err(|e| err!("{e}")),
             "tag_cover" => cover(arg).map(|c| c.map(|d| hex(&d)).unwrap_or_default()).map_err(|e| err!("{e}")),
             _ => Err(err!("orden no soportada: {cmd}")),
         }

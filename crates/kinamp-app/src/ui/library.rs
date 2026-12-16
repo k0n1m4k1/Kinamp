@@ -56,6 +56,8 @@ pub enum LHit {
     Col(u8),
     Info,
     Tags,
+    /// Etiquetar álbumes enteros.
+    Album(super::album_tag::AHit),
     Copy,
     Reveal,
     GoAlbum,
@@ -127,6 +129,8 @@ pub struct LibUi {
     want: Arc<Mutex<(Vec<Want>, bool)>>,
     chan: Option<(Sender<((u64, u32), Option<Img>)>, Receiver<((u64, u32), Option<Img>)>)>,
     last_click: Option<(String, Instant)>,
+    /// Panel «Etiquetar álbum».
+    pub(super) tagger: Option<super::album_tag::Tagger>,
 }
 
 impl LibUi {
@@ -362,6 +366,7 @@ impl App {
             }
         }
         any |= self.web_poll();
+        any |= self.tagger_poll();
         if any {
             self.lib_mark();
         }
@@ -505,6 +510,67 @@ impl App {
             _ => None,
         });
         lists.chain(self.lib_songs(rows).into_iter().map(|i| PathBuf::from(&*l.songs[i as usize].path))).collect()
+    }
+
+    /// Álbumes elegidos, enteros aunque solo se haya marcado una canción: (nombre, álbum, artista,
+    /// ficheros). En «Carpetas», y para lo que no tiene álbum, el conjunto es la carpeta. Sin nada
+    /// elegido, el álbum o la carpeta abiertos.
+    pub(super) fn lib_albums_chosen(&self) -> Vec<(String, String, String, Vec<crate::album::File>)> {
+        let Some(l) = self.lib.lib.as_ref().filter(|_| matches!(self.radio.view, View::Library(_))) else { return Vec::new() };
+        let mut rows = self.lib_chosen();
+        let open = self.lib.open.last().map(|o| o.by);
+        if rows.is_empty() && matches!(open, Some(By::Albums | By::Folders)) {
+            rows = (0..self.lib.rows.len()).collect();
+        }
+        let by_dir = open.unwrap_or(self.lib_by()) == By::Folders;
+        let ok = |s: &Song| !s.away && !kinamp_core::is_url(Path::new(&*s.path));
+        let home = |s: &Song| super::album_tag::disc_home(s.dir()).to_string();
+        let key = |i: u32| {
+            let s = &l.songs[i as usize];
+            if by_dir || s.album.is_empty() { format!("/{}", home(s)) } else { format!("a{}", l.album(i).id) }
+        };
+        let mut keys: Vec<String> = Vec::new();
+        let mut sets: HashMap<String, Vec<u32>> = HashMap::new();
+        for i in self.lib_songs(&rows) {
+            let k = key(i);
+            if ok(&l.songs[i as usize]) && !sets.contains_key(&k) {
+                sets.insert(k.clone(), Vec::new());
+                keys.push(k);
+            }
+        }
+        if keys.is_empty() {
+            return Vec::new();
+        }
+        for i in 0..l.songs.len() as u32 {
+            if ok(&l.songs[i as usize])
+                && let Some(v) = sets.get_mut(&key(i))
+            {
+                v.push(i);
+            }
+        }
+        // Lo que dice más de la mitad de las canciones del conjunto.
+        let common = |v: &[u32], f: &dyn Fn(&Song) -> String| {
+            let mut n: HashMap<String, usize> = HashMap::new();
+            v.iter().for_each(|i| *n.entry(f(&l.songs[*i as usize])).or_default() += 1);
+            n.into_iter().filter(|(s, c)| !s.is_empty() && *c * 2 > v.len()).max_by_key(|x| x.1).map(|x| x.0).unwrap_or_default()
+        };
+        keys.iter()
+            .map(|k| {
+                let mut v = sets.remove(k).unwrap_or_default();
+                v.sort_by_key(|i| {
+                    let s = &l.songs[*i as usize];
+                    (s.disc, s.track, s.path.clone())
+                });
+                let dir = home(&l.songs[v[0] as usize]);
+                let artist = Some(common(&v, &|s| s.album_artist.to_string())).filter(|a| !a.is_empty()).unwrap_or_else(|| common(&v, &|s| s.artist.to_string()));
+                let (album, artist) = crate::album::guess(&common(&v, &|s| s.album.to_string()), &artist, &dir);
+                let files = v.iter().map(|i| {
+                    let s = &l.songs[*i as usize];
+                    crate::album::File::new(Path::new(&*s.path), &s.title, s.disc as u32, s.track as u32, s.dur as f64)
+                });
+                (if by_dir { lib::file_name(&dir).to_string() } else { album.clone() }, album, artist, files.collect())
+            })
+            .collect()
     }
 
     fn lib_clear_sel(&mut self) {
@@ -715,6 +781,7 @@ impl App {
                     self.open_tags_paths(p);
                 }
             }
+            LHit::Album(h) => self.tagger_hit(h),
             LHit::Copy => {
                 let v: Vec<String> = self.lib_paths(&self.lib_chosen()).iter().map(|p| p.display().to_string()).collect();
                 if !v.is_empty() {
@@ -786,6 +853,14 @@ impl App {
         if !is_table(self.radio.view) {
             return false;
         }
+        if self.tagger_open() {
+            if *key != Key::Named(NamedKey::Backspace) {
+                return false;
+            }
+            self.tagger_hit(super::album_tag::AHit::Close);
+            self.mark(Kind::Radio);
+            return true;
+        }
         match key {
             Key::Named(NamedKey::Enter) => {
                 if let [i] = self.lib_chosen()[..]
@@ -847,6 +922,9 @@ impl App {
                 }
                 if local {
                     v.push(MenuItem::new(tr("Editar etiquetas…"), a(LHit::Tags)));
+                    if matches!(self.radio.view, View::Library(_)) {
+                        v.push(MenuItem::new(tr("Etiquetar álbum entero"), a(LHit::Album(super::album_tag::AHit::Start))));
+                    }
                     if one && matches!(self.radio.view, View::Library(_)) {
                         v.push(MenuItem::sep());
                         v.push(MenuItem::new(tr("Ir al álbum"), a(LHit::GoAlbum)));
@@ -870,6 +948,9 @@ impl App {
             v.push(MenuItem::new(tr("Añadir carpeta…"), a(LHit::AddDir)));
             if !self.st.cfg.library_dirs.is_empty() {
                 v.push(MenuItem::new(tr("Buscar cambios en las carpetas"), a(LHit::Rescan)));
+            }
+            if crate::album::can_undo() {
+                v.push(MenuItem::new(tr("Deshacer el último etiquetado de álbumes"), a(LHit::Album(super::album_tag::AHit::Undo))));
             }
             v.push(MenuItem::new(tr("Carpetas de la biblioteca…"), Action::Prefs(10)));
         }
@@ -1015,6 +1096,9 @@ impl App {
         let h = |h| Hit::Lib(h);
         let v = self.radio.view;
         let web = super::online::slot(v);
+        if self.tagger_open() {
+            return self.draw_tagger(cv, c, x0, z, tips);
+        }
         self.lib.frame += 1;
         let by = self.lib_by();
         let full = c.x + c.w - 6 - x0;
@@ -1154,6 +1238,10 @@ impl App {
             b.push((tr("Ver ficha").into(), Some(Ico::Info), one, h(LHit::Info), tr("Abre la ventana Info con la canción elegida: datos, letra y artista, y los servicios en los que completarlos")));
         }
         b.push((tr("Editar etiquetas…").into(), Some(Ico::Pen), local, h(LHit::Tags), tr("Corrige los datos y la portada de lo elegido, a mano o con los servicios")));
+        if web.is_none() {
+            let on = any || matches!(self.lib.open.last(), Some(o) if matches!(o.by, By::Albums | By::Folders));
+            b.push((tr("Etiquetar álbum").into(), Some(Ico::Genres), on, h(LHit::Album(super::album_tag::AHit::Start)), tr("Busca el disco entero en los servicios y pone los datos y la portada a todas sus canciones. Si todo casa, lo guarda solo; se puede deshacer")));
+        }
         let grip = if card > 0 { 0 } else { super::genwin::GRIP };
         let bottom = self.foot(cv, k, Rect::new(x0, y, rw - grip, c.y + c.h - 6 - y), &info, b, z, tips);
         let frame = Rect::new(x0, y, rw, bottom - y);
@@ -1349,7 +1437,7 @@ impl App {
             self.radio.bars[0] = None;
         }
         if card > 0 {
-            let r = Rect::new(x0 + rw + 7, c.y + 6, card, c.h - 12 - super::genwin::GRIP);
+            let r = Rect::new(x0 + rw + 7, c.y + 6, card, c.h - 12 - super::genwin::GRIP / 2);
             if matches!(chosen.first().and_then(|&i| self.lib.rows.get(i)), Some(LRow::Group(_))) {
                 self.side_rect = Rect::new(0, 0, 0, 0);
                 self.draw_group_card(cv, r, chosen[0], z, &mut want);

@@ -104,6 +104,13 @@ fn radio_shots() {
     shot(&mut app, "canciones_min", (745, 435));
     app.radio_view(View::Library(By::Folders));
     shot(&mut app, "carpetas", (900, 560));
+    app.radio_view(View::Library(By::Albums));
+    app.lib_rows();
+    app.lib_hit(super::library::LHit::Row(3));
+    app.tagger_demo();
+    shot(&mut app, "etiquetar", big);
+    shot(&mut app, "etiquetar_min", (745, 435));
+    app.tagger_leave();
     app.radio.view = View::Directory;
     app.radio.sel = Some("https://r.example/2".into());
     shot(&mut app, "directorio", big);

@@ -151,8 +151,22 @@ pub fn write_tags(path: &Path, changes: &[(usize, String)], cover: Option<Option
     tag.save_to_path(path, WriteOptions::default()).map_err(|e| e.to_string())
 }
 
+/// Escribe en un fichero que el motor puede tener abierto (la pista que suena, o la anterior aún
+/// sonando): lo suelta sin cortar el sonido y lo reabre en el mismo punto.
+pub(super) fn released(eng: &std::sync::mpsc::Sender<Command>, p: &Path, f: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    let (rt, rr) = channel();
+    let _ = eng.send(Command::Release(p.to_path_buf(), rt));
+    let r = match rr.recv_timeout(Duration::from_secs(3)) {
+        Ok(true) => f(),
+        Ok(false) => Err(tr("está entrando en un fundido; vuelva a intentarlo en unos segundos").to_string()),
+        Err(_) => Err(tr("el motor no responde").to_string()),
+    };
+    let _ = eng.send(Command::Reacquire(p.to_path_buf()));
+    r
+}
+
 /// Tipo MIME por la cabecera de la imagen (portadas descargadas).
-fn mime_sniff(d: &[u8]) -> Option<MimeType> {
+pub(super) fn mime_sniff(d: &[u8]) -> Option<MimeType> {
     if d.starts_with(&[0xFF, 0xD8]) {
         Some(MimeType::Jpeg)
     } else if d.starts_with(b"\x89PNG") {
@@ -508,20 +522,10 @@ impl App {
         self.tags.jobs.push(rx);
         self.tags.saving = Some((0, paths.len(), Vec::new()));
         self.tags.info = trf!("Guardando {} pistas…", paths.len());
-        let (busy, unresponsive) = (tr("está entrando en un fundido; vuelva a intentarlo en unos segundos").to_string(), tr("el motor no responde").to_string());
         std::thread::spawn(move || {
             let t0 = Instant::now();
             for p in paths {
-                // Si el motor lo tiene abierto (pista que suena, o la anterior aún sonando), lo
-                // suelta sin cortar el sonido y lo reabre en el mismo punto tras escribir.
-                let (rt, rr) = channel();
-                let _ = eng.send(Command::Release(p.clone(), rt));
-                let err = match rr.recv_timeout(Duration::from_secs(3)) {
-                    Ok(true) => write_tags(&p, &changes, cover.clone()).err(),
-                    Ok(false) => Some(busy.clone()),
-                    Err(_) => Some(unresponsive.clone()),
-                };
-                let _ = eng.send(Command::Reacquire(p.clone()));
+                let err = released(&eng, &p, || write_tags(&p, &changes, cover.clone())).err();
                 let _ = tx.send(Job::Saved(p, err));
             }
             let _ = tx.send(Job::SaveDone(t0.elapsed()));

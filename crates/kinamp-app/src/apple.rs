@@ -95,6 +95,52 @@ pub fn find(title: &str, artist: &str, limit: usize) -> Result<Vec<(String, Trac
     Ok(songs(&ask(&format!("search?entity=song&limit={limit}&term={}", enc(q.trim())))?))
 }
 
+/// Discos con todas sus pistas, los que más se acercan a `n` canciones. Bloquea (red: dos consultas).
+pub fn albums(album: &str, artist: &str, n: usize) -> Result<Vec<crate::album::Disc>, String> {
+    let q = format!("{album} {artist}");
+    let v = ask(&format!("search?entity=album&limit=15&term={}", enc(q.trim())))?;
+    let want = norm(album);
+    let mut ids: Vec<(bool, u64, u64)> = v["results"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| {
+            let got = norm(r["collectionName"].as_str()?);
+            let same = got == want;
+            (same || got.contains(&want) || want.contains(&got)).then_some((!same, r["trackCount"].as_u64()?.abs_diff(n as u64), r["collectionId"].as_u64()?))
+        })
+        .collect();
+    ids.sort_by_key(|x| (x.1 > 0, x.0, x.1));
+    ids.truncate(3);
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let list = ids.iter().map(|x| x.2.to_string()).collect::<Vec<_>>().join(",");
+    Ok(discs(&ask(&format!("lookup?id={list}&entity=song&limit=200"))?))
+}
+
+/// Discos y sus canciones de una respuesta de `lookup`.
+fn discs(v: &Value) -> Vec<crate::album::Disc> {
+    let s = |v: &Value| v.as_str().unwrap_or("").to_string();
+    let n = |v: &Value| v.as_u64().unwrap_or(0) as u32;
+    let all = || v["results"].as_array().into_iter().flatten();
+    all()
+        .filter(|r| r["wrapperType"].as_str() == Some("collection"))
+        .map(|c| {
+            let mut tracks: Vec<crate::album::Track> = all()
+                .filter(|r| r["kind"].as_str() == Some("song") && r["collectionId"] == c["collectionId"])
+                .map(|r| crate::album::Track { title: s(&r["trackName"]), artist: s(&r["artistName"]), disc: n(&r["discNumber"]), no: n(&r["trackNumber"]), dur: r["trackTimeMillis"].as_f64().unwrap_or(0.0) / 1000.0 })
+                .collect();
+            tracks.sort_by_key(|t| (t.disc, t.no));
+            // «Norte - Single», «Norte - EP»: añadido de la tienda.
+            let title = s(&c["collectionName"]);
+            let title = title.strip_suffix(" - Single").or_else(|| title.strip_suffix(" - EP")).map(String::from).unwrap_or(title);
+            crate::album::Disc { source: NAME.into(), title, artist: s(&c["artistName"]), year: s(&c["releaseDate"]).chars().take(4).collect(), genre: s(&c["primaryGenreName"]), tracks, art: s(&c["artworkUrl100"]), ..Default::default() }
+        })
+        .filter(|d| !d.tracks.is_empty())
+        .collect()
+}
+
 /// Identificador de la canción de un enlace de Apple Music (`…?i=<n>` o `/song/…/<n>`).
 pub fn id(url: &str) -> Option<&str> {
     let r = ["https://music.apple.com/", "https://geo.music.apple.com/"].iter().find_map(|p| url.strip_prefix(p))?;
@@ -115,7 +161,7 @@ pub fn details(url: &str) -> Result<TrackInfo, String> {
 }
 
 /// Portada de 600 px a partir de la dirección de la miniatura.
-fn art(thumb: &str) -> Option<kinamp_core::Cover> {
+pub fn art(thumb: &str) -> Option<kinamp_core::Cover> {
     let r = net::get(&thumb.replace("/100x100bb.", "/600x600bb."), "image/*").ok().filter(|r| r.code == 200)?;
     let mime = if r.body.starts_with(&[0xFF, 0xD8]) {
         "image/jpeg"
@@ -159,6 +205,18 @@ mod tests {
         assert_eq!(id("https://music.apple.com/es/song/faro/77"), Some("77"));
         assert_eq!((id("https://music.apple.com/es/album/norte/1"), id("https://otro.com/?i=2")), (None, None));
         assert_eq!((norm("Faro (Remastered 2009)"), norm("(¿?) [1]")), ("faro".into(), "1".into()));
+    }
+
+    #[test]
+    fn reads_albums() {
+        let v = serde_json::json!({"results": [
+            {"wrapperType": "collection", "collectionId": 1, "collectionName": "Norte - EP", "artistName": "Marea", "releaseDate": "1999-05-01T07:00:00Z", "primaryGenreName": "Rock", "artworkUrl100": "https://x/100x100bb.jpg"},
+            {"wrapperType": "collection", "collectionId": 9, "collectionName": "Vacío"},
+            {"wrapperType": "track", "kind": "song", "collectionId": 1, "trackName": "Dos", "artistName": "Marea", "trackNumber": 2, "discNumber": 1, "trackTimeMillis": 2000},
+            {"wrapperType": "track", "kind": "song", "collectionId": 1, "trackName": "Uno", "artistName": "Marea", "trackNumber": 1, "discNumber": 1, "trackTimeMillis": 1000}]});
+        let d = discs(&v);
+        assert_eq!((d.len(), d[0].title.as_str(), d[0].year.as_str()), (1, "Norte", "1999"));
+        assert_eq!(d[0].tracks.iter().map(|t| (t.title.as_str(), t.dur)).collect::<Vec<_>>(), [("Uno", 1.0), ("Dos", 2.0)]);
     }
 
     /// Red real. `--ignored`.

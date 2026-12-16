@@ -97,19 +97,12 @@ fn sort_out(p: &dyn InputPlugin, v: Vec<DirEntry>, full: bool) -> (Vec<Station>,
         let i = i.filter(|i| i.title.is_some()).unwrap_or_else(|| TrackInfo {
             title: Some(e.name.clone()),
             artist: Some(e.region.clone()),
-            duration: secs(&e.tags),
+            duration: crate::album::clock(&e.tags),
             ..Default::default()
         });
         songs.push(Song::online(&e.url, &i));
     }
     (lists, songs)
-}
-
-/// Segundos de «3:45 · Pop».
-fn secs(tags: &str) -> Option<f64> {
-    let t = tags.split(" · ").next()?;
-    t.contains(':').then_some(())?;
-    t.split(':').try_fold(0.0, |a, n| Some(a * 60.0 + n.trim().parse::<f64>().ok()?))
 }
 
 fn found(v: Vec<(String, TrackInfo)>) -> (Vec<Station>, Vec<Song>) {

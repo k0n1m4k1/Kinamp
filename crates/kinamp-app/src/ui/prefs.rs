@@ -554,6 +554,12 @@ impl App {
 
     // ------------------------------------------------------------ entrada
 
+    /// Región `i` de la ventana `k`. El índice cuenta solo las de esa ventana: la lista es común y
+    /// se reordena cuando se redibuja otra (Info, AVS…), y un clic a medias apuntaría a otra región.
+    pub(super) fn hit_at(&self, k: Kind, i: u16) -> Option<(Kind, Rect, Hit)> {
+        self.prefs.hits.iter().filter(|h| h.0 == k).nth(i as usize).cloned()
+    }
+
     pub(super) fn ui_hit(&self, k: Kind, x: f32, y: f32) -> Ctl {
         if self.on_vbar(k, x, y) {
             return Ctl::VScroll;
@@ -561,11 +567,11 @@ impl App {
         // Ventana desplazada: en la barra de título solo cuentan sus controles (no lo que
         // ha subido por debajo de ella).
         let title_only = matches!(k, Kind::Prefs | Kind::PlugDlg) && self.prefs.vmax[super::scroll::vslot(k)] > 0 && y < TITLE_H as f32;
-        for (i, (hk, r, _)) in self.prefs.hits.iter().enumerate() {
+        for (i, (_, r, _)) in self.prefs.hits.iter().filter(|h| h.0 == k).enumerate() {
             if title_only && r.y + r.h > TITLE_H {
                 continue;
             }
-            if *hk == k && x >= r.x as f32 && x < (r.x + r.w) as f32 && y >= r.y as f32 && y < (r.y + r.h) as f32 {
+            if x >= r.x as f32 && x < (r.x + r.w) as f32 && y >= r.y as f32 && y < (r.y + r.h) as f32 {
                 return Ctl::Ui(i as u16);
             }
         }
@@ -580,7 +586,7 @@ impl App {
             return;
         }
         let Ctl::Ui(i) = ctl else { return };
-        if let Some((_, r, h @ (Hit::TintPad | Hit::TintBar))) = self.prefs.hits.get(i as usize).cloned() {
+        if let Some((_, r, h @ (Hit::TintPad | Hit::TintBar))) = self.hit_at(k, i) {
             self.tint_pointer(h, r, x, y, done);
         }
     }
@@ -590,7 +596,7 @@ impl App {
         if !inside {
             return;
         }
-        let Some((_, r, h)) = self.prefs.hits.get(i as usize).cloned() else { return };
+        let Some((_, r, h)) = self.hit_at(k, i) else { return };
         if let Hit::Select(opts, cur) = h {
             self.open_select(k, r, opts, cur);
             return;
