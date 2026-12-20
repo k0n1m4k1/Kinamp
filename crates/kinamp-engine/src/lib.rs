@@ -431,6 +431,8 @@ struct Worker {
     fx_buf: Vec<f64>,
     /// Frames entregados al sink.
     written: u64,
+    /// Última vez que se reabrió la salida tras un fallo del dispositivo (ver `recover_output`).
+    recovered: Option<Instant>,
     /// Frames procesados (entregados + en `outq`). Índice del analizador y de las fronteras.
     queued: u64,
     /// Audio procesado pendiente de entregar al sink (entrelazado) y posición de lectura.
@@ -609,6 +611,7 @@ impl Worker {
             fx: Chain::default(),
             fx_buf: Vec::new(),
             written: 0,
+            recovered: None,
             queued: 0,
             outq: Vec::new(),
             outq_pos: 0,
@@ -669,6 +672,7 @@ impl Worker {
                 }
                 Err(RecvTimeoutError::Timeout) => {}
             }
+            let from_sink = busy && has_q;
             let r = if !busy {
                 Ok(())
             } else if has_q {
@@ -677,8 +681,16 @@ impl Worker {
                 self.step()
             };
             if let Err(e) = r {
-                (self.events)(Event::Error(e));
-                self.stop();
+                // La salida falló (dispositivo desconectado, o Windows cambió su formato o el
+                // dispositivo por defecto): se reabre y sigue donde iba. Si no se puede, se avisa y
+                // se cierra, para que el próximo Play la abra de nuevo.
+                if !(from_sink && self.recover_output()) {
+                    (self.events)(Event::Error(e));
+                    self.stop();
+                    if from_sink {
+                        self.close_sink();
+                    }
+                }
             }
             self.poll_rec();
             self.publish();
@@ -822,19 +834,36 @@ impl Worker {
 
     /// Cierra la salida y, si sonaba algo, sigue donde iba con la configuración nueva.
     fn reopen_output(&mut self) {
+        if let Err(e) = self.try_reopen_output() {
+            (self.events)(Event::Error(e));
+        }
+    }
+
+    fn try_reopen_output(&mut self) -> Result<(), String> {
         let pos = self.position();
         let path = self.marks.back().map(|m| m.path.clone()).filter(|_| self.state != PlayState::Stopped);
         self.stop();
         self.close_sink();
         if let Some(p) = path {
-            if let Err(e) = self.start(p, true) {
-                (self.events)(Event::Error(e));
-                return;
-            }
+            self.start(p, true)?;
             if !self.live() {
                 let _ = self.seek(pos);
             }
         }
+        Ok(())
+    }
+
+    /// Tras un fallo del dispositivo, reabre la salida y sigue sonando. Como mucho un intento cada
+    /// 5 s: si el dispositivo vuelve a fallar enseguida, se deja de insistir (`false`).
+    fn recover_output(&mut self) -> bool {
+        let now = Instant::now();
+        if self.recovered.is_some_and(|t| now.duration_since(t) < Duration::from_secs(5)) {
+            return false;
+        }
+        self.recovered = Some(now);
+        // Windows avisa antes de terminar el cambio (dispositivo por defecto, formato): margen breve.
+        std::thread::sleep(Duration::from_millis(250));
+        self.try_reopen_output().is_ok() && self.sink.is_some()
     }
 
     fn stereo(&self) -> bool {
