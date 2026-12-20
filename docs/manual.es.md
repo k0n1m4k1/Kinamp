@@ -3,9 +3,9 @@
 [English](manual.md) · **Castellano**
 
 Kinamp es un reproductor de audio escrito en Rust, con el aspecto y los skins del Winamp clásico,
-un ecualizador paramétrico de precisión, visualizaciones en GPU, radio por Internet y un sistema
+un ecualizador paramétrico de precisión, visualizaciones en GPU, biblioteca de música, radio por Internet y un sistema
 de plugins. Es nativo, con su propio motor de audio, y no recopila datos (vea
-[Privacidad y conexiones](#privacidad-y-conexiones)). Este manual describe la versión 1.0 para
+[Privacidad y conexiones](#privacidad-y-conexiones)). Este manual describe la versión 1.1 para
 Windows y Linux; la de macOS es experimental.
 
 ![Kinamp con la ventana principal, el ecualizador, la lista y la visualización AVS](img/es/hero.png)
@@ -88,6 +88,9 @@ Las grabaciones que haya hecho siguen donde las guardó (por defecto, `Music/Kin
 
 ## Primera ejecución
 
+- **Ventanas.** La primera vez se abren todas, pegadas y alineadas: principal, ecualizador y lista;
+  visualización e Info; y RadioCast, si cabe en la pantalla. Después, Kinamp recuerda cuáles dejó
+  abiertas, dónde y con qué tamaño.
 - **Intro.** La primera vez (cuando aún no existe `config.toml`) y si no se abre ningún fichero,
   suena `intro.mp3`, como la demo del Winamp. No vuelve a sonar.
 - **Idioma.** Se elige según el idioma del sistema (también la región: `pt-BR`, `zh-CN`…) entre
@@ -110,16 +113,17 @@ Kinamp tiene tres ventanas principales, que se acoplan entre sí como en el Wina
 | Ecualizador | 10 deslizadores, curva real del filtro, ON, AUTO y PRESETS | <kbd>Alt</kbd>+<kbd>G</kbd> |
 | Lista de reproducción | las pistas, con su duración | <kbd>Alt</kbd>+<kbd>E</kbd> |
 
-Además: Radio (<kbd>Alt</kbd>+<kbd>R</kbd>), Visualización AVS
+Además: RadioCast / Biblioteca (<kbd>Alt</kbd>+<kbd>R</kbd>), Visualización AVS
 (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>), Preferencias (<kbd>Ctrl</kbd>+<kbd>P</kbd>),
 editor paramétrico del ecualizador, editor de etiquetas (<kbd>Alt</kbd>+<kbd>3</kbd>) y «Acerca de».
 
 - **Mover y acoplar.** Arrastrar la ventana principal mueve todo el grupo acoplado. Las ventanas
-  se pegan entre sí al acercarlas.
+  se pegan entre sí al acercarlas, y también al cambiarles el tamaño: se ajustan a los bordes y a
+  las medidas de las demás.
 - **Modo compacto.** Doble clic en la barra de título de la principal, el ecualizador o la lista
   las pliega a una sola barra.
-- **Tamaño.** La lista, la radio y la visualización se redimensionan desde la esquina inferior
-  derecha. El zoom general (1× a 4×, o automático) está en Preferencias → Skins.
+- **Tamaño.** La lista, RadioCast, la visualización e Info se redimensionan desde la esquina inferior
+  derecha, marcada con tres rayas. El zoom general (1× a 4×, o automático) está en Preferencias → Skins.
 - **Menú principal.** Botón ☰, botón «O» o clic derecho en la ventana principal.
 - **Pantallas pequeñas.** Menús y ventanas emergentes se abren dentro del área de trabajo del
   monitor (sin la barra de tareas); un menú que no cabe de alto se reparte en columnas. Si
@@ -130,16 +134,23 @@ editor paramétrico del ecualizador, editor de etiquetas (<kbd>Alt</kbd>+<kbd>3<
   transcurrido y restante. Un clic en el espectro cambia entre espectro, osciloscopio y apagado.
   Los botones laterales O-A-I-D-V abren el menú, fijan «siempre encima», muestran u ocultan la
   ventana «Info», cambian el zoom y el modo del visualizador.
-- **Ventana «Info».** Botón «I» o «Info: lo que suena» en el menú principal. Muestra la portada
+- **Ventana «Info».** <kbd>Alt</kbd>+<kbd>I</kbd>, doble clic en el título del visor, botón «I» o «Info: lo que
+  suena» en el menú principal. Muestra la portada
   (la incrustada o, si no hay, `cover.jpg`/`folder.jpg` de la carpeta), el título, el artista y el
   álbum de lo que suena; en la radio, el título en emisión. Se acopla como la lista, se agranda
   desde la esquina inferior derecha y recuerda posición y tamaño. Ampliada, es una ficha completa
   de la pista: vea [Ventana Info](#ventana-info).
 - **Aviso de cambio de pista.** Un aviso con la portada, el título y el artista aparece al cambiar
-  de tema cuando Kinamp no está en primer plano. Se configura en Preferencias → General.
+  de tema cuando Kinamp no está en primer plano. Se configura en Preferencias → Reproducción.
+- **Datos y portada automáticos.** Vienen desactivados. En Preferencias → Reproducción, active
+  «Completar datos y portada con» y elija Apple Music, MusicBrainz, SoundCloud o Spotify. Al cambiar
+  de canción, también en las radios que la anuncian como «Artista - Título», Kinamp pide a ese
+  servicio lo que falte y usa la primera coincidencia con el mismo título y artista. Una petición
+  sirve para la ventana Info, el aviso y el editor de etiquetas. Para pedirlos a otro servicio, haga
+  clic derecho en la ventana Info.
 - **Windows.** Botones de anterior, pausa y siguiente en la miniatura de la barra de tareas,
-  progreso en el botón de la barra y, si se activa «Cerrar a la bandeja del sistema», icono en la
-  bandeja con su menú.
+  progreso en el botón de la barra y, si se activa «Minimizar a la bandeja» o
+  «Cerrar a la bandeja» en Preferencias → General, icono junto al reloj con su menú.
 - **Controles multimedia del sistema.** Las teclas multimedia y el panel del sistema (SMTC en
   Windows, MPRIS en Linux, Now Playing en macOS) controlan Kinamp.
 
@@ -168,10 +179,11 @@ Los atajos valen en cualquier ventana de Kinamp, salvo cuando se está escribien
 | <kbd>L</kbd> | Abrir ficheros (sustituye la lista) |
 | <kbd>Alt</kbd>+<kbd>L</kbd> | Abrir carpeta |
 | <kbd>Ctrl</kbd>+<kbd>L</kbd> | Abrir la URL del portapapeles |
-| <kbd>Alt</kbd>+<kbd>R</kbd> | Radio por Internet (ventana RadioCast) |
+| <kbd>Alt</kbd>+<kbd>R</kbd> | RadioCast: biblioteca, servicios y radio |
 | <kbd>Alt</kbd>+<kbd>G</kbd> | Mostrar u ocultar el ecualizador |
 | <kbd>Alt</kbd>+<kbd>E</kbd> | Mostrar u ocultar la lista |
 | <kbd>Alt</kbd>+<kbd>3</kbd> | Editar etiquetas |
+| <kbd>Alt</kbd>+<kbd>I</kbd> | Mostrar u ocultar la ventana Info |
 | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Preferencias |
 | <kbd>Ctrl</kbd>+<kbd>R</kbd> | Grabar mientras suena |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | ¿Qué suena? (AudD) |
@@ -217,7 +229,7 @@ Los atajos valen en cualquier ventana de Kinamp, salvo cuando se está escribien
 - **Seleccionar.** Clic, <kbd>Ctrl</kbd>+clic para alternar y <kbd>Shift</kbd>+clic para un rango.
   Arrastrar las filas seleccionadas las reordena.
 - **Reproducir.** Doble clic o <kbd>Intro</kbd>.
-- **Menú contextual** (clic derecho): información del fichero, editar etiquetas, copiar URL o
+- **Menú contextual** (clic derecho): ver la pista en la ventana Info aunque no suene, información del fichero, editar etiquetas, copiar URL o
   ruta, quitar o recortar la selección, seleccionar todo, invertir la selección, ordenar por
   título o por ruta, invertir o mezclar la lista, añadir ficheros, carpeta o URL, y guardar o
   cargar la lista (M3U/M3U8).
@@ -227,8 +239,10 @@ Los atajos valen en cualquier ventana de Kinamp, salvo cuando se está escribien
   Reproducción), Play sigue la última pista donde se quedó.
 
 **Transición entre pistas** (Preferencias → Reproducción): sin pausas (gapless, por defecto) o
-fundido cruzado de 0,5 a 12 s. **Normalización de volumen**: ReplayGain 2.0 (EBU R128) por pista o
-por álbum, apagada por defecto; mide las pistas que no traen el dato.
+fundido cruzado de 0,5 a 12 s. **Igualar el volumen** (Preferencias → Volumen), apagado por defecto: por canción o
+por álbum (ReplayGain 2.0, EBU R128; mide las canciones que no traen el dato) o continuo, que
+ajusta el volumen poco a poco mientras suena y sirve también para la radio. El modo continuo trae
+tres ajustes (Suave, Normal y Noche) y uno personalizado.
 
 ## Ecualizador
 
@@ -261,6 +275,19 @@ Se abre con un clic en la curva, con clic derecho en un deslizador o desde el me
 **Loudness** (Preferencias → Ecualizador): compensa graves y agudos a bajo volumen según los
 contornos ISO 226:2003; puede seguir al control de volumen.
 
+### Corrección de auriculares (AutoEq)
+
+Preferencias → Ecualizador → «Corrección de auriculares (AutoEq)». Iguala la respuesta de sus
+auriculares con las medidas de [AutoEq](https://github.com/jaakkopasanen/AutoEq), un proyecto
+libre con miles de modelos.
+
+1. Escriba la marca y el modelo y pulse «Buscar».
+2. Pulse su modelo. La corrección pasa al ecualizador, que se activa, y queda también como preset
+   de usuario. Si tenía una curva sin guardar, se conserva como preset «Antes de AutoEq».
+
+«Desde fichero…» carga sin conexión un `ParametricEQ.txt` de AutoEq o de Equalizer APO. La lista y
+las correcciones se descargan de GitHub solo al buscar y elegir.
+
 ## Efectos (DSP)
 
 Preferencias → Efectos (DSP). Los módulos del plugin `dsp_koni` forman una cadena que actúa
@@ -269,13 +296,23 @@ los cambios se oyen al momento.
 
 | Módulo | Para qué sirve |
 |---|---|
-| Crossfeed (bs2b) | mezcla parte de cada canal en el otro, para auriculares |
-| Espacial (auriculares) | virtualizador de altavoces para auriculares |
+| Crossfeed | mezcla parte de cada canal en el otro, para auriculares |
 | Ancho estéreo | estrecha o ensancha la imagen estéreo |
 | Compresor | reduce el rango dinámico, con anticipación (lookahead) |
-| Reverberación (Freeverb) | añade sala |
+| Reverberación | placa de estudio (la de [KoniSynth](https://konisynth.es/)), habitación, sala de conciertos o catedral |
 | Realce de graves | refuerza los graves |
 | Excitador | añade armónicos en agudos |
+| Casete, vinilo y cinta | hace sonar la música como en un casete, un LP o una cinta de bobina |
+
+Los efectos pueden subir el volumen: una catedral suma su cola y el realce de graves suma graves.
+Solo vigila el resultado el **limitador final** (Preferencias → Volumen; activado, techo de
+−0,3 dBFS), que frena únicamente los picos que el ecualizador o los efectos harían llegar
+distorsionados a la salida; con el volumen bajo no suele haber nada que frenar. Puede cambiar el
+techo o apagarlo.
+
+**Casete, vinilo y cinta** sigue datos publicados de cada soporte: ruido, lloro (variación de la
+velocidad), agudos y, en el vinilo, retumbo y crepitar. «Desgaste» va de nuevo a muy usado; con
+0,5, «Ruido» y «Lloro» son los del soporte real, y con 0 desaparecen.
 
 ## Visualización AVS
 
@@ -319,7 +356,11 @@ Clic derecho sobre la visualización (también en pantalla completa):
 
 ## Ventana Info
 
-Agrande la ventana, o haga clic derecho y elija «Vista ampliada», para ver tres pestañas:
+![La ventana Info con la canción que pone una emisora, completada con Apple Music](img/info-card.png)
+
+La flecha de arriba a la derecha pasa de la vista compacta a la ampliada y al revés. También puede
+arrastrar la esquina inferior derecha hasta el tamaño que quiera. La compacta enseña portada, título,
+artista, álbum y duración, y los iconos de los servicios si caben. La ampliada tiene tres pestañas:
 
 - **Datos:** artista del álbum, fecha, pista, género, sello, ISRC, duración y formato, cada uno con
   su procedencia (etiquetas, fichero, emisora o servicio).
@@ -330,13 +371,33 @@ Agrande la ventana, o haga clic derecho y elija «Vista ampliada», para ver tre
 - **Artista:** en las pistas de Spotify y, con su clave, de SoundCloud: foto, biografía, lo más
   escuchado y artistas parecidos, cuando el servicio los da.
 
-El **lápiz** ofrece «Editar etiquetas…» (ficheros locales) y «Completar datos», que pide a MusicBrainz
-autores, productor, sello, géneros y enlaces. Necesita el plugin MusicBrainz, en Preferencias →
-Miscelánea. El resultado se guarda en `info/` y no se vuelve a pedir; sus ficheros no se modifican.
+El **lápiz** (o un clic en la portada vacía) ofrece «Editar etiquetas…» para los ficheros locales, y
+estas formas de completar los datos:
 
-Los iconos de abajo abren la pista en Spotify, YouTube Music o SoundCloud («Escuchar en»), o enseñan
-su vídeo en YouTube y su ficha en MusicBrainz («Ver en»). Se abren en su navegador (o en
-la aplicación de Spotify, si la tiene): la página exacta si se conoce y, si no, una búsqueda.
+- **MusicBrainz:** autores, productor, sello, géneros y enlaces. Si no hay una coincidencia segura,
+  enseña las parecidas para que elija. Necesita el plugin MusicBrainz, en Preferencias → Miscelánea.
+- **Spotify:** busca la canción en su catálogo y le deja elegir. Hace falta haber iniciado sesión
+  (RadioCast → Spotify).
+- **SoundCloud:** lo mismo, con su propia clave.
+- **Apple Music:** lo mismo, sin cuenta ni clave.
+- **Enlace copiado:** copie el enlace de una canción de Spotify, SoundCloud o Apple Music y elija esta
+  opción. Solo Spotify necesita la sesión iniciada.
+
+Cuando la canción ya tiene datos, ese mismo menú dice «Volver a pedir los datos a»: elija otro servicio
+y sus datos y su portada sustituyen a los anteriores. La portada que trae su fichero no se cambia.
+
+Lo que elija se guarda en `info/` y se suma a lo que hubiera; sus ficheros no se modifican. Si el
+fichero no tiene artista en sus etiquetas, se muestran el título, el artista y la portada encontrados.
+
+Los iconos de abajo abren la pista en Spotify, YouTube Music, Apple Music, Amazon Music o SoundCloud
+(«Escuchar en»), o enseñan su vídeo en YouTube y su ficha en MusicBrainz («Ver en»). Se abren en su
+navegador (o en la aplicación de Spotify, si la tiene): la página exacta si se conoce y, si no, una
+búsqueda. Al pulsar Apple Music se pregunta antes a su buscador por la página exacta. Amazon Music
+abre siempre una búsqueda.
+
+**En la radio**, por Internet o FM, la ventana muestra la canción que anuncia la emisora, y los iconos
+y «Completar datos» funcionan con ella. Si la emisora no dice qué suena, identifíquela con «¿Qué
+suena?» (<kbd>Ctrl</kbd>+<kbd>Mayús</kbd>+<kbd>I</kbd>): el resultado también aparece aquí.
 
 Si Spotify niega el audio de una pista, la ventana lo dice y muestra igualmente sus datos y portada.
 
@@ -351,8 +412,9 @@ a tiempo. Busca la letra, por este orden, en:
 2. la letra incrustada en las etiquetas del fichero;
 3. su caché (`letras/` en la carpeta de configuración);
 4. [LRCLIB](https://lrclib.net), un servicio abierto y sin registro, solo si activa «Buscar
-   letras en LRCLIB (Internet)». Viene desactivado; al activarlo se envían el título, el artista,
-   el álbum y la duración.
+   letras en LRCLIB (Internet)» en el menú de la visualización o en Preferencias → Reproducción. Viene
+   desactivado; al activarlo se envían el título, el artista, el álbum y la duración al cambiar de
+   canción. Una petición sirve para la visualización y la ventana Info.
 
 Las letras locales (`.lrc` y etiquetas) funcionan siempre, sin conexión.
 
@@ -360,9 +422,59 @@ Solo se muestran letras con marcas de tiempo. Si la letra va adelantada o retras
 con <kbd>[</kbd> y <kbd>]</kbd> (0,5 s por pulsación); el ajuste se recuerda para esa canción.
 No se buscan letras de emisoras en directo. Las dos opciones están en el menú de la visualización.
 
+## Biblioteca de música
+
+![La biblioteca en la ventana RadioCast: portadas de los álbumes y el álbum elegido](img/es/library.png)
+
+La biblioteca está en la ventana RadioCast (<kbd>Alt</kbd>+<kbd>R</kbd>). Enseña la música de las carpetas que
+elija, por **canción, álbum, artista, género o carpeta**. Solo lee los ficheros: no los mueve, ni los renombra,
+ni los cambia, y no usa Internet.
+
+- **Añadir carpetas.** Pulse **+** junto a «Biblioteca», o vaya a Preferencias → Biblioteca. La primera lectura
+  se hace en segundo plano, sin parar la música. Después, Kinamp busca cambios la primera vez que abre la ventana
+  en cada sesión, y solo lee lo nuevo o modificado. «Buscar cambios en las carpetas», con clic derecho en la
+  biblioteca, lo hace en cualquier momento.
+- **Buscar.** Escriba palabras del título, el artista, el álbum o el género, en cualquier orden y con o sin tildes.
+- **Filas o portadas.** Los dos botones de arriba a la derecha cambian entre lista y cuadrícula de portadas.
+- **Abrir y reproducir.** Doble clic en un álbum, artista, género o carpeta para abrirlo, y en una canción para
+  reproducirla. <kbd>Retroceso</kbd> vuelve atrás. «Reproducir» con un álbum o varias canciones sustituye a la
+  lista de reproducción; «Añadir a lista» las pone al final.
+- **Las cabeceras** ordenan las canciones; otro clic invierte el orden y un tercero lo deja como estaba.
+- **La ficha de la derecha** enseña la portada y los datos de lo que elija, o de la canción que suena.
+- **Clic derecho** para más: ir al álbum o al artista, abrir su carpeta, copiar la ruta, editar las etiquetas o
+  quitarla de la biblioteca (no borra nada del disco).
+- **Discos desconectados.** Sus canciones siguen en la biblioteca, atenuadas, hasta que vuelva el disco o la
+  carpeta de red.
+
+### Buscar en todo
+
+«Buscar en todo», arriba a la izquierda, busca el mismo texto en su música, Spotify, SoundCloud y el catálogo de
+radio, y agrupa los resultados. Spotify participa si ha iniciado sesión, y SoundCloud si ha puesto su clave. Sin
+ellos busca en su música y en la radio, sin conexión a Internet.
+
+### Etiquetar álbumes enteros
+
+![Etiquetar un álbum: qué pone cada fichero y cómo queda](img/es/tag-album.png)
+
+Elija un álbum, o una de sus canciones, y pulse **Etiquetar álbum**. En «Carpetas», toma la carpeta como álbum:
+sirve cuando los ficheros no llevan ninguna etiqueta. Kinamp pide el disco entero a MusicBrainz, Apple Music,
+Spotify y SoundCloud (los que tenga disponibles) y compara el número de canciones, sus títulos y sus duraciones.
+
+- **Si todo casa**, guarda los datos y la portada en todos los ficheros.
+- **Si algo es dudoso**, no guarda nada: enseña qué pone cada fichero, cómo quedaría y la diferencia de duración.
+  Desmarque las canciones que no quiera, elija otra coincidencia con las flechas, o corrija el álbum y el artista
+  y pulse «Buscar de nuevo». Después, pulse «Guardar».
+- **Qué escribe:** título, artista, artista del álbum, álbum, año, pista, disco (si hay varios) y portada. El
+  género solo se rellena si está vacío, y la portada se respeta si todos los ficheros llevan ya la misma.
+- **Deshacer** deja como estaban los ficheros de la última tanda. También está en el clic derecho de la
+  biblioteca, incluso después de reiniciar Kinamp.
+- Puede elegir varios álbumes (hasta 40): se hacen uno detrás de otro.
+
+MusicBrainz necesita su plugin, que viene desactivado (Preferencias → Miscelánea).
+
 ## Radio por Internet
 
-![Ventana RadioCast con el directorio de emisoras](img/es/radio.png)
+![Ventana RadioCast con el directorio de emisoras](img/radio.png)
 
 <kbd>Alt</kbd>+<kbd>R</kbd> abre la ventana de radio, **RadioCast**. El **Directorio** busca en un catálogo
 incluido en el programa: más de 62 000 emisoras de 234 países, tomadas de
@@ -395,14 +507,15 @@ necesitan FFmpeg). Cualquier dirección se abre copiándola y pulsando <kbd>Ctrl
 
 ## Spotify
 
-En la ventana RadioCast, **Spotify: mis listas**. La primera vez se abre el navegador para iniciar
-sesión; después, doble clic en una lista la carga con sus pistas. También puede pegar un enlace de
+En la ventana RadioCast, **Spotify** enseña sus listas. La primera vez se abre el navegador para iniciar
+sesión; después, doble clic en una lista para ver sus pistas y en una pista para escucharla. Escriba algo y
+pulse «Buscar en Spotify» para buscar en todo su catálogo. También puede pegar un enlace de
 open.spotify.com o un `spotify:…` con <kbd>Ctrl</kbd>+<kbd>L</kbd>. El audio pasa por el
 ecualizador y los efectos de Kinamp.
 
 - Hace falta una cuenta **Premium**.
 - Kinamp usa librespot, un cliente **no oficial**: Spotify no lo respalda y puede dejar de funcionar.
-- No hay búsqueda en el catálogo ni Spotify Connect.
+- No hay Spotify Connect.
 - Calidad (Preferencias → Plugins de entrada → Spotify): automática o Vorbis 320. «Cerrar sesión»
   borra las credenciales guardadas.
 
@@ -429,12 +542,19 @@ SoundCloud solo da claves a los suscriptores de **Artist Pro**. Para configurarl
 
 ## Radio FM con RTL-SDR
 
-Con un dongle RTL-SDR (sintonizadores R820T, R820T2 o R828D; el E4000 no está soportado), la
-vista **Radio FM (SDR)** de la ventana RadioCast sintoniza la FM comercial, en estéreo y con RDS.
+Con un dongle RTL-SDR (sintonizadores R820T, R820T2 o R828D; el E4000 no está soportado), el
+**Sintonizador** de la ventana RadioCast sintoniza la FM comercial, en estéreo y con RDS.
+
+![Sintonizador de FM clásico con dial, mando y memorias](img/es/tuner.png)
 
 - **Barrer banda** recorre 87,5–108 MHz y lista las emisoras encontradas con su nombre RDS.
-- Escriba una frecuencia (`98.4`) y pulse <kbd>Intro</kbd> para sintonizar; «−0,1» y «+0,1» pasan
-  al canal vecino.
+- **Dial.** Pulse o arrastre para sintonizar. Los puntos son las emisoras encontradas, y las luces indican si
+  la emisora está sintonizada y en estéreo.
+- **Mando.** A la izquierda baja 0,1 MHz y a la derecha lo sube; también con la rueda del ratón. «−0,1» y «+0,1»
+  hacen lo mismo, y las flechas dobles saltan a la emisora encontrada anterior o siguiente.
+- **Seis memorias.** Pulse una vacía para guardar la emisora que suena, y una guardada para sintonizarla. Con
+  clic derecho se cambia o se vacía.
+- También puede escribir una frecuencia (`98.4`) y pulsar <kbd>Intro</kbd>.
 - Ajustes en Preferencias → Plugins de entrada → Radio FM: ganancia, corrección ppm, desénfasis
   (50 µs en Europa, 75 µs en América), ancho de filtro.
 
@@ -476,12 +596,12 @@ o WAV, vea [Grabación y conversión a disco](#grabación-y-conversión-a-disco)
 
 - **Grabar mientras suena** (<kbd>Ctrl</kbd>+<kbd>R</kbd>): sigue sonando y guarda una copia de
   cada pista. La ventana principal muestra «REC». Siempre arranca apagado.
-- **Convertir sin sonar:** active «Disk writer» en Preferencias → Plugins de salida. Kinamp
+- **Convertir sin sonar:** active «Guardar en fichero» en Preferencias → Plugins de salida. Kinamp
   escribe los ficheros más rápido que el tiempo real y muestra el porcentaje.
 
 Formatos: FLAC de 16 o 24 bit y WAV de 16, 24 o 32 bit (coma flotante). Cada pista va a su
 fichero «Artista - Título», con sus etiquetas y su portada; la radio, un fichero por emisión. La
-carpeta por defecto es `Music/Kinamp`, dentro de su carpeta personal, y se cambia en la configuración de «Disk writer».
+carpeta por defecto es `Music/Kinamp`, dentro de su carpeta personal, y se cambia en la configuración de «Guardar en fichero».
 
 ## ¿Qué suena? (AudD)
 
@@ -523,12 +643,21 @@ Opus, M4A y WAV. Solo cambia las etiquetas, nunca el audio.
   vuelve a abrir en el mismo punto, sin cortar el sonido.
 - **Cambios sin guardar**: si cierra el editor («Cerrar» o ×) con cambios, aparece un aviso en
   rojo y el botón «Cerrar» pasa a «Descartar y cerrar»; pulse «Guardar» o ese botón.
-- **Buscar en MusicBrainz**: muestra coincidencias; al elegir una se rellenan los campos y se
-  descarga la portada de Cover Art Archive. Con varias pistas solo se rellenan los datos del
-  álbum. Necesita el plugin `misc_musicbrainz`, que viene **desactivado** (Preferencias →
-  Miscelánea); activo, solo se conecta al pulsar el botón.
-- La ventana se agranda desde la esquina inferior derecha (más sitio para la lista de
-  coincidencias y una portada mayor).
+- **Buscar datos y portada**: pulse Apple Music, MusicBrainz, SoundCloud o Spotify para ver
+  coincidencias; al elegir una se rellenan los campos y se descarga la portada. **Todos** pregunta a
+  la vez a los servicios disponibles, ordena juntos los resultados y completa lo que falte en el que
+  elija con lo que sepan los demás de la misma canción y el mismo disco. «Enlace copiado» hace lo
+  mismo con el enlace de una canción que haya copiado. Con varias pistas solo se rellenan los datos del
+  álbum. Un punto junto al nombre de un campo indica un cambio sin guardar; nada se escribe hasta
+  pulsar «Guardar».
+  - MusicBrainz necesita el plugin `misc_musicbrainz`, que viene **desactivado** (Preferencias →
+    Miscelánea). Las portadas son de Cover Art Archive.
+  - Spotify necesita la sesión iniciada, y SoundCloud, su propia clave. Apple Music no pide nada; su
+    portada solo se usa si ningún otro servicio tiene la del mismo disco.
+- **Lo que ya encontró Info** se aprovecha sin volver a pedirlo: rellena los campos vacíos y la portada
+  que falte, y aparece el primero de la lista por si quiere aplicarlo entero.
+- **Un álbum entero de una vez:** vea [Etiquetar álbumes enteros](#etiquetar-álbumes-enteros).
+- La ventana se agranda desde la esquina inferior derecha (más sitio para las coincidencias).
 
 ## Plugins
 
@@ -541,14 +670,24 @@ se carga y no consume memoria ni CPU. Los menús y atajos que dependen de él de
 | Tipo | Plugins | Dónde se configuran |
 |---|---|---|
 | Entrada | MP3, FLAC, Ogg/Opus, WAV, M4A, WMA, MIDI, módulos, HTTP y radio, MMS, RTSP, Spotify, Radio FM, CD de audio | Preferencias → Plugins de entrada |
-| Salida | dispositivo de sonido, WASAPI exclusivo (Windows), ALSA directo (Linux), Disk writer, salida nula | Preferencias → Plugins de salida |
-| Efectos | Efectos Koni | Preferencias → Efectos (DSP) |
+| Salida | Dispositivo de sonido, acceso directo (Linux), guardar en fichero, sin sonido | Preferencias → Plugins de salida |
+| Efectos | Efectos de sonido | Preferencias → Efectos (DSP) |
 | Visualización | AVS | Preferencias → Visualización |
 | Misceláneos | AudD, Scrobbling: Last.fm, Scrobbling: ListenBrainz, MusicBrainz | Preferencias → Miscelánea (lista como Entrada y Salida: casilla para activar, doble clic para configurar) |
 
-**Salidas.** «Sound device» usa el dispositivo del sistema (WASAPI compartido, ALSA/PipeWire o
-CoreAudio). Las salidas **bit-perfect** entregan las muestras sin mezclar ni remuestrear: «WASAPI
-exclusivo» en Windows y «ALSA hw directo» en Linux. Siempre debe quedar una salida activa.
+**Salidas.** «Dispositivo de sonido» es la normal: suena por sus altavoces o auriculares. En Windows
+tiene tres modos (técnicamente, WASAPI): *Compartido* suena junto a los demás programas y sigue al
+dispositivo predeterminado si cambia; *Respuesta rápida* reduce el retardo; *Exclusivo* entrega las
+muestras **bit-perfect**, sin mezclar ni remuestrear, mientras los demás programas callan. Los dos
+últimos se quedan en el dispositivo que abrieron. En Linux, la salida bit-perfect es «Dispositivo de
+sonido, acceso directo» (ALSA). Siempre debe quedar una salida activa.
+
+**Formato de salida** (Preferencias → Plugins de salida). «Canales» reproduce los ficheros de sonido
+envolvente (5.1, 7.1…) con sus canales si el dispositivo los admite y, si no, los mezcla a
+estéreo; «Estéreo» los mezcla siempre, por ejemplo si su tarjeta dice tener más altavoces de los
+que hay. «Dither» añade un ruido mínimo que evita la distorsión cuando el sonido tiene que caber
+en menos bits: automático (solo en salidas de 16 bits, y si el sonido ya no cabe exacto), siempre o
+nunca.
 
 ## Idioma
 
@@ -608,7 +747,8 @@ Preferencias → General muestra la ruta y tiene un botón para abrirla.
 | `identificadas.txt` | historial de «¿Qué suena?» |
 | `letras/` | caché de letras y desfases |
 | `skins/`, `lang/` | sus skins y paquetes de idioma |
-| `info/` | datos completados con MusicBrainz |
+| `library/` | índice de la biblioteca, portadas en pequeño y la copia para deshacer el último etiquetado de álbumes |
+| `info/` | datos completados desde la ventana Info, con sus portadas |
 | `spotify/`, `soundcloud/` | sesiones de Spotify y SoundCloud |
 | `lastfm/`, `listenbrainz/` | sesión de Last.fm y escuchas pendientes de enviar (`pendientes.tsv`) |
 | `sdr/`, `cdaudio/` | emisoras FM encontradas y títulos de CD |
@@ -622,7 +762,7 @@ Kinamp no recopila datos. No lleva telemetría, métricas ni cookies, no tiene c
 servidor propio, y no se actualiza solo: las versiones nuevas se descargan a mano desde
 [Releases](https://github.com/k0n1m4k1/Kinamp/releases).
 
-Funciona sin conexión a Internet: los ficheros locales, el ecualizador, los efectos, las visualizaciones, los skins, las letras `.lrc` y la búsqueda en el catálogo de más de 62 000 emisoras no necesitan red.
+Funciona sin conexión a Internet: los ficheros locales, el ecualizador, los efectos, las visualizaciones, los skins, la biblioteca, las letras `.lrc` y la búsqueda en el catálogo de más de 62 000 emisoras no necesitan red.
 
 **Con la configuración de fábrica, Kinamp no hace ninguna petición que usted no haya pedido.**
 Todo lo que consulta un servicio en línea viene desactivado. Estas son todas las conexiones que
@@ -632,18 +772,25 @@ existen y cuándo se producen:
 |---|---|---|---|
 | Al reproducir una URL, una emisora o una lista remota | solo el servidor de esa dirección | la petición del flujo | solo si usted la abre |
 | Al pulsar «Comprobar» en RadioCast | las emisoras marcadas (o las 300 primeras) | una petición a cada una | solo si lo pulsa |
-| Al pulsar «Buscar en MusicBrainz» en el editor de etiquetas, y al elegir una coincidencia | [MusicBrainz](https://musicbrainz.org) y [Cover Art Archive](https://coverartarchive.org) | título, artista y álbum escritos en el editor (con varias pistas, solo artista y álbum); al elegir, el identificador del lanzamiento | **desactivado** (plugin `misc_musicbrainz`); después, solo al pulsar |
-| Al sonar un tema con la visualización abierta, si activó la búsqueda en línea y no hay `.lrc`, letra en las etiquetas ni copia en caché | [LRCLIB](https://lrclib.net) | título, artista, álbum y duración | **desactivado**; se activa en el menú de la visualización → «Buscar letras en LRCLIB (Internet)» |
+| Al pulsar «MusicBrainz» en el editor de etiquetas, y al elegir una coincidencia | [MusicBrainz](https://musicbrainz.org) y [Cover Art Archive](https://coverartarchive.org) | título, artista y álbum escritos en el editor (con varias pistas, solo artista y álbum); al elegir, el identificador del lanzamiento | **desactivado** (plugin `misc_musicbrainz`); después, solo al pulsar |
+| Al cambiar de canción, también en la radio, si activó la búsqueda en línea y no hay `.lrc`, letra en las etiquetas ni copia en caché | [LRCLIB](https://lrclib.net) | título, artista, álbum y duración | **desactivado**; se activa en Preferencias → Reproducción o en el menú de la visualización → «Buscar letras en LRCLIB (Internet)» |
+| Al cambiar de canción, también en la radio, si activó «Completar datos y portada con» y falta algo | el servicio elegido: Apple, MusicBrainz (y Cover Art Archive), SoundCloud o Spotify | título y artista; a MusicBrainz, también álbum, duración e ISRC; después, el identificador de la coincidencia | **desactivado**; se activa en Preferencias → Reproducción |
 | Al abrir un CD de audio que no esté ya en caché, si activó la consulta | [gnudb](https://gnudb.org) (CDDB) | el identificador del disco | **desactivado**; se activa en Preferencias → Plugins de entrada → CD de audio → «Consultar CDDB (gnudb)» |
 | Al pulsar «¿Qué suena?» | [AudD](https://audd.io), con su clave | los últimos segundos de audio (10 por defecto) | **inactivo** hasta que escriba su clave |
 | Al escuchar un tema, si activó y autorizó el scrobbling en Last.fm | [Last.fm](https://www.last.fm), con su clave de API y su cuenta | artista, título, álbum, duración y hora | **desactivado**; se activa en Preferencias → Miscelánea → «Scrobbling: Last.fm» (y «Autorizar…») |
 | Al escuchar un tema, si activó el scrobbling en ListenBrainz | [ListenBrainz](https://listenbrainz.org), con su token | artista, título, álbum, duración y hora | **desactivado**; se activa en Preferencias → Miscelánea → «Scrobbling: ListenBrainz» (y su token) |
-| Al pulsar «Completar datos» en la ventana Info | [MusicBrainz](https://musicbrainz.org) y, si no hay portada, [Cover Art Archive](https://coverartarchive.org) | título, artista, álbum, duración e ISRC | **desactivado** (plugin `misc_musicbrainz`); después, solo al pulsar |
+| Al elegir Spotify o SoundCloud (o un enlace copiado) en el editor de etiquetas o en «Completar datos» | ese servicio, con su sesión o su clave | título y artista (con varias pistas, artista y álbum); al elegir, el identificador de la pista | **inactivo** hasta que inicie sesión o ponga su clave; los enlaces de SoundCloud no piden ninguna |
+| Al elegir Apple Music (o «Todos») en el editor de etiquetas o en «Completar datos», o pulsar su icono en la ventana Info | Apple (itunes.apple.com y su servidor de imágenes) | título y artista; al elegir, el identificador de la canción | solo al pulsar |
+| Al pulsar «Etiquetar álbum» o «Buscar de nuevo» en la biblioteca | [MusicBrainz](https://musicbrainz.org) y [Cover Art Archive](https://coverartarchive.org) (si su plugin está activo), Apple, y Spotify y SoundCloud (si ha iniciado sesión o puesto su clave) | álbum y artista; después, el identificador de las coincidencias | solo al pulsar |
+| Al usar «Buscar en todo», o buscar en Spotify o SoundCloud | Spotify y SoundCloud, con su sesión o su clave | el texto que escriba | solo al pulsar, y solo si ha iniciado sesión o puesto su clave |
+| Al elegir MusicBrainz en «Completar datos», en la ventana Info | [MusicBrainz](https://musicbrainz.org) y, si no hay portada, [Cover Art Archive](https://coverartarchive.org) | título, artista, álbum, duración e ISRC | **desactivado** (plugin `misc_musicbrainz`); después, solo al pulsar |
 | Al pulsar «Buscar letra» u «Otra letra…» en la ventana Info | [LRCLIB](https://lrclib.net) | título, artista, álbum y duración | solo si lo pulsa |
 | Al usar Spotify, también al abrir la pestaña Artista de una de sus pistas | Spotify, con su cuenta Premium | lo que requiere su servicio | **inactivo** hasta que inicie sesión |
 | Al añadir un enlace de SoundCloud o usar su vista en RadioCast | [SoundCloud](https://soundcloud.com) | el enlace o el texto buscado y, si los configuró, su clave y su sesión | solo si lo usa |
+| Al buscar unos auriculares en Preferencias → Ecualizador, y al elegir un modelo | GitHub (raw.githubusercontent.com), donde está AutoEq | la petición de la lista y la del fichero del modelo elegido; lo que escribe no se envía | solo si lo pulsa |
 | Al pulsar un enlace (repositorio en «Acerca de», más skins en Preferencias → Skins) | se abre su navegador | nada desde Kinamp | solo si lo pulsa |
 
+- **La biblioteca no usa Internet:** lee sus ficheros y guarda su índice en la carpeta de configuración.
 - **Buscar emisoras no usa Internet:** el directorio de RadioCast busca en el catálogo incluido.
 - Las letras y los títulos de CD se guardan en la carpeta de configuración y no se vuelven a pedir.
 - Todas las peticiones se identifican como `Kinamp/<versión>`, un nombre genérico, sin
@@ -677,7 +824,7 @@ versión y con el mismo compilador (comprobación de ABI). Use siempre los de la
 del mismo zip; no mezcle plugins de versiones distintas.
 
 **No suena nada.** Compruebe la salida activa y el dispositivo en Preferencias → Plugins de
-salida. Si la salida activa es «Disk writer», Kinamp convierte a disco y no suena. Un atajo que
+salida. Si la salida activa es «Guardar en fichero», Kinamp convierte a disco y no suena. Un atajo que
 responde «PLUGIN DESACTIVADO» indica que su plugin está desactivado en Preferencias.
 
 **La visualización dice que no está disponible.** Necesita Vulkan: actualice el driver de la GPU

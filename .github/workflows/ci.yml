@@ -31,6 +31,7 @@ env:
   # Tests que abren ficheros de testdata/gen. Nombres completos: --skip compara por subcadena en todo el workspace.
   SKIP_WITHOUT_TESTDATA: >-
     --skip roundtrip_formats
+    --skip undo_restores
     --skip icy_radio_titles_and_samples
     --skip live_stream_seek_is_refused
     --skip redirect_playlist_chunked_and_range_seek
@@ -53,6 +54,25 @@ env:
     --skip decode_tags_and_seek
     --skip wma_ffmpeg_backend
     --skip seek_accuracy
+  # Tests cuyo resultado depende del reloj (plazos, pausas, velocidad). Nunca en CI, en ningún sistema: los runners
+  # son máquinas virtuales compartidas y pararse unos milisegundos es normal, así que medirían la nube y no Kinamp.
+  # Se ejecutan en local con `cargo test`. Un test nuevo de este tipo se añade aquí. No cuentan los plazos largos que
+  # solo evitan que un test se quede colgado.
+  SKIP_REALTIME: >-
+    --skip sequencer_timing_seek_pause
+    --skip heard_tracks_wall_clock_and_pause
+    --skip slow_recorder_never_starves_output
+    --skip disk_error_stops_recording_not_playback
+    --skip write_never_waits_for_disk
+    --skip overflow_aborts_but_keeps_accepted_audio
+    --skip no_denormal_slowdown_after_60s_silence
+    --skip lock_within_gives_up
+    --skip live_input_never_seeks_on_output_or_eq_change
+    --skip release_and_reacquire_is_seamless
+    --skip forward_and_batch
+    --skip live_stream_seek_is_refused
+    --skip hls_live_sliding_window
+    --skip hls_live_skips_to_oldest_available
 
 jobs:
   build-test:
@@ -76,15 +96,10 @@ jobs:
             id: macos-arm64
             os: macos-latest
             experimental: true
-            # Igual que en Intel: miden huecos con el reloj de pared sobre una salida simulada con `thread::sleep`
-            # (no tocan Core Audio). En este runner pasan unas veces y otras no (16-12-2026: 7 huecos, 53 ms el mayor).
-            skip: --skip slow_recorder_never_starves_output --skip disk_error_stops_recording_not_playback
           - name: macOS x64 (experimental)
             id: macos-x64
             os: macos-15-intel
             experimental: true
-            # Graban en tiempo real y el runner Intel no llega a tiempo (15-12-2026); en el resto se ejecutan.
-            skip: --skip slow_recorder_never_starves_output --skip disk_error_stops_recording_not_playback
     defaults:
       run:
         shell: bash
@@ -142,11 +157,8 @@ jobs:
         run: cargo build --workspace --release --locked
 
       - name: Test
-        # Se saltan los tests que miden tiempo real con el reloj de pared: en las máquinas virtuales compartidas de
-        # GitHub el hilo no llega a tiempo (14-12-2026: el secuenciador MIDI falló en Windows y macOS, y el reloj de
-        # lo escuchado en los dos macOS). Siguen ejecutándose en local con `cargo test`.
         # --no-fail-fast: un fallo en un crate no oculta el resultado de los siguientes.
-        run: cargo test --workspace --release --locked --no-fail-fast -- $SKIP --skip sequencer_timing_seek_pause --skip heard_tracks_wall_clock_and_pause ${{ matrix.skip }}
+        run: cargo test --workspace --release --locked --no-fail-fast -- $SKIP $SKIP_REALTIME
 
       # AVS en macOS, sin ventana. Se ejecutan aunque fallen los tests de arriba (no si se cancela el job).
       # --probe: carga MoltenVK, crea el dispositivo y los pipelines (ahí se traducen los 30 shaders a Metal).

@@ -265,6 +265,10 @@ impl InputPlugin for SoundCloud {
         self.keys()?;
         Some(guarded(|| self.with(false, |a| a.artist(&url))))
     }
+    fn find(&self, title: &str, artist: &str, limit: usize) -> Option<Result<Vec<(String, TrackInfo)>>> {
+        let q = format!("{title} {artist}");
+        Some(guarded(|| self.with(false, |a| a.find(q.trim(), limit))))
+    }
     fn has_directory(&self) -> bool {
         true
     }

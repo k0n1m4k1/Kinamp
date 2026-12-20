@@ -76,7 +76,6 @@ pub struct GenStyle {
     pub sel_bg: Color,
     pub sel_fg: Color,
     pub hdr_bg: Color,
-    pub hdr_fg: Color,
 }
 
 /// Bordes del marco con skin (unidades): título, izquierda, derecha, abajo.
@@ -84,6 +83,24 @@ pub const SK_TOP: i32 = 20;
 pub const SK_LEFT: i32 = 11;
 pub const SK_RIGHT: i32 = 8;
 pub const SK_BOTTOM: i32 = 14;
+/// Ancho de la zona de cerrar, en la esquina superior derecha.
+pub const CLOSE_W: i32 = 34;
+pub const CLOSE_H: i32 = 22;
+/// Esquina inferior derecha que cambia el tamaño (unidades), en todas las ventanas que se dejan.
+pub const GRIP: i32 = 16;
+
+/// Marca de esa esquina: tres trazos diagonales.
+pub(super) fn draw_grip(cv: &mut Canvas, z: f32, col: Color) {
+    let (x1, y1) = (cv.w as f32, cv.h as f32);
+    let m = 2.0 * z;
+    for i in 1..=3 {
+        let d = (i as f32 * 3.5 + 1.0) * z;
+        for o in 0..z.round().max(1.0) as i32 {
+            let o = o as f32 * 0.7;
+            cv.line(x1 - d - o, y1 - m, x1 - m, y1 - d - o, with_alpha(col, 180));
+        }
+    }
+}
 
 fn sample(img: &Img, s: f32, lx: f32, ly: f32) -> u32 {
     let x = ((lx * s + s * 0.5) as u32).min(img.w.saturating_sub(1));
@@ -118,6 +135,20 @@ impl GenSrc {
         GenSrc { gen_img: gen_img.clone(), genex: genex.clone(), s, letters, colors }
     }
 
+    /// Colores de la cara del botón del skin: cerca de arriba y cerca de abajo.
+    pub(super) fn button_colors(&self) -> (Color, Color) {
+        let d = classic::sprite("GENEX_BUTTON").unwrap();
+        let row = |dy: f32| {
+            let mut s = [0u32; 3];
+            for i in 0..8 {
+                let c = sample(&self.genex, self.s, d.2 as f32 + 8.0 + i as f32 * 4.0, d.3 as f32 + dy);
+                (0..3).for_each(|k| s[k] += c >> (16 - 8 * k) & 255);
+            }
+            0xFF00_0000 | (s[0] / 8) << 16 | (s[1] / 8) << 8 | (s[2] / 8)
+        };
+        (row(2.0), row(11.0))
+    }
+
     pub fn style(&self) -> GenStyle {
         let c = &self.colors;
         // Skins de Winamp 2.9 no traen colores de selección activa (x 84/86 = fondo de la hoja).
@@ -132,7 +163,6 @@ impl GenSrc {
             sel_bg: c[6],
             sel_fg,
             hdr_bg: c[7],
-            hdr_fg: c[8],
         }
     }
 }
@@ -149,7 +179,6 @@ pub fn native_style() -> GenStyle {
         sel_bg: p.sel,
         sel_fg: p.fg,
         hdr_bg: p.box_c,
-        hdr_fg: p.dim,
     }
 }
 
@@ -231,9 +260,25 @@ impl App {
         put(cv, false, spr("GEN_BOTTOM_LEFT"), 0, h - SK_BOTTOM);
         put(cv, false, spr("GEN_BOTTOM_RIGHT"), w - 125, h - SK_BOTTOM);
         // Cerrar: el icono está en la pieza derecha; pulsado = GEN_CLOSE_SELECTED.
-        let cb = Rect::new(w - 11, 3, 9, 9);
-        if self.win(k).is_some_and(|wn| wn.cursor.0 >= cb.x as f32 && wn.cursor.1 < 14.0 && wn.cursor.1 >= 0.0) && self.press.is_some() {
-            put(cv, false, spr("GEN_CLOSE_SELECTED"), cb.x, cb.y);
+        // Los 9×9 del skin son muy poco para acertar: se dibuja más grande encima del original (los
+        // diálogos van a la escala del sistema, menor que la del skin) y se pulsa la esquina entera.
+        let hit = Rect::new(w - CLOSE_W, 0, CLOSE_W, CLOSE_H);
+        let over = self.win(k).is_some_and(|wn| wn.cursor.0 >= 0.0 && hit.contains(wn.cursor.0 as i32, wn.cursor.1 as i32));
+        let down = self.press.is_some() && over;
+        // Puntero encima: se ilumina toda la zona que cierra (ventanas que se redibujan al moverlo).
+        if over && (super::is_dialog(k) || k == Kind::Band) {
+            cv.round_rect(Rect::new(hit.x, 1, hit.w - 1, SK_TOP - 2).scale(z), 3.0 * z, 0xB0C4_314B, 0xB0C4_314B);
+        }
+        {
+            let s = if matches!(k, Kind::Info | Kind::Vis) { 12 } else { 15 };
+            let icon = if down {
+                spr("GEN_CLOSE_SELECTED")
+            } else {
+                let r = spr("GEN_TOP_RIGHT");
+                Rect::new(r.x + 14, r.y + 3, 9, 9)
+            };
+            let p = rescale(&crop(&src.gen_img, icon.scale(src.s)), z / src.s * s as f32 / 9.0);
+            cv.blit(&p, whole(&p), px(w - 2 - s), px(2), 255);
         }
         // Texto del título.
         let tx = cx + (fill_w - tw) / 2;
@@ -256,7 +301,7 @@ impl App {
         if !skin_font {
             self.label_sz(cv, title, tx, 0, 20, z, st.win_fg, 11.0);
         }
-        self.push_hit(k, Rect::new(w - 14, 0, 14, 14), Hit::Close);
+        self.push_hit(k, hit, Hit::Close);
         Rect::new(SK_LEFT, SK_TOP, w - SK_LEFT - SK_RIGHT, body)
     }
 
@@ -293,17 +338,20 @@ impl App {
     pub(super) fn gen_field(&mut self, cv: &mut Canvas, k: Kind, r: Rect, id: u8, f: &TextField, placeholder: &str, z: f32) {
         let st = self.gen_style();
         let focused = self.focus == Some((k, id));
-        cv.fill(r.scale(z), if focused { lerp_color(st.divider, st.list_fg, 0.5) } else { st.divider });
-        cv.fill(r.shrink(1).scale(z), st.list_bg);
-        let pad = 4;
+        let edge = if focused { lerp_color(st.divider, st.list_fg, 0.5) } else { st.divider };
+        let round = if r.h >= 24 { 4.0 * z } else { 0.0 };
+        cv.round_rect(r.scale(z), round, edge, edge);
+        cv.round_rect(r.scale(z).shrink(z.round().max(1.0) as i32), (round - z).max(0.0), st.list_bg, st.list_bg);
+        // Campos altos (RadioCast, editor de etiquetas): letra mayor.
+        let (pad, sz) = if r.h >= 24 { (7, 14.0) } else { (4, 12.0) };
         let inner_w = r.w - 2 * pad;
-        let sz = 12.0;
         if f.text.is_empty() && !focused {
-            self.label_sz(cv, placeholder, r.x + pad, r.y, r.h, z, with_alpha(st.list_fg, 110), sz);
+            let t = self.cut(placeholder, inner_w, z, sz);
+            self.label_sz(cv, &t, r.x + pad, r.y, r.h, z, with_alpha(st.list_fg, 110), sz);
         } else {
             // Desplazamiento horizontal para que el cursor quede visible.
             let before = self.text_w(&f.text[..f.caret], z, sz);
-            let off = (before - inner_w + 2).max(0);
+            let off = if focused { (before - inner_w + 2).max(0) } else { 0 };
             cv.set_clip(Some(r.shrink(1).scale(z)));
             if f.all && !f.text.is_empty() {
                 let tw = self.text_w(&f.text, z, sz);
@@ -316,36 +364,5 @@ impl App {
             cv.set_clip(None);
         }
         self.push_hit(k, r, Hit::Field(id));
-    }
-
-    /// Casilla con texto (en ventanas genéricas).
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn gen_check(&mut self, cv: &mut Canvas, k: Kind, x: i32, y: i32, hh: i32, text: &str, on: bool, z: f32, h: Hit) {
-        let st = self.gen_style();
-        let b = Rect::new(x, y + (hh - 11) / 2, 11, 11);
-        cv.fill(b.scale(z), st.divider);
-        cv.fill(b.shrink(1).scale(z), st.list_bg);
-        if on {
-            cv.fill(b.shrink(3).scale(z), st.list_fg);
-        }
-        self.label_sz(cv, text, x + 16, y, hh, z, st.win_fg, 11.5);
-        let w = 16 + self.text_w(text, z, 11.5) + 4;
-        self.push_hit(k, Rect::new(x - 2, y, w, hh), h);
-    }
-
-    /// Selector «‹ valor ›».
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn gen_stepper(&mut self, cv: &mut Canvas, k: Kind, r: Rect, value: &str, z: f32, prev: Hit, next: Hit) {
-        let st = self.gen_style();
-        cv.fill(r.scale(z), st.divider);
-        cv.fill(r.shrink(1).scale(z), st.list_bg);
-        let shown = self.ellipsize_left(value, (r.w - 34) as f32, z);
-        let tw = self.text_w(&shown, z, 11.5);
-        self.label_sz(cv, &shown, r.x + (r.w - tw) / 2, r.y, r.h, z, st.list_fg, 11.5);
-        for (x, g) in [(r.x + 3, "‹"), (r.x + r.w - 11, "›")] {
-            self.label_sz(cv, g, x, r.y - 1, r.h, z, st.list_fg, 14.0);
-        }
-        self.push_hit(k, Rect::new(r.x, r.y, 16, r.h), prev);
-        self.push_hit(k, Rect::new(r.x + r.w - 16, r.y, 16, r.h), next);
     }
 }

@@ -197,6 +197,8 @@ pub enum Command {
     SetEq(EqParams),
     /// Cadena de efectos completa (orden, activación, parámetros iniciales).
     SetDsp(Vec<DspSlot>),
+    SetFx(FxOptions),
+    SetOut(OutOptions),
     /// Parámetro en vivo de un efecto: ("plugin/módulo", clave, valor).
     DspParam(String, String, String),
     SetVolume(f64, f64),
@@ -254,6 +256,52 @@ pub struct EngineConfig {
     pub loudness: Option<LoudnessLookup>,
     /// Cadena de efectos DSP inicial.
     pub dsp: Vec<DspSlot>,
+    pub fx: FxOptions,
+    pub out: OutOptions,
+}
+
+/// Cuándo se añade dither al pasar a enteros.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Dither {
+    /// Solo en salidas de 16 bits o menos, y si la señal ya no cabe exacta en ellos. Con 24 bits el
+    /// error de redondeo (−144 dBFS) queda por debajo del ruido de cualquier conversor.
+    #[default]
+    Auto,
+    Always,
+    Never,
+}
+
+impl Dither {
+    /// ¿Hay que añadirlo? `src`: bits de la fuente (`None` = formato con pérdida, sin bits propios);
+    /// `altered`: el volumen, el EQ, un efecto… han cambiado las muestras.
+    fn wanted(self, altered: bool, src: Option<u32>, dst: u32) -> bool {
+        match self {
+            Dither::Auto => dst <= 16 && (altered || src.is_none_or(|b| b > dst)),
+            Dither::Always => true,
+            Dither::Never => false,
+        }
+    }
+}
+
+/// Formato que se entrega a la salida.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct OutOptions {
+    /// Mezclar a dos canales lo que tenga más (no al convertir a disco).
+    pub stereo: bool,
+    pub dither: Dither,
+}
+
+/// Opciones de la cadena de efectos entera.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FxOptions {
+    /// Techo del limitador final (dBFS); `None` = sin limitador.
+    pub limiter: Option<f64>,
+}
+
+impl Default for FxOptions {
+    fn default() -> Self {
+        FxOptions { limiter: Some(chain::LIM_CEIL_DB) }
+    }
 }
 
 impl Engine {
@@ -279,7 +327,9 @@ impl Engine {
             .spawn(move || {
                 let mut w = Worker::new(reg, cfg, next, events, st, tp);
                 let slots = w.cfg.dsp.clone();
-                for e in w.fx.configure(&slots, &w.reg) {
+                w.fx.set_limiter(w.cfg.fx.limiter);
+                w.level.set_limiter(None);
+                for e in w.configure_dsp(&slots) {
                     (w.events)(Event::Error(e));
                 }
                 w.run(rx)
@@ -366,16 +416,23 @@ struct Worker {
     sink: Option<Box<dyn OutputSink>>,
     /// Grabación paralela (hilo escritor propio).
     rec: Option<AsyncRec>,
+    /// Bits por muestra de la grabación abierta.
+    rec_bits: u32,
     /// Grabaciones cerradas que aún escriben su cola; se esperan al salir (nunca truncar).
     closing: Vec<JoinHandle<()>>,
     rec_path: Option<PathBuf>,
     rs: Option<StreamResampler>,
     eq: Option<FftEq>,
     /// Efectos DSP tras el EQ.
+    /// Volumen continuo (módulo [`LEVEL_KEY`]), antes del EQ.
+    level: Chain,
+    level_buf: Vec<f64>,
     fx: Chain,
     fx_buf: Vec<f64>,
     /// Frames entregados al sink.
     written: u64,
+    /// Última vez que se reabrió la salida tras un fallo del dispositivo (ver `recover_output`).
+    recovered: Option<Instant>,
     /// Frames procesados (entregados + en `outq`). Índice del analizador y de las fronteras.
     queued: u64,
     /// Audio procesado pendiente de entregar al sink (entrelazado) y posición de lectura.
@@ -414,46 +471,102 @@ struct Worker {
     next_path: Option<PathBuf>,
 }
 
-fn map_channels(x: &[f64], from: usize, to: usize, out: &mut Vec<f64>) {
+/// Posición de cada canal según cuántos hay (orden habitual de WAV y FLAC):
+/// 0 FL, 1 FR, 2 FC, 3 LFE, 4 BL, 5 BR, 6 SL, 7 SR, 8 BC.
+fn layout(n: usize) -> &'static [usize] {
+    match n {
+        0..=2 => &[0, 1],
+        3 => &[0, 1, 2],
+        4 => &[0, 1, 4, 5],
+        5 => &[0, 1, 2, 4, 5],
+        6 => &[0, 1, 2, 3, 4, 5],
+        7 => &[0, 1, 2, 3, 8, 6, 7],
+        _ => &[0, 1, 2, 3, 4, 5, 6, 7],
+    }
+}
+
+/// Pasa de `from` a `to` canales. Lo que no existe en el destino se reparte entre sus vecinos a
+/// −3 dB (ITU-R BS.775; el LFE se descarta) y se baja el conjunto lo justo para no recortar.
+/// `stereo`: todo a los dos primeros canales, aunque el dispositivo tenga más.
+fn map_channels(x: &[f64], from: usize, to: usize, stereo: bool, out: &mut Vec<f64>) {
     out.clear();
-    if from == to {
+    if from == to && !(stereo && to > 2) {
         out.extend_from_slice(x);
         return;
     }
-    let frames = x.len() / from;
-    out.reserve(frames * to);
+    out.reserve(x.len() / from * to);
+    if to == 1 {
+        out.extend(x.chunks_exact(from).map(|f| f.iter().sum::<f64>() / from as f64));
+        return;
+    }
     const K: f64 = std::f64::consts::FRAC_1_SQRT_2;
+    let s = layout(from);
+    let d = &layout(to)[..if stereo { 2 } else { layout(to).len() }];
+    let at = |p: usize| d.iter().position(|&q| q == p);
+    // m[destino][origen]
+    let mut m = [[0.0; 8]; 8];
+    if from == 1 {
+        (m[0][0], m[1][0]) = (1.0, 1.0);
+    } else {
+        for (i, &p) in s.iter().enumerate().take(from) {
+            if let Some(o) = at(p) {
+                m[o][i] = 1.0;
+                continue;
+            }
+            // Vecino directo: lateral ↔ trasero; a plena ganancia si en el origen no hay otro ahí.
+            let twin = [0, 1, 2, 3, 6, 7, 4, 5, 8][p];
+            match p {
+                3 => {}
+                4..=7 => match at(twin) {
+                    Some(o) => m[o][i] = if s.contains(&twin) { K } else { 1.0 },
+                    None => m[p % 2][i] = K,
+                },
+                8 => {
+                    let (o, g) = at(4).or(at(6)).map_or((0, 0.5), |o| (o, K));
+                    (m[o][i], m[o + 1][i]) = (g, g);
+                }
+                _ => (m[0][i], m[1][i]) = (K, K),
+            }
+        }
+    }
+    let norm = 1.0 / m.iter().map(|r| r.iter().sum::<f64>()).fold(1.0, f64::max);
     for f in x.chunks_exact(from) {
-        match (from, to) {
-            (1, _) => out.extend(std::iter::repeat_n(f[0], to)),
-            (_, 1) => out.push(f.iter().sum::<f64>() / from as f64),
-            // ITU-R BS.775 para 5.1/7.1 (orden FL FR FC LFE BL BR [SL SR]); LFE descartado.
-            (6 | 8, 2) => {
-                let mut l = f[0] + K * f[2] + K * f[4];
-                let mut r = f[1] + K * f[2] + K * f[5];
-                if from == 8 {
-                    l += K * f[6];
-                    r += K * f[7];
-                }
-                let norm = 1.0 / (1.0 + 2.0 * K + if from == 8 { K } else { 0.0 });
-                out.push(l * norm);
-                out.push(r * norm);
-            }
-            _ => {
-                for c in 0..to {
-                    out.push(if c < from { f[c] } else { 0.0 });
-                }
-            }
+        for o in 0..to {
+            out.push(m.get(o).map_or(0.0, |r| norm * f.iter().zip(r).map(|(a, b)| a * b).sum::<f64>()));
         }
     }
 }
 
-/// EQ → efectos. Función libre: los llamadores tienen `&self.mix`/`&self.res` prestados.
-fn post(eq: &mut Option<FftEq>, fx: &mut Chain, buf: &mut Vec<f64>, input: &[f64], out: &mut Vec<f64>) {
+/// Módulo del volumen continuo: lo maneja Preferencias → Volumen, no la lista de efectos.
+pub const LEVEL_KEY: &str = "dsp_koni/leveler";
+
+/// Volumen continuo → EQ → efectos. Función libre: los llamadores tienen `&self.mix`/`&self.res` prestados.
+fn post(level: &mut Chain, lbuf: &mut Vec<f64>, eq: &mut Option<FftEq>, fx: &mut Chain, buf: &mut Vec<f64>, input: &[f64], out: &mut Vec<f64>) {
+    // El volumen continuo va antes del EQ, como ReplayGain: no deshace lo que suben el EQ o los efectos.
+    let leveled = level.is_active();
+    let input = if leveled {
+        lbuf.clear();
+        level.process(input, lbuf);
+        &lbuf[..]
+    } else {
+        input
+    };
     if !fx.is_active() {
         match eq.as_mut() {
-            Some(e) => e.process(input, out),
-            None => out.extend_from_slice(input),
+            Some(e) => {
+                let n = out.len();
+                e.process(input, out);
+                if leveled || e.is_active() {
+                    fx.limit(&mut out[n..]);
+                }
+            }
+            None => {
+                let n = out.len();
+                out.extend_from_slice(input);
+                if leveled {
+                    fx.limit(&mut out[n..]);
+                }
+            }
         }
         return;
     }
@@ -488,13 +601,17 @@ impl Worker {
             cur: None,
             sink: None,
             rec: None,
+            rec_bits: 16,
             closing: Vec::new(),
             rec_path: None,
             rs: None,
             eq: None,
+            level: Chain::default(),
+            level_buf: Vec::new(),
             fx: Chain::default(),
             fx_buf: Vec::new(),
             written: 0,
+            recovered: None,
             queued: 0,
             outq: Vec::new(),
             outq_pos: 0,
@@ -555,6 +672,7 @@ impl Worker {
                 }
                 Err(RecvTimeoutError::Timeout) => {}
             }
+            let from_sink = busy && has_q;
             let r = if !busy {
                 Ok(())
             } else if has_q {
@@ -563,8 +681,16 @@ impl Worker {
                 self.step()
             };
             if let Err(e) = r {
-                (self.events)(Event::Error(e));
-                self.stop();
+                // La salida falló (dispositivo desconectado, o Windows cambió su formato o el
+                // dispositivo por defecto): se reabre y sigue donde iba. Si no se puede, se avisa y
+                // se cierra, para que el próximo Play la abra de nuevo.
+                if !(from_sink && self.recover_output()) {
+                    (self.events)(Event::Error(e));
+                    self.stop();
+                    if from_sink {
+                        self.close_sink();
+                    }
+                }
             }
             self.poll_rec();
             self.publish();
@@ -626,8 +752,21 @@ impl Worker {
                     (self.events)(Event::Error(e));
                 }
             }
+            Command::SetFx(o) => {
+                self.cfg.fx = o;
+                self.fx.set_limiter(o.limiter);
+            }
+            Command::SetOut(o) => {
+                let reopen = o.stereo != self.cfg.out.stereo && self.cfg.output != "out_disk";
+                self.cfg.out = o;
+                if reopen {
+                    self.reopen_output();
+                } else {
+                    self.update_dither();
+                }
+            }
             Command::SetDsp(slots) => {
-                for e in self.fx.configure(&slots, &self.reg) {
+                for e in self.configure_dsp(&slots) {
                     (self.events)(Event::Error(e));
                 }
                 self.cfg.dsp = slots;
@@ -641,6 +780,7 @@ impl Worker {
                     }
                 }
                 self.fx.set_param(&key, &k, &v);
+                self.level.set_param(&key, &k, &v);
             }
             Command::SetEq(p) => {
                 self.cfg.eq = p.clone();
@@ -662,27 +802,15 @@ impl Worker {
                 self.update_dither();
             }
             Command::SetOutput { plugin, device } => {
-                let pos = self.position();
-                let playing = self.state;
-                let path = self.marks.back().map(|m| m.path.clone());
                 self.cfg.output = plugin;
                 self.cfg.device = device;
-                self.stop();
-                self.close_sink();
-                if let (Some(p), true) = (path, playing != PlayState::Stopped) {
-                    if let Err(e) = self.start(p, true) {
-                        (self.events)(Event::Error(e));
-                        return;
-                    }
-                    if !self.live() {
-                        let _ = self.seek(pos);
-                    }
-                }
+                self.reopen_output();
             }
             Command::SetRecord(on) => {
                 self.cfg.recorder = if on { self.cfg.recorder.take().or_else(|| self.reg.output("out_disk")) } else { None };
                 if !on {
                     self.close_rec();
+                    self.update_dither();
                     self.status.lock().unwrap().recording = None;
                 } else if self.rec.is_none()
                     && let Some((p, i)) = self.cur.clone()
@@ -702,6 +830,44 @@ impl Worker {
             }
             Command::Quit => {}
         }
+    }
+
+    /// Cierra la salida y, si sonaba algo, sigue donde iba con la configuración nueva.
+    fn reopen_output(&mut self) {
+        if let Err(e) = self.try_reopen_output() {
+            (self.events)(Event::Error(e));
+        }
+    }
+
+    fn try_reopen_output(&mut self) -> Result<(), String> {
+        let pos = self.position();
+        let path = self.marks.back().map(|m| m.path.clone()).filter(|_| self.state != PlayState::Stopped);
+        self.stop();
+        self.close_sink();
+        if let Some(p) = path {
+            self.start(p, true)?;
+            if !self.live() {
+                let _ = self.seek(pos);
+            }
+        }
+        Ok(())
+    }
+
+    /// Tras un fallo del dispositivo, reabre la salida y sigue sonando. Como mucho un intento cada
+    /// 5 s: si el dispositivo vuelve a fallar enseguida, se deja de insistir (`false`).
+    fn recover_output(&mut self) -> bool {
+        let now = Instant::now();
+        if self.recovered.is_some_and(|t| now.duration_since(t) < Duration::from_secs(5)) {
+            return false;
+        }
+        self.recovered = Some(now);
+        // Windows avisa antes de terminar el cambio (dispositivo por defecto, formato): margen breve.
+        std::thread::sleep(Duration::from_millis(250));
+        self.try_reopen_output().is_ok() && self.sink.is_some()
+    }
+
+    fn stereo(&self) -> bool {
+        self.cfg.out.stereo && self.cfg.output != "out_disk"
     }
 
     /// Cierra lo que el motor tenga abierto de `p`. `false` si no se puede soltar sin cortar
@@ -773,11 +939,13 @@ impl Worker {
             buffer_ms: 0,
         };
         match rp.open(&req) {
-            Ok(mut r) => {
-                r.set_dither(self.rs.is_some() || self.cfg.eq.enabled || self.fx.is_active());
+            Ok(r) => {
+                let bits = r.format().bits();
                 // Nunca soltar un `AsyncRec` abierto con `=`: su Drop espera al disco.
                 self.close_rec();
                 self.rec = Some(AsyncRec::new(r, REC_QUEUE_CAP));
+                self.rec_bits = bits;
+                self.update_dither();
                 self.rec_path = Some(path.to_path_buf());
                 (self.events)(Event::RecordingTo(path.to_path_buf()));
                 self.status.lock().unwrap().recording = Some(path.to_path_buf());
@@ -792,7 +960,8 @@ impl Worker {
         let spec = dec.spec();
         let info = dec.info().clone();
         // Salidas bit-perfect: reabrir a la frecuencia de la pista nueva si la admiten.
-        let per_track_sink = self.cfg.output == "out_disk" || (!fresh && self.sink.as_ref().is_some_and(|s| s.wants_reopen(spec)));
+        let want = StreamSpec { channels: if self.stereo() { spec.channels.min(2) } else { spec.channels }, ..spec };
+        let per_track_sink = self.cfg.output == "out_disk" || (!fresh && self.sink.as_ref().is_some_and(|s| s.wants_reopen(want)));
         let same_fmt = self.src == Some(spec);
 
         // Con grabación activa se vacía la cadena entre pistas: cada fichero contiene
@@ -812,7 +981,7 @@ impl Worker {
             let plugin = self.reg.output(&self.cfg.output).ok_or_else(|| format!("salida no registrada: {}", self.cfg.output))?;
             let req = OutputRequest {
                 device: self.cfg.device.clone(),
-                preferred: spec,
+                preferred: want,
                 track: Some((path.clone(), info.clone())),
                 buffer_ms: self.cfg.buffer_ms,
             };
@@ -836,8 +1005,10 @@ impl Worker {
                 eq.reset();
             }
             self.fx.prepare(out.sample_rate, out.channels as usize);
+            self.level.prepare(out.sample_rate, out.channels as usize);
             if fresh {
                 self.fx.reset();
+                self.level.reset();
             }
         }
         // Frontera: lo que aún retienen remuestreador y EQ pertenece a la pista anterior.
@@ -882,18 +1053,34 @@ impl Worker {
         self.cfg.rg.resolve(info, scanned)
     }
 
-    /// EQ y cadena de efectos sobre `input` (añade a `out`).
+    /// Reparte los módulos: el de volumen continuo antes del EQ y el resto en la cadena.
+    fn configure_dsp(&mut self, slots: &[DspSlot]) -> Vec<String> {
+        let (level, fx): (Vec<_>, Vec<_>) = slots.iter().cloned().partition(|s| s.key == LEVEL_KEY);
+        let mut errors = self.level.configure(&level, &self.reg);
+        errors.extend(self.fx.configure(&fx, &self.reg));
+        errors
+    }
+
+    /// Volumen continuo, EQ y cadena de efectos sobre `input` (añade a `out`).
     fn post(&mut self, input: &[f64], out: &mut Vec<f64>) {
-        post(&mut self.eq, &mut self.fx, &mut self.fx_buf, input, out);
+        post(&mut self.level, &mut self.level_buf, &mut self.eq, &mut self.fx, &mut self.fx_buf, input, out);
     }
 
     fn update_dither(&mut self) {
-        let altered = self.gain != 1.0 || self.rs.is_some() || self.eq.as_ref().map(|e| e.is_active()).unwrap_or(false) || self.fx.is_active();
+        // El volumen se aplica tras la cadena, pero la grabación y el disco no lo llevan.
+        let full = self.rec.is_some() || self.cfg.output == "out_disk";
+        self.fx.set_volume(if full { 1.0 } else { self.cfg.volume });
+        let mode = self.cfg.out.dither;
+        let chans = self.sink.as_ref().map(|s| s.spec().channels);
+        let mixed = self.src.zip(chans).is_some_and(|(s, o)| s.channels > if self.stereo() { o.min(2) } else { o });
+        let altered = mixed || self.gain != 1.0 || self.rs.is_some() || self.eq.as_ref().map(|e| e.is_active()).unwrap_or(false) || self.fx.is_active() || self.level.is_active();
+        let src = self.cur.as_ref().and_then(|c| c.1.bits_per_sample);
+        let on = |altered: bool, dst: u32| mode.wanted(altered, src, dst);
         if let Some(s) = self.sink.as_mut() {
-            s.set_dither(altered || self.cfg.volume < 1.0 || self.cfg.balance != 0.0);
+            s.set_dither(on(altered || self.cfg.volume < 1.0 || self.cfg.balance != 0.0, s.format().bits()));
         }
         if let Some(r) = self.rec.as_mut() {
-            r.set_dither(altered);
+            r.set_dither(on(altered, self.rec_bits));
         }
     }
 
@@ -911,6 +1098,7 @@ impl Worker {
             e.reset();
         }
         self.fx.reset();
+        self.level.reset();
         if let Some(r) = self.rs.as_mut() {
             r.reset();
         }
@@ -954,6 +1142,7 @@ impl Worker {
             e.reset();
         }
         self.fx.reset();
+        self.level.reset();
         if let Some(r) = self.rs.as_mut() {
             r.reset();
         }
@@ -978,6 +1167,11 @@ impl Worker {
         if let Some(r) = self.rs.as_mut() {
             let mut t = Vec::new();
             r.finish(&mut t);
+            if self.level.is_active() {
+                let mut l = Vec::with_capacity(t.len());
+                self.level.process(&t, &mut l);
+                t = l;
+            }
             match self.eq.as_mut() {
                 Some(eq) => eq.process(&t, &mut tail),
                 None => tail.extend_from_slice(&t),
@@ -1132,6 +1326,7 @@ impl Worker {
 
     /// Decodifica B hasta tener `n` frames de salida (o fin de B).
     fn fill_fade(&mut self, n: usize, ch: usize) -> Result<(), String> {
+        let stereo = self.stereo();
         let Some(f) = self.fade.as_mut() else { return Ok(()) };
         let mut raw = Vec::new();
         let mut mapped = Vec::new();
@@ -1150,7 +1345,7 @@ impl Worker {
                 break;
             }
             f.read += got as u64;
-            map_channels(&raw, f.src.channels as usize, ch, &mut mapped);
+            map_channels(&raw, f.src.channels as usize, ch, stereo, &mut mapped);
             if f.gain != 1.0 {
                 mapped.iter_mut().for_each(|v| *v *= f.gain);
             }
@@ -1224,8 +1419,8 @@ impl Worker {
         self.src = Some(f.src);
         self.gain = f.gain;
         self.rs = f.rs;
-        self.update_dither();
         self.cur = Some((f.path, f.info));
+        self.update_dither();
         self.dec = f.dec;
         (self.dec_base, self.dec_frames) = (0.0, f.read);
         Ok(true)
@@ -1254,7 +1449,7 @@ impl Worker {
         }
         let mut mapped = std::mem::take(&mut self.mapped);
 
-        map_channels(&self.raw, src.channels as usize, out_ch, &mut mapped);
+        map_channels(&self.raw, src.channels as usize, out_ch, self.stereo(), &mut mapped);
         if self.gain != 1.0 {
             let g = self.gain;
             mapped.iter_mut().for_each(|v| *v *= g);
@@ -1280,7 +1475,7 @@ impl Worker {
         };
         let mut out = std::mem::take(&mut self.out);
         out.clear();
-        post(&mut self.eq, &mut self.fx, &mut self.fx_buf, stage, &mut out);
+        post(&mut self.level, &mut self.level_buf, &mut self.eq, &mut self.fx, &mut self.fx_buf, stage, &mut out);
         let r = self.write_out(&out);
         self.mapped = mapped;
         self.res = res;
@@ -1384,15 +1579,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dither_only_where_it_helps() {
+        let auto = |altered, src, dst| Dither::Auto.wanted(altered, src, dst);
+        assert!(!auto(false, Some(16), 16), "16 → 16 sin tocar: bit a bit");
+        assert!(auto(false, Some(24), 16) && auto(true, Some(16), 16) && auto(false, None, 16));
+        assert!(!auto(true, Some(24), 24) && !auto(true, None, 32), "24 y 32 bits: no hace falta");
+        assert!(Dither::Always.wanted(false, Some(16), 16) && !Dither::Never.wanted(true, None, 16));
+    }
+
+    #[test]
     fn channel_maps() {
         let mut o = Vec::new();
-        map_channels(&[0.5, -0.5], 1, 2, &mut o);
+        map_channels(&[0.5, -0.5], 1, 2, false, &mut o);
         assert_eq!(o, vec![0.5, 0.5, -0.5, -0.5]);
-        map_channels(&[1.0, 0.0], 2, 1, &mut o);
+        map_channels(&[1.0, 0.0], 2, 1, false, &mut o);
         assert_eq!(o, vec![0.5]);
         // 5.1 con solo FC = 1: L = R = K·norm.
-        map_channels(&[0.0, 0.0, 1.0, 0.0, 0.0, 0.0], 6, 2, &mut o);
+        map_channels(&[0.0, 0.0, 1.0, 0.0, 0.0, 0.0], 6, 2, false, &mut o);
         let k = std::f64::consts::FRAC_1_SQRT_2;
         assert!((o[0] - k / (1.0 + 2.0 * k)).abs() < 1e-15 && o[0] == o[1]);
+        // 4 canales a estéreo: los traseros no se pierden; en 5.1 van a su sitio.
+        map_channels(&[0.0, 0.0, 1.0, 0.0], 4, 2, false, &mut o);
+        assert!((o[0] - k / (1.0 + k)).abs() < 1e-15 && o[1] == 0.0, "{o:?}");
+        map_channels(&[0.1, 0.2, 0.3, 0.4], 4, 6, false, &mut o);
+        assert_eq!(o, vec![0.1, 0.2, 0.0, 0.0, 0.3, 0.4]);
+        // Mono en 5.1: solo los frontales. 7.1 en 5.1: los laterales, con los traseros.
+        map_channels(&[0.5], 1, 6, false, &mut o);
+        assert_eq!(o, vec![0.5, 0.5, 0.0, 0.0, 0.0, 0.0]);
+        map_channels(&[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0], 8, 6, false, &mut o);
+        assert!(o[4] > 0.4 && o[5] == 0.0, "{o:?}");
+        // Forzar estéreo en un dispositivo 5.1 da lo mismo que en uno estéreo, con el resto mudo.
+        let x = [0.1, -0.2, 0.3, 0.9, 0.5, -0.6];
+        let mut e = Vec::new();
+        map_channels(&x, 6, 2, false, &mut e);
+        map_channels(&x, 6, 6, true, &mut o);
+        assert_eq!(o[..2], e[..]);
+        assert_eq!(o[2..], [0.0; 4]);
+        // A fondo de escala, ninguna mezcla pasa de 1.
+        for from in 1..=8 {
+            for to in 1..=8 {
+                map_channels(&vec![1.0; from], from, to, false, &mut o);
+                assert!(o.len() == to && o.iter().all(|v| *v <= 1.0 + 1e-12), "{from}→{to}: {o:?}");
+            }
+        }
     }
 }

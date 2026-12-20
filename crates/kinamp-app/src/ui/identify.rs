@@ -4,6 +4,7 @@
 //! local, tema, álbum, enlace y qué sonaba: emisora o fichero).
 
 use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -23,6 +24,26 @@ pub struct Pending {
     since: Instant,
     /// Lo que sonaba al pedirla (título de la playlist).
     source: String,
+    /// Fichero o emisora, y su título en vivo: si cambian, el resultado ya es de otra canción.
+    on: Option<(PathBuf, Option<String>)>,
+}
+
+/// Canción identificada: la ventana «Info» la muestra mientras siga sonando lo mismo.
+pub struct Heard {
+    path: PathBuf,
+    live: Option<String>,
+    at: Instant,
+    /// «Artista - Título», como lo mandaría la emisora.
+    song: String,
+}
+
+/// En una emisora que no dice qué suena, lo identificado deja de valer pasado este tiempo.
+const HEARD: Duration = Duration::from_secs(5 * 60);
+
+impl Heard {
+    pub fn song(&self, path: &Path, live: Option<&str>) -> Option<String> {
+        (self.path == path && self.live.as_deref() == live && self.at.elapsed() < HEARD).then(|| self.song.clone())
+    }
 }
 
 /// Resultado de `poll` ya interpretado.
@@ -61,7 +82,8 @@ impl App {
                         let pl = self.st.pl.lock().unwrap();
                         pl.current.and_then(|i| pl.items.get(i)).map(|e| e.title.clone()).unwrap_or_default()
                     };
-                    self.identify = Some(Pending { plugin: p, since: Instant::now(), source });
+                    let on = self.heard_on();
+                    self.identify = Some(Pending { plugin: p, since: Instant::now(), source, on });
                     self.st.msg(tr("¿QUÉ SUENA?: IDENTIFICANDO…"));
                     return;
                 }
@@ -97,6 +119,12 @@ impl App {
                     (false, true) => album.clone(),
                     _ => String::new(),
                 };
+                if !artist.is_empty() && !title.is_empty() && p.on == self.heard_on()
+                    && let Some((path, live)) = p.on
+                {
+                    self.info_heard(&path, &title, &artist, &album, &date);
+                    self.identified = Some(Heard { path, live, at: p.since, song: format!("{artist} - {title}") });
+                }
                 let saved = self.identify_log(&song, &line2, &link, &p.source);
                 self.st.msg(trf!("¿QUÉ SUENA?: {}", song.to_uppercase()));
                 let line3 = if saved { tr("Anotado en el historial (Preferencias → Miscelánea → Ver historial)").to_string() } else { link };
@@ -112,6 +140,13 @@ impl App {
                 self.st.toast_ev.push(ToastEv::Notice(tr("¿Qué suena?"), tr("No se pudo identificar").into(), e, String::new()));
             }
         }
+    }
+
+    /// Lo que suena ahora: ruta y título en vivo.
+    fn heard_on(&self) -> Option<(PathBuf, Option<String>)> {
+        let p = self.st.status.path.clone()?;
+        let t = self.st.live_title.as_ref().filter(|(lp, _)| *lp == p).map(|(_, t)| t.clone());
+        Some((p, t))
     }
 
     pub(super) fn identifying(&self) -> bool {
@@ -132,6 +167,14 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn heard_lasts_while_the_same_plays() {
+        let h = Heard { path: "http://r".into(), live: Some("Radio".into()), at: Instant::now(), song: "A - B".into() };
+        assert_eq!(h.song(Path::new("http://r"), Some("Radio")).as_deref(), Some("A - B"));
+        assert_eq!(h.song(Path::new("http://r"), Some("C - D")), None);
+        assert_eq!(h.song(Path::new("http://otra"), Some("Radio")), None);
+    }
 
     #[test]
     fn parse_lines() {

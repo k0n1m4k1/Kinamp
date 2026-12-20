@@ -1,13 +1,10 @@
-//! Plugin de salida a dispositivo de audio vía cpal: WASAPI (Windows), ALSA
-//! (Linux; PulseAudio/PipeWire a través de sus dispositivos ALSA).
+//! Plugin de salida a dispositivo de audio vía cpal: ALSA (Linux; PulseAudio/PipeWire a través
+//! de sus dispositivos ALSA) y CoreAudio (macOS). En Windows no se ofrece: lo hace `out_wasapi`.
 //!
 //! Selección de dispositivo por nombre: cualquier dispositivo de salida del
 //! sistema, incluidos cables virtuales como VB-Audio Cable ("CABLE Input").
 //!
-//! Frecuencia: en Windows se abre SIEMPRE a la frecuencia de mezcla del
-//! dispositivo; si no, cpal activa AUTOCONVERTPCM con el remuestreador de
-//! Windows (SRC_DEFAULT_QUALITY). El motor remuestrea con el suyo (rubato FFT).
-//! En Linux, con «Seguir la frecuencia de la pista» (por defecto activo), se abre a la
+//! Frecuencia: en Linux, con «Seguir la frecuencia de la pista» (por defecto activo), se abre a la
 //! frecuencia de la fuente si el dispositivo la admite y se pide reabrir
 //! (`wants_reopen`) cuando la pista siguiente cambia de frecuencia. Con PipeWire
 //! (dispositivo ALSA `pipewire`/`default`), el grafo cambia a esa frecuencia si está en
@@ -33,8 +30,8 @@ pub struct CpalOutput {
     follow: AtomicBool,
 }
 
-pub fn plugin() -> Arc<dyn OutputPlugin> {
-    Arc::new(CpalOutput { follow: AtomicBool::new(true) })
+pub fn plugin() -> Option<Arc<dyn OutputPlugin>> {
+    (!cfg!(windows)).then(|| Arc::new(CpalOutput { follow: AtomicBool::new(true) }) as Arc<dyn OutputPlugin>)
 }
 
 /// Rangos de frecuencia admitidos por el dispositivo (min, max) para `channels`.
@@ -193,16 +190,10 @@ impl OutputPlugin for CpalOutput {
         "out_cpal"
     }
     fn name(&self) -> &'static str {
-        if cfg!(windows) {
-            "Sound device (WASAPI)"
-        } else if cfg!(target_os = "macos") {
-            "Sound device (Core Audio)"
-        } else {
-            "Sound device (ALSA/PipeWire)"
-        }
+        "Dispositivo de sonido"
     }
     fn description(&self) -> &'static str {
-        "Salida a dispositivo con cpal (Apache-2.0). En Windows abre a la frecuencia de          mezcla del dispositivo (sin el SRC de Windows); compatible con VB-Audio Cable          eligiendo su dispositivo."
+        "Salida por el dispositivo de sonido del sistema (biblioteca cpal, Apache-2.0)."
     }
     fn settings(&self) -> Vec<kinamp_core::SettingDef> {
         use kinamp_core::{SettingDef, SettingKind};
@@ -224,7 +215,7 @@ impl OutputPlugin for CpalOutput {
                 default: "250".into(),
             },
         ];
-        if !cfg!(windows) {
+        {
             v.push(SettingDef {
                 key: "follow_rate",
                 label: "Seguir la frecuencia de la pista",
@@ -249,7 +240,7 @@ impl OutputPlugin for CpalOutput {
     fn open(&self, req: &OutputRequest) -> Result<Box<dyn OutputSink>> {
         let dev_name = req.device.clone();
         let want = req.preferred;
-        let follow = !cfg!(windows) && self.follow.load(Ordering::Relaxed);
+        let follow = self.follow.load(Ordering::Relaxed);
         let rates: Arc<Mutex<Option<Rates>>> = Arc::default();
         let rates2 = rates.clone();
         let buffer_ms = req.buffer_ms.clamp(50, 2000);

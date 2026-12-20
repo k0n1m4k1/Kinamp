@@ -580,6 +580,63 @@ fn to_cover(b: &[u8]) -> Option<Cover> {
 }
 
 /// Ficha con portada sin pedir la clave de audio: Spotify da los datos aunque niegue el sonido.
+/// `spotify:search:<texto>` (espacios = `+`). `None` = sin texto.
+fn search_uri(q: &str) -> Option<String> {
+    let words: Vec<String> = q
+        .split_whitespace()
+        .map(|w| w.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect())
+        .collect();
+    (!words.is_empty()).then(|| format!("spotify:search:{}", words.join("+")))
+}
+
+/// Pistas del catálogo que responden a una búsqueda.
+fn find_tracks(search: &str, limit: usize) -> Result<Vec<(String, TrackInfo)>> {
+    let s = session(false)?;
+    let ctx = spot().rt.block_on(net("búsqueda", with_retry(|| s.spclient().get_context(search)))).map_err(|e| err!("Spotify: {e}"))?;
+    let mut uris: Vec<SpotifyUri> = Vec::new();
+    for t in ctx.pages.iter().flat_map(|p| p.tracks.iter()) {
+        if let Ok(u @ SpotifyUri::Track { .. }) = SpotifyUri::from_uri(t.uri())
+            && !uris.contains(&u)
+        {
+            uris.push(u);
+        }
+    }
+    uris.truncate(limit);
+    fetch_tracks(&s, &uris);
+    let meta = spot().meta.lock().unwrap_or_else(PoisonError::into_inner);
+    Ok(uris.iter().filter_map(|u| u.to_uri().ok()).filter_map(|k| meta.get(&k).map(|i| (k.clone(), i.clone()))).collect())
+}
+
+/// Álbumes del catálogo a los que pertenecen las canciones que responden a una búsqueda
+/// (`expand` de `spotify:albums:<texto>`): nombre, artista y su dirección.
+fn find_albums(text: &str) -> Result<Vec<DirEntry>> {
+    let q = search_uri(text).ok_or_else(|| err!("búsqueda vacía"))?;
+    let uris: Vec<SpotifyUri> = find_tracks(&q, 12)?.into_iter().filter_map(|(u, _)| parse(&u).ok()).collect();
+    let s = session(false)?;
+    let tracks = spot().rt.block_on(async {
+        let mut set = tokio::task::JoinSet::new();
+        for (n, u) in uris.into_iter().enumerate() {
+            let s = s.clone();
+            set.spawn(async move { net("metadatos", Track::get(&s, &u)).await.ok().map(|t| (n, t)) });
+        }
+        let mut v = Vec::new();
+        while let Some(r) = set.join_next().await {
+            v.extend(r.ok().flatten());
+        }
+        v.sort_by_key(|x| x.0);
+        v
+    });
+    let mut out: Vec<DirEntry> = Vec::new();
+    for (_, t) in tracks {
+        let Ok(url) = t.album.id.to_uri() else { continue };
+        if !out.iter().any(|e| e.url == url) {
+            let by = t.album.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ");
+            out.push(DirEntry { name: t.album.name.clone(), url, region: by, ..Default::default() });
+        }
+    }
+    Ok(out)
+}
+
 fn track_details(uri: &str) -> Result<TrackInfo> {
     let s = session(false)?;
     let sp = spot();
@@ -1286,6 +1343,10 @@ impl InputPlugin for SpotifyInput {
         let uri = normalize(&path.to_string_lossy()).filter(|u| kind_of(u) == "track")?;
         Some(guarded("artist", || artist_details(&uri)))
     }
+    fn find(&self, title: &str, artist: &str, limit: usize) -> Option<Result<Vec<(String, TrackInfo)>>> {
+        let q = search_uri(&format!("{title} {artist}"))?;
+        Some(guarded("find", || find_tracks(&q, limit)))
+    }
     fn has_directory(&self) -> bool {
         true
     }
@@ -1302,6 +1363,9 @@ impl InputPlugin for SpotifyInput {
         })
     }
     fn expand(&self, path: &Path) -> Option<Result<Vec<DirEntry>>> {
+        if let Some(q) = path.to_str().and_then(|p| p.strip_prefix("spotify:albums:")) {
+            return Some(guarded("expand", || find_albums(q)));
+        }
         let uri = normalize(&path.to_string_lossy())?;
         Some(guarded("expand", || {
             let s = session(false)?;
@@ -1342,6 +1406,12 @@ kinamp_core::export_plugins!(input: plugin());
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_address() {
+        assert_eq!(search_uri(" Canción  de/mar ").as_deref(), Some("spotify:search:Canci%C3%B3n+de%2Fmar"));
+        assert_eq!(search_uri("  "), None);
+    }
 
     #[test]
     fn artist_text_and_years() {

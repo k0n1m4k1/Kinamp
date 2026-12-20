@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kinamp, reproductor de música tipo Winamp para Linux y Windows</title>
-<meta name="description" content="Reproductor de música libre y en español para Linux y Windows: skins de Winamp, Spotify Premium, 62 000 emisoras y ecualizador. Gratis y sin telemetría.">
+<meta name="description" content="Reproductor de música libre y en español para Linux y Windows: skins de Winamp, biblioteca, Spotify, 62 000 emisoras y ecualizador. Gratis y sin telemetría.">
 <meta name="theme-color" content="#fbf6ec">
 <meta name="color-scheme" content="light">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Kinamp – skins clásicos, motor moderno, cero lastre">
-<meta property="og:description" content="Un reproductor de audio nativo escrito en Rust, con motor de sonido propio. Skins de Winamp 2, ecualizador paramétrico FIR, visualizaciones en GPU, más de 62 000 emisoras, Spotify y FM. Sin telemetría.">
+<meta property="og:description" content="Un reproductor de audio nativo escrito en Rust, con motor de sonido propio. Skins de Winamp 2, ecualizador paramétrico FIR, visualizaciones en GPU, una biblioteca que etiqueta tus discos, más de 62 000 emisoras, Spotify y FM. Sin telemetría.">
 <meta property="og:image" content="https://kinamp.es/img/es/hero.png">
-<meta property="og:image:width" content="1670">
+<meta property="og:image:width" content="1930">
 <meta property="og:image:height" content="928">
 <meta property="og:url" content="https://kinamp.es/es/">
 <meta property="og:site_name" content="Kinamp">
@@ -27,18 +27,18 @@
 <link rel="alternate" hreflang="x-default" href="https://kinamp.es/">
 <link rel="icon" type="image/png" href="../img/logo.png">
 <link rel="stylesheet" href="../style.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Kinamp", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "Audio player", "operatingSystem": "Windows 10, Windows 11, Linux, macOS", "softwareVersion": "{{VERSION}}", "description": "Kinamp es un reproductor de música libre y en español para Linux y Windows, escrito en Rust: skins clásicos de Winamp, Spotify con cuenta Premium, más de 62 000 emisoras, ecualizador paramétrico FIR, visualizaciones en GPU y radio FM. Sin telemetría.", "url": "https://kinamp.es/es/", "downloadUrl": "https://github.com/k0n1m4k1/Kinamp/releases/latest", "image": "https://kinamp.es/img/hero.png", "screenshot": "https://kinamp.es/img/hero.png", "license": "https://www.gnu.org/licenses/agpl-3.0.html", "isAccessibleForFree": true, "inLanguage": "es", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "author": {"@type": "Person", "name": "k0n1m4k1", "url": "https://github.com/k0n1m4k1"}, "codeRepository": "https://github.com/k0n1m4k1/Kinamp", "programmingLanguage": "Rust"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Kinamp", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "Audio player", "operatingSystem": "Windows 10, Windows 11, Linux, macOS", "softwareVersion": "{{VERSION}}", "description": "Kinamp es un reproductor de música libre y en español para Linux y Windows, escrito en Rust: skins clásicos de Winamp, Spotify con cuenta Premium, más de 62 000 emisoras, ecualizador paramétrico FIR, visualizaciones en GPU y radio FM. Sin telemetría.", "url": "https://kinamp.es/es/", "downloadUrl": "https://github.com/k0n1m4k1/Kinamp/releases/latest", "image": "https://kinamp.es/img/hero.png", "screenshot": "https://kinamp.es/img/hero.png", "license": "https://www.gnu.org/licenses/agpl-3.0.html", "isAccessibleForFree": true, "inLanguage": "es", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "author": {"@type": "Person", "name": "k0n1m4k1", "url": "https://github.com/k0n1m4k1"}, "codeRepository": "https://github.com/k0n1m4k1/Kinamp", "programmingLanguage": "Rust", "featureList": ["Biblioteca de música", "Búsqueda y listas de SoundCloud", "Datos de canciones de Apple Music y MusicBrainz", "Etiquetado automático de álbumes con portada", "Skins clásicos de Winamp 2", "Ecualizador paramétrico FIR", "Corrección de auriculares con AutoEq", "Reverb de placa y efectos de casete, vinilo y cinta", "Visualizaciones en GPU", "Letras sincronizadas", "Radio por Internet con más de 62 000 emisoras", "Spotify con cuenta Premium", "Radio FM con RTL-SDR"]}</script>
 </head>
 <body class="home">
 <header class="bar">
   <a class="brand" href="#top"><img src="../img/logo.png" alt="" width="28" height="28"> KINAMP <span class="ver">{{VERSION}}</span></a>
-  <nav><a href="#why">Por qué</a> <a href="#features">Funciones</a> <a href="#screenshots">Capturas</a> <a href="#compare">Comparativa</a> <a href="manual/">Manual</a> <a href="https://github.com/k0n1m4k1/Kinamp">GitHub</a> <a href="../" lang="en">English</a> <a class="get" href="#download">Descargar</a></nav>
+  <nav><a href="#why">Por qué</a> <a href="#features">Funciones</a> <a href="#services">Servicios</a> <a href="#screenshots">Capturas</a> <a href="#compare">Comparativa</a> <a href="manual/">Manual</a> <a href="https://github.com/k0n1m4k1/Kinamp">GitHub</a> <a href="../" lang="en">English</a> <a class="get" href="#download">Descargar</a></nav>
 </header>
 
 <div class="hero" id="top">
   <span class="pill"><b>v{{VERSION}}</b> · libre y de código abierto · Windows · Linux · macOS beta</span>
   <h1><span class="h1-kw">Kinamp, el reproductor de música libre para Linux y Windows</span> Skins clásicos.<br>Motor moderno. <em>Cero lastre.</em></h1>
-  <p class="lead">Un reproductor de música nativo y en español, escrito en Rust y con su propio motor de sonido. Skins de Winamp 2, un ecualizador paramétrico de estudio, visualizaciones en GPU que bailan al ritmo, más de 62 000 emisoras, Spotify y radio FM, en unos 50 MB de RAM.</p>
+  <p class="lead">Un reproductor de música nativo y en español, escrito en Rust y con su propio motor de sonido. Skins de Winamp 2, un ecualizador paramétrico de estudio, visualizaciones en GPU que bailan al ritmo, una biblioteca que etiqueta discos enteros, más de 62 000 emisoras, Spotify y radio FM, en unos 50 MB de RAM.</p>
   <div class="cta">
     <a class="btn main" href="https://github.com/k0n1m4k1/Kinamp/releases/latest">Descargar gratis</a>
     <a class="btn" href="manual/">Leer el manual</a>
@@ -47,16 +47,11 @@
   <p class="platforms">Portable · sin instalador · sin cuenta · sin telemetría</p>
   <div class="try">
     <span class="hint">Pulsa play: escucha la intro</span>
-    <div class="kp" data-src="../intro.mp3" data-title="KINAMP INTRO *** SKINS CLÁSICOS · MOTOR MODERNO · CERO LASTRE ***">
-      <div class="kp-tb">KINAMP</div>
-      <div class="kp-main">
-        <div class="kp-lcd kp-left"><div class="kp-top"><span class="kp-state">■</span><span class="kp-time">00:00</span></div><canvas width="133" height="34" aria-hidden="true"></canvas></div>
-        <div class="kp-lcd"><div class="kp-title"><span></span></div><div class="kp-meta"><span><b>320</b> kbps</span><span><b>44</b> kHz</span><span><b>STEREO</b></span></div></div>
-      </div>
-      <div class="kp-seek" title="Posición"><i></i></div>
-      <div class="kp-btns">
-        <button data-act="prev" aria-label="Anterior">⏮</button><button class="play" data-act="play" aria-label="Reproducir">▶</button><button data-act="pause" aria-label="Pausa">⏸</button><button data-act="stop" aria-label="Parar">⏹</button><button data-act="next" aria-label="Siguiente">⏭</button>
-      </div>
+    <div class="kp" role="group" aria-label="Reproductor Kinamp" data-src="../intro.mp3" data-sheet="../player.webp" data-row="1" data-len="66">
+      <canvas width="825" height="348" aria-hidden="true"></canvas>
+      <button class="prev" data-act="prev" aria-label="Anterior"></button><button class="play" data-act="play" aria-label="Reproducir"></button><button class="pause" data-act="pause" aria-label="Pausa"></button><button class="stop" data-act="stop" aria-label="Parar"></button><button class="next" data-act="next" aria-label="Siguiente"></button>
+      <a class="eject" href="#download" aria-label="Descargar Kinamp"></a>
+      <input class="vol" type="range" min="0" max="100" value="70" aria-label="Volumen"><input class="pos" type="range" min="0" max="1000" value="0" aria-label="Posición" disabled>
     </div>
     <div class="reveal" aria-live="polite"><p class="rv-h">5 cosas que ningún otro reproductor te da juntas</p><div class="rv-grid">
       <div class="rv" style="--i:0"><b>Nativo</b><span>Motor en Rust, sin navegador dentro: ~53 MB, &lt;4 % de CPU</span></div>
@@ -66,7 +61,7 @@
       <div class="rv" style="--i:4"><b>0 bytes</b><span>de telemetría. Lo que se conecta viene apagado</span></div>
     </div></div>
   </div>
-  <div class="shot-hero"><img src="../img/es/hero.png" alt="Kinamp: ventana principal, ecualizador, lista de reproducción y visualización AVS" width="1670" height="928" fetchpriority="high"></div>
+  <div class="shot-hero"><img src="../img/es/hero.png" alt="Kinamp: ventana principal, ecualizador, lista de reproducción y visualización AVS" width="1930" height="928" fetchpriority="high"></div>
 </div>
 
 <div class="stats">
@@ -92,25 +87,33 @@
   <h2>Todo lo que quiere quien ama la música. <em>Nada que sobre.</em></h2>
   <p class="sub">Cada formato, salida, efecto y servicio es un plugin. Si lo apagas, ni siquiera se carga.</p>
 
+  <h3>Novedades de la 1.1</h3>
+  <div class="grid">
+    <div class="card"><div class="ico">▤</div><h3>Una biblioteca de música rápida y privada</h3><p>Elige tus carpetas y recorre tu música por álbum, artista, género o canción, con sus portadas. Lee los ficheros sin cambiarlos, sin conexión, y recuerda los discos desenchufados.</p></div>
+    <div class="card"><div class="ico">✔</div><h3>Etiquetador automático de discos MP3 y FLAC</h3><p>Encuentra el álbum en MusicBrainz, Apple Music, Spotify y SoundCloud, comprueba títulos y duraciones y rellena todas las canciones y la portada. Si duda, te pregunta antes. Y se puede deshacer. <a href="manual/biblioteca-de-musica-y-etiquetar-albumes/#etiquetar-álbumes-enteros">Cómo funciona →</a></p></div>
+    <div class="card"><div class="ico">⌕</div><h3>Buscar en todo</h3><p>Una sola casilla para tu música, Spotify, SoundCloud y 62 094 emisoras de radio.</p></div>
+    <div class="card"><div class="ico">◉</div><h3>Un sintonizador de FM clásico</h3><p>Dial iluminado, mando giratorio y seis memorias para tu dongle RTL-SDR, con estéreo y RDS.</p></div>
+  </div>
+
   <h3>Sonido</h3>
   <div class="grid">
-    <div class="card"><div class="ico">〰</div><h3>Ecualizador de precisión</h3><p>EQ clásico de 10 bandas sobre un FIR de fase lineal o mínima, y un editor paramétrico redimensionable con espectro en vivo y línea de picos.</p></div>
-    <div class="card"><div class="ico">◎</div><h3>Bit-perfect y sin pausas</h3><p>Ruta bit a bit exacta con el EQ apagado, salidas exclusivas, reproducción sin pausas, fundido cruzado y ReplayGain 2.0.</p></div>
-    <div class="card"><div class="ico">✦</div><h3>Efectos y grabación</h3><p>Crossfeed, compresor, reverb y más tras un limitador de seguridad. Graba a FLAC o WAV con etiquetas y portada.</p></div>
+    <div class="card"><div class="ico">〰</div><h3>Ecualizador de precisión</h3><p>EQ clásico de 10 bandas sobre un FIR de fase lineal o mínima, editor paramétrico con espectro en vivo y corrección de auriculares para miles de modelos con AutoEq.</p></div>
+    <div class="card"><div class="ico">◎</div><h3>Bit-perfect y sin pausas</h3><p>Ruta bit a bit exacta con el EQ apagado, salidas exclusivas, reproducción sin pausas, fundido cruzado y volumen igualado (ReplayGain 2.0, o continuo para la radio).</p></div>
+    <div class="card"><div class="ico">✦</div><h3>Efectos y grabación</h3><p>Reverb de placa, sonido de casete, vinilo y cinta, crossfeed y más. Graba a FLAC o WAV con etiquetas y portada.</p></div>
   </div>
 
   <h3>Aspecto</h3>
   <div class="grid">
     <div class="card"><div class="ico">▦</div><h3>Skins clásicos de Winamp</h3><p>Carga skins <code>.wsz</code> de Winamp 2 con ventanas acoplables y las teclas Z X C V B. Miles más en el <a href="https://skins.webamp.org/">Winamp Skin Museum</a>. Su skin vectorial propio se ve nítido a cualquier zoom.</p></div>
     <div class="card"><div class="ico">◈</div><h3>Visualizaciones en GPU</h3><p>28 efectos AVS al ritmo de la música, diez al estilo MilkDrop, dibujados con Vulkan en un proceso aparte: si el driver falla, la música sigue.</p></div>
-    <div class="card"><div class="ico">♪</div><h3>Letras sincronizadas e Info</h3><p>Letras línea a línea sobre la visualización, desde ficheros <code>.lrc</code> o etiquetas. Una ventana Info acoplable con portada, título y artista.</p></div>
+    <div class="card"><div class="ico">♪</div><h3>Letras sincronizadas e Info</h3><p>Letras línea a línea sobre la visualización, desde ficheros <code>.lrc</code> o etiquetas. Una ventana Info con la portada, los datos y enlaces a la canción en Spotify, YouTube Music, Apple Music y más.</p></div>
   </div>
 
   <h3>Escucha de todo</h3>
   <div class="grid">
     <div class="card"><div class="ico">📻</div><h3>RadioCast</h3><p>Catálogo incluido de 62 094 emisoras de 234 países, con búsqueda sin conexión y favoritos en carpetas. Icecast, SHOUTcast y HLS.</p></div>
     <div class="card"><div class="ico">♫</div><h3>Spotify, FM, CD y más</h3><p>Tus listas de Spotify con Premium (cliente no oficial), radio FM con un dongle RTL-SDR, CD de audio, MIDI y módulos tracker.</p></div>
-    <div class="card"><div class="ico">⌕</div><h3>Etiquetas que se rellenan solas</h3><p>Edita muchas pistas a la vez, incluso la que suena, y trae título, álbum y portada de MusicBrainz con un clic.</p></div>
+    <div class="card"><div class="ico">⌕</div><h3>Etiquetas que se rellenan solas</h3><p>Edita muchas pistas a la vez, incluso la que suena, y complétalas con MusicBrainz, Spotify, Apple Music y SoundCloud. También en la radio: mira la portada y el disco de la canción que suena.</p></div>
     <div class="card"><div class="ico">⇪</div><h3>Scrobbling e identificación</h3><p>Plugins separados de Last.fm y ListenBrainz con tu propia cuenta, y AudD para saber qué suena en la radio.</p></div>
   </div>
 </section>
@@ -121,7 +124,7 @@
   <p class="sub">Lo que mucha gente busca en un reproductor nuevo, y qué ofrece Kinamp en cada caso.</p>
   <div class="grid">
     <div class="card" id="winamp-en-espanol"><h3>¿Buscas un Winamp en español?</h3><p>Kinamp no es Winamp, sino una alternativa libre inspirada en él, hecha en España y con la interfaz y el <a href="manual/">manual</a> en español (también en catalán, gallego y euskera). Carga los skins clásicos <code>.wsz</code> de Winamp 2 y conserva sus ventanas acoplables y sus teclas.</p></div>
-    <div class="card" id="reproductor-spotify-libre"><h3>Un reproductor de Spotify libre</h3><p>Abre tus listas y enlaces de Spotify en un programa de código abierto, con el ecualizador y los efectos de Kinamp. Necesitas una cuenta Premium: usa librespot, un cliente no oficial que Spotify no respalda. No incluye búsqueda en el catálogo ni Spotify Connect. <a href="manual/spotify/">Cómo usarlo →</a></p></div>
+    <div class="card" id="reproductor-spotify-libre"><h3>Un reproductor de Spotify libre</h3><p>Abre tus listas y enlaces de Spotify en un programa de código abierto, con el ecualizador y los efectos de Kinamp. Necesitas una cuenta Premium: usa librespot, un cliente no oficial que Spotify no respalda. No incluye Spotify Connect. <a href="manual/spotify/">Cómo usarlo →</a></p></div>
     <div class="card" id="reproductor-musica-linux"><h3>Reproductor de música para Linux</h3><p>Programa nativo para Linux x64, probado en Ubuntu 24.04: descomprimir y ejecutar. Suena por PipeWire o ALSA, con salida ALSA directa bit-perfect, y responde a las teclas multimedia del escritorio (MPRIS). Abre MP3, FLAC, Ogg, Opus, M4A y WAV. <a href="manual/instalar-linux-windows/#linux">Instalarlo en Linux →</a></p></div>
     <div class="card" id="reproductor-libre-con-privacidad"><h3>Un reproductor libre con privacidad</h3><p>No recopila datos: ni telemetría, ni cookies, ni cuentas propias. De fábrica no hace ninguna petición que no le hayas pedido, y el código está publicado para que cualquiera lo compruebe. <a href="manual/privacidad/">Todas las conexiones, una a una →</a></p></div>
     <div class="card" id="reproductor-mp3-ogg-wma-flac-wav"><h3>Reproductor de MP3, OGG, WMA, FLAC y WAV</h3><p>También Opus, M4A (AAC y ALAC), MIDI y módulos, sin instalar códecs. WMA funciona solo en Windows. También los convierte a FLAC o WAV, con sus etiquetas. <a href="manual/formatos-mp3-flac-ogg-wma-wav/">Tabla de formatos →</a></p></div>
@@ -129,15 +132,46 @@
   </div>
 </section>
 
+<section id="services" class="services">
+  <span class="kicker">Servicios</span>
+  <h2>Tus servicios de música, <em>en un solo reproductor</em></h2>
+  <p class="sub">Escucha, busca, completa y enlaza. Todos son opcionales y nada se conecta hasta que lo pides.</p>
+  <ul class="svc">
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#1ed760"/><g fill="none" stroke="#10151c" stroke-linecap="round"><path stroke-width="10" d="M22 37q28-10 56 4"/><path stroke-width="8.5" d="M26 52q24-8 47 4"/><path stroke-width="7.5" d="M30 66q20-6 38 3"/></g></svg><span><b>Spotify</b>Escucha tus listas y busca en su catálogo (Premium)</span></li>
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#ff5500"/><g fill="#fff"><path d="M46 36a15 15 0 0 1 24 10 10 10 0 1 1 2 20H46z"/><rect x="36" y="43" width="5" height="23" rx="2"/><rect x="28" y="48" width="5" height="18" rx="2"/><rect x="20" y="55" width="5" height="11" rx="2"/></g></svg><span><b>SoundCloud</b>Datos de canciones, búsqueda y tus listas</span></li>
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#fa2d48"/><g fill="#fff"><ellipse cx="36" cy="69" rx="9" ry="7"/><ellipse cx="60" cy="64" rx="9" ry="7"/><path d="M41.500 31l27-5v38h-5V36l-17 3.200V69h-5z"/></g></svg><span><b>Apple Music</b>Datos y portadas de discos, sin cuenta</span></li>
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#ba478f"/><text x="50" y="62" font-size="34" fill="#fff" font-family="Segoe UI,system-ui,sans-serif" font-weight="700" text-anchor="middle">MB</text></svg><span><b>MusicBrainz</b>Etiquetas, créditos y portadas</span></li>
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#ff0033"/><circle cx="50" cy="50" r="30" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="5.500"/><path fill="#fff" d="M42 37l22 13-22 13z"/></svg><span><b>YouTube Music</b>Abre la canción que suena</span></li>
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#25d1da"/><text x="50" y="67" font-size="54" fill="#10151c" font-family="Segoe UI,system-ui,sans-serif" font-weight="700" text-anchor="middle">a</text></svg><span><b>Amazon Music</b>Abre la canción que suena</span></li>
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#ff0033"/><path fill="#fff" d="M37 28l37 22-37 22z"/></svg><span><b>YouTube</b>Mira su vídeo</span></li>
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#d51007"/><text x="50" y="63" font-size="38" fill="#fff" font-family="Segoe UI,system-ui,sans-serif" font-weight="700" text-anchor="middle">fm</text></svg><span><b>Last.fm</b>Scrobbling</span></li>
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#eb743b"/><text x="50" y="62" font-size="36" fill="#fff" font-family="Segoe UI,system-ui,sans-serif" font-weight="700" text-anchor="middle">LB</text></svg><span><b>ListenBrainz</b>Scrobbling de código abierto</span></li>
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#4a5bd4"/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="7"><path d="M26 36h34M26 50h48M26 64h26"/></g></svg><span><b>LRCLIB</b>Letras sincronizadas</span></li>
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#2f7d6b"/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="6"><circle cx="50" cy="50" r="6" fill="#fff"/><path d="M35 35a21 21 0 0 0 0 30M65 35a21 21 0 0 1 0 30M25 25a35 35 0 0 0 0 50M75 25a35 35 0 0 1 0 50"/></g></svg><span><b>Radio Browser</b>62 094 emisoras incluidas</span></li>
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#8e1b36"/><text x="50" y="66" font-size="48" fill="#fff" font-family="Segoe UI,system-ui,sans-serif" font-weight="700" text-anchor="middle">?</text></svg><span><b>AudD</b>Identifica la canción de la radio</span></li>
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#b98a2a"/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="7"><path d="M26 62V50a24 24 0 0 1 48 0v12"/><path stroke-width="12" d="M27 60v10M73 60v10"/></g></svg><span><b>AutoEq</b>Corrección de auriculares</span></li>
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#5b6f95"/><g fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><rect x="26" y="28" width="48" height="44" rx="5"/><path d="M28 66l14-15 11 10 8-7 12 12"/></g><circle cx="60" cy="42" r="5" fill="#fff"/></svg><span><b>Cover Art Archive</b>Portadas de discos</span></li>
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#4c8a8f"/><circle cx="50" cy="50" r="27" fill="none" stroke="#fff" stroke-width="7"/><circle cx="50" cy="50" r="8" fill="#fff"/></svg><span><b>gnudb</b>Títulos de los CD de audio</span></li>
+    <li><svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#3b1020"/><g fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><rect x="24" y="30" width="52" height="40" rx="5"/><path d="M24 43h52M34 57h12M56 57h10"/></g></svg><span><b>Winamp Skin Museum</b>Miles de skins clásicos</span></li>
+  </ul>
+  <p class="fine">La búsqueda y las listas de SoundCloud necesitan tu propia clave, y sus temas suenan en su web; AudD y Last.fm también piden clave propia. Los iconos son dibujos propios de Kinamp. Los nombres son marcas de sus dueños, que no respaldan Kinamp ni tienen relación con él.</p>
+  <div class="shots two">
+    <figure><img src="../img/info-card.png" alt="Reproductor y ventana Info: portada, álbum, fecha, género y enlaces de la canción que suena en la radio" loading="lazy"><figcaption>Ventana Info: una canción de la radio, con su portada y sus datos de Apple Music</figcaption></figure>
+    <figure><img src="../img/es/library.png" alt="Biblioteca de música: portadas de los álbumes y el álbum elegido" loading="lazy"><figcaption>RadioCast / Biblioteca: tu música, tus servicios y la radio en una ventana</figcaption></figure>
+  </div>
+</section>
+
 <section id="screenshots">
   <span class="kicker">Capturas</span>
   <h2>Míralo en acción</h2>
   <div class="shots">
+    <figure><img src="../img/radio.png" alt="RadioCast: catálogo de emisoras incluido con la canción que suena" loading="lazy"><figcaption>RadioCast: 62 094 emisoras, con la canción que suena</figcaption></figure>
+    <figure><img src="../img/es/tag-album.png" alt="Etiquetar un álbum: qué pone cada fichero y cómo queda" loading="lazy"><figcaption>Etiquetar un disco entero: ves cada cambio antes de guardar</figcaption></figure>
+    <figure><img src="../img/es/tuner.png" alt="Sintonizador de FM clásico con dial, mando y memorias" loading="lazy"><figcaption>Sintonizador de FM para dongles RTL-SDR</figcaption></figure>
+    <figure><img src="../img/player-seabed.png" alt="Ventana principal, ecualizador y la visualización Fondo marino" loading="lazy"><figcaption>Ventana principal, ecualizador y la visualización Fondo marino</figcaption></figure>
     <figure><img src="../img/avs-effects.jpg" alt="Visualización AVS: Carretera, Nebulosa, Canica de cristal y Fondo marino" loading="lazy"><figcaption>Visualización AVS: Carretera, Nebulosa, Canica de cristal y Fondo marino</figcaption></figure>
     <figure><img src="../img/es/eq-editor.png" alt="Editor paramétrico del ecualizador" loading="lazy"><figcaption>Editor paramétrico del ecualizador con espectro en vivo</figcaption></figure>
-    <figure><img src="../img/es/radio.png" alt="RadioCast: búsqueda en el catálogo incluido" loading="lazy"><figcaption>RadioCast: 62 094 emisoras, búsqueda sin conexión</figcaption></figure>
-    <figure><img src="../img/es/tags.png" alt="Editor de etiquetas con búsqueda en MusicBrainz" loading="lazy"><figcaption>Editor de etiquetas: varias pistas a la vez, búsqueda en MusicBrainz</figcaption></figure>
-    <figure><img src="../img/es/info.png" alt="Ventana Info: portada, título y artista" loading="lazy"><figcaption>Ventana Info: portada, título y artista</figcaption></figure>
+    <figure><img src="../img/es/tags.png" alt="Editor de etiquetas con búsqueda en Apple Music, MusicBrainz, SoundCloud y Spotify" loading="lazy"><figcaption>Editor de etiquetas: varias pistas a la vez, con datos de todos los servicios</figcaption></figure>
     <figure><img src="../img/avs-road.jpg" alt="Visualización Carretera con el colgante del toro al atardecer" loading="lazy"><figcaption>Carretera: amanecer, día, atardecer y noche según la hora del sistema</figcaption></figure>
     <figure><img src="../img/es/preferences.png" alt="Preferencias: la lista de plugins misceláneos" loading="lazy"><figcaption>Preferencias: cualquier plugin se puede desactivar</figcaption></figure>
     <figure><img src="../img/skin-ember.png" alt="Un skin clásico .wsz (Ember, incluido, CC0)" loading="lazy"><figcaption>Un skin clásico .wsz (Ember, incluido, CC0)</figcaption></figure>
@@ -172,15 +206,25 @@
       <tr><td>Ecualizador</td><td>paramétrico FIR, fase lineal o mínima</td><td>—</td><td>—</td><td>—</td><td>20 bandas</td><td>10 bandas</td></tr>
       <tr><td>Radio por Internet</td><td>catálogo incluido de 62 094 emisoras, búsqueda sin conexión</td><td>—</td><td>flujos de red (HTTP, MMS…)</td><td>flujos de Internet</td><td>sí, y captura a fichero</td><td>Radio Browser, búsqueda en línea</td></tr>
       <tr><td>Letras</td><td>sincronizadas (.lrc, etiquetas, LRCLIB)</td><td>—</td><td>—</td><td>sí (plugin)</td><td>—</td><td>sincronizadas (.lrc, LRCLIB)</td></tr>
+      <tr><td>Biblioteca de música</td><td>por canción, álbum, artista, género o carpeta, sin conexión</td><td>—</td><td>—</td><td>sí</td><td>sí</td><td>por canción, álbum, artista o carpeta</td></tr>
+      <tr><td>Edición de etiquetas</td><td>sí, con búsqueda en línea; álbumes enteros de una vez, con deshacer</td><td>sí</td><td>—</td><td>—</td><td>sí, a partir del nombre del fichero</td><td>—</td></tr>
+      <tr><td>Datos de la canción desde servicios en línea</td><td>Apple Music, MusicBrainz, Spotify y SoundCloud, también con lo que suena en la radio</td><td>—</td><td>—</td><td>—</td><td>—</td><td>ficha del artista (MusicBrainz, Wikipedia)</td></tr>
+      <tr><td>Una sola búsqueda en biblioteca, servicios y radio</td><td>sí</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td>Efectos de sonido</td><td>reverb de placa y de salas, casete, vinilo, cinta, crossfeed, compresor…</td><td>sí</td><td>filtros de audio</td><td>sí</td><td>reverb, flanger, chorus, eco, tono…</td><td>—</td></tr>
+      <tr><td>Corrección de auriculares (AutoEq)</td><td>sí</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td>Grabar y convertir</td><td>graba lo que suena; convierte a FLAC o WAV</td><td>extrae CD y convierte</td><td>—</td><td>—</td><td>captura la radio, extrae CD y convierte</td><td>descarga en M4A o MP3</td></tr>
+      <tr><td>CD de audio, MIDI y módulos</td><td>sí</td><td>CD de audio</td><td>sí</td><td>CD de audio</td><td>sí</td><td>—</td></tr>
+      <tr><td>Idiomas de la interfaz</td><td>14</td><td>—</td><td>sí</td><td>sí</td><td>varios</td><td>5</td></tr>
       <tr><td>Scrobbling</td><td>Last.fm, ListenBrainz</td><td>—</td><td>—</td><td>—</td><td>Last.fm, Libre.fm, ListenBrainz</td><td>Last.fm</td></tr>
       <tr><td>Plugins</td><td>sí; los desactivados no se cargan</td><td>sí (componentes)</td><td>sí (extensiones)</td><td>sí</td><td>sí</td><td>—</td></tr>
       <tr><td>Visualización</td><td>28 efectos en GPU (Vulkan), en proceso aparte</td><td>—</td><td>—</td><td>—</td><td>—</td><td>MilkDrop (Butterchurn) y 17 estilos</td></tr>
       <tr><td>Spotify</td><td>sí, cuenta Premium (cliente no oficial)</td><td>—</td><td>—</td><td>—</td><td>—</td><td>sí, Premium o gratuita</td></tr>
+      <tr><td>Otros servicios de música en línea</td><td>SoundCloud: búsqueda y tus listas con tu propia clave; suena en su web</td><td>—</td><td>—</td><td>—</td><td>—</td><td>YouTube Music, SoundCloud, Pandora, Plex, Navidrome</td></tr>
       <tr><td>Radio FM con RTL-SDR</td><td>sí</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
       <tr><td>Telemetría y actualizaciones</td><td>sin telemetría ni actualizaciones automáticas</td><td>sin telemetría</td><td>—</td><td>—</td><td>—</td><td>sin servidor propio; busca actualizaciones dos veces al día y pregunta antes de instalar</td></tr>
     </tbody>
   </table></div>
-  <p class="fine">Según la web o el README oficial de cada proyecto, consultados el 14-12-2026. «—» significa que no lo menciona.</p>
+  <p class="fine">Según la web o el README oficial de cada proyecto, consultados el 16-12-2026. «—» significa que no lo menciona.</p>
 </section>
 
 <section id="download">
@@ -190,8 +234,8 @@
   <div class="dl">
     <a class="os" href="https://github.com/k0n1m4k1/Kinamp/releases/latest"><div class="ico">⊞</div><h3>Windows 10/11</h3><code>Kinamp-{{VERSION}}-win-x64.zip</code></a>
     <a class="os" href="https://github.com/k0n1m4k1/Kinamp/releases/latest"><div class="ico">🐧</div><h3>Linux x64</h3><code>Kinamp-{{VERSION}}-linux-x64.zip</code></a>
-    <a class="os" href="https://github.com/k0n1m4k1/Kinamp/releases/latest"><div class="ico"></div><h3>macOS Apple Silicon <span class="tag">beta</span></h3><code>Kinamp-{{VERSION}}-macos-arm64.zip</code></a>
-    <a class="os" href="https://github.com/k0n1m4k1/Kinamp/releases/latest"><div class="ico"></div><h3>macOS Intel <span class="tag">beta</span></h3><code>Kinamp-{{VERSION}}-macos-x64.zip</code></a>
+    <a class="os" href="https://github.com/k0n1m4k1/Kinamp/releases/latest"><div class="ico">⌘</div><h3>macOS Apple Silicon <span class="tag">beta</span></h3><code>Kinamp-{{VERSION}}-macos-arm64.zip</code></a>
+    <a class="os" href="https://github.com/k0n1m4k1/Kinamp/releases/latest"><div class="ico">⌘</div><h3>macOS Intel <span class="tag">beta</span></h3><code>Kinamp-{{VERSION}}-macos-x64.zip</code></a>
   </div>
   <p class="fine">¿Prefieres compilarlo tú? Mira el <a href="https://github.com/k0n1m4k1/Kinamp/blob/HEAD/README.es.md#compilar">README</a>.</p>
 </section>
@@ -211,10 +255,7 @@
   <a class="btn main" href="https://github.com/k0n1m4k1/Kinamp/releases/latest">Descargar Kinamp</a>
 </div>
 
-<footer>
-  <p>Kinamp es software libre bajo la GNU AGPL, versión 3 o posterior. Hecho en España por <a href="https://github.com/k0n1m4k1">@k0n1m4k1</a>.</p>
-  <p>Kinamp es un homenaje a Winamp y no está afiliado a Winamp, Nullsoft, Spotify, Last.fm ni a ninguna de las marcas citadas. Código, skins, datos y marcas de terceros: <a href="https://github.com/k0n1m4k1/Kinamp/blob/HEAD/NOTICE.md">avisos</a>.</p>
-</footer>
+{{FOOTER}}
 <script src="../player.js" defer></script>
 </body>
 </html>

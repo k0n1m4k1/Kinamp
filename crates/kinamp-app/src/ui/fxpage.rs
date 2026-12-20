@@ -23,18 +23,24 @@ impl App {
         p.modules().into_iter().find(|m| m.id == mid).map(|m| (p.name().to_string(), m))
     }
 
+    /// Primer módulo de la lista: el del volumen continuo va delante y se maneja en Volumen.
+    pub(super) fn fx_base(&self) -> usize {
+        self.st.cfg.dsp.first().is_some_and(|d| d.key == kinamp_engine::LEVEL_KEY) as usize
+    }
+
     pub(super) fn draw_fx_page(&mut self, cv: &mut Canvas, x0: i32, mut y: i32, cw: i32, z: f32) {
         let p = pal();
-        if self.st.cfg.dsp.is_empty() {
+        let base = self.fx_base();
+        if self.st.cfg.dsp.len() <= base {
             self.wrap(cv, tr("No hay plugins de efectos (dsp_*) instalados en la carpeta de plugins."), x0, y, cw, z, p.dim);
             return;
         }
         self.label_sz(cv, tr("Orden de proceso (de arriba abajo, después del EQ). Todo apagado = salida sin tocar."), x0, y, 18, z, p.dim, 12.0);
         y += 22;
         let n = self.st.cfg.dsp.len();
-        let sel = self.prefs.fx_sel.min(n - 1);
+        let sel = self.prefs.fx_sel.clamp(base, n - 1);
         self.prefs.fx_sel = sel;
-        let list = Rect::new(x0, y, cw, ROW * n.min(LIST_MAX) as i32 + 4);
+        let list = Rect::new(x0, y, cw, ROW * (n - base).min(LIST_MAX) as i32 + 4);
         cv.round_rect(list.scale(z), 4.0 * z, p.panel, p.panel);
         let rows: Vec<(String, bool, bool)> = self
             .st
@@ -42,12 +48,12 @@ impl App {
             .dsp
             .iter()
             .map(|d| {
-                let name = self.fx_info(&d.key).map(|(pn, m)| format!("{} · {}", tr(m.name), tr(&pn))).unwrap_or_else(|| trf!("{} (no instalado)", d.key));
+                let name = self.fx_info(&d.key).map(|(_, m)| tr(m.name).to_string()).unwrap_or_else(|| trf!("{} (no instalado)", d.key));
                 (name, d.enabled, self.fx_info(&d.key).is_some())
             })
             .collect();
-        for (i, (name, on, ok)) in rows.iter().enumerate().take(LIST_MAX) {
-            let ry = y + 2 + i as i32 * ROW;
+        for (i, (name, on, ok)) in rows.iter().enumerate().skip(base).take(LIST_MAX) {
+            let ry = y + 2 + (i - base) as i32 * ROW;
             let r = Rect::new(x0 + 2, ry, cw - 4, ROW);
             if i == sel {
                 cv.round_rect(r.scale(z), 3.0 * z, p.sel, p.sel);
@@ -57,10 +63,10 @@ impl App {
             let t = self.ellipsize_right(name, (cw - 180) as f32, z);
             self.label_sz(cv, &t, x0 + 32, ry, ROW, z, if *ok { p.fg } else { p.dim }, 12.5);
             self.push_hit(Kind::Prefs, Rect::new(x0 + 30, ry, cw - 170, ROW), Hit::FxSel(i));
-            self.button(cv, Kind::Prefs, Rect::new(x0 + cw - 132, ry + 2, 62, ROW - 4), tr("Subir"), z, i > 0, Hit::FxUp(i));
+            self.button(cv, Kind::Prefs, Rect::new(x0 + cw - 132, ry + 2, 62, ROW - 4), tr("Subir"), z, i > base, Hit::FxUp(i));
             self.button(cv, Kind::Prefs, Rect::new(x0 + cw - 66, ry + 2, 62, ROW - 4), tr("Bajar"), z, i + 1 < n, Hit::FxDown(i));
         }
-        y += list.h + 10;
+        y += list.h + 8;
         // Parámetros del seleccionado.
         let Some(d) = self.st.cfg.dsp.get(sel).cloned() else { return };
         let Some((_, m)) = self.fx_info(&d.key) else { return };
@@ -75,9 +81,16 @@ impl App {
             y += 15 * lines.len().min(2) as i32 + 6;
         }
         let colw = (cw - 12) / 2;
+        // Dos columnas; los desplegables ocupan la fila entera (sus textos son más largos).
+        let mut cell = 0;
         for (j, s) in m.settings.iter().enumerate() {
-            let cx = x0 + (j % 2) as i32 * (colw + 12);
-            let cy = y + (j / 2) as i32 * 30;
+            let wide = matches!(s.kind, SettingKind::Choice(_));
+            if wide {
+                cell += cell % 2;
+            }
+            let cx = x0 + cell % 2 * (colw + 12);
+            let cy = y + cell / 2 * 30;
+            cell += if wide { 2 } else { 1 };
             let v = d.params.get(s.key).cloned().unwrap_or_else(|| s.default.clone());
             let lw = 104;
             let lt = self.ellipsize_right(tr(s.label), (lw - 4) as f32, z);
@@ -92,7 +105,11 @@ impl App {
                 SettingKind::Float { unit, .. } | SettingKind::Int { unit, .. } => {
                     self.stepper(cv, Kind::Prefs, cx + lw, cy, colw - lw, &format!("{v} {}", tr(unit)), z, Hit::FxPrev(j), Hit::FxNext(j))
                 }
-                SettingKind::Choice(_) => self.stepper(cv, Kind::Prefs, cx + lw, cy, colw - lw, tr(&v), z, Hit::FxPrev(j), Hit::FxNext(j)),
+                SettingKind::Choice(o) => {
+                    let cur = o.iter().position(|x| *x == v).unwrap_or(0);
+                    let t = o.iter().map(|x| tr(x).to_string()).collect();
+                    self.select(cv, Kind::Prefs, cx + lw, cy, 250, t, cur, z, |d| Hit::FxStep(j, d));
+                }
                 SettingKind::File { .. } | SettingKind::Dir => self.label_sz(cv, &v, cx + lw, cy, 26, z, p.dim, 11.5),
                 SettingKind::Info => self.label_sz(cv, tr(&s.default), cx + lw, cy, 26, z, p.dim, 11.5),
                 SettingKind::Action { .. } => {}
@@ -104,7 +121,7 @@ impl App {
                 }
             }
         }
-        y += m.settings.len().div_ceil(2) as i32 * 30 + 4;
+        y += (cell + 1) / 2 * 30 + 4;
         if let Some(j) = self.prefs.fx_help
             && let Some(s) = m.settings.get(j)
         {
@@ -118,6 +135,15 @@ impl App {
     pub(super) fn fx_hit(&mut self, h: &Hit) {
         let n = self.st.cfg.dsp.len();
         match *h {
+            Hit::FxLimiter => {
+                self.st.cfg.fx_limiter = !self.st.cfg.fx_limiter;
+                self.st.fx_apply();
+            }
+            Hit::FxCeil(d) => {
+                let v = self.st.cfg.fx_ceiling + 0.1 * d as f64;
+                self.st.cfg.fx_ceiling = (v.clamp(-6.0, 0.0) * 10.0).round() / 10.0;
+                self.st.fx_apply();
+            }
             Hit::FxSel(i) => {
                 self.prefs.fx_sel = i;
                 self.prefs.fx_help = None;
@@ -130,7 +156,7 @@ impl App {
                 crate::dlog!("INFO", "efecto {key}: {}", if on { "activado" } else { "desactivado" });
                 self.st.dsp_apply();
             }
-            Hit::FxUp(i) if i > 0 && i < n => {
+            Hit::FxUp(i) if i > self.fx_base() && i < n => {
                 self.st.cfg.dsp.swap(i, i - 1);
                 self.prefs.fx_sel = i - 1;
                 self.st.dsp_apply();
@@ -141,13 +167,17 @@ impl App {
                 self.st.dsp_apply();
             }
             Hit::FxHelp(j) => self.prefs.fx_help = Some(j),
-            Hit::FxPrev(j) | Hit::FxNext(j) => {
+            Hit::FxPrev(j) | Hit::FxNext(j) | Hit::FxStep(j, _) => {
                 let i = self.prefs.fx_sel;
                 let Some(d) = self.st.cfg.dsp.get(i).cloned() else { return };
                 let Some((_, m)) = self.fx_info(&d.key) else { return };
                 let Some(s) = m.settings.get(j) else { return };
                 let cur = d.params.get(s.key).cloned().unwrap_or_else(|| s.default.clone());
-                let dir = if matches!(h, Hit::FxNext(_)) { 1 } else { -1 };
+                let dir = match h {
+                    Hit::FxStep(_, d) => *d,
+                    Hit::FxNext(_) => 1,
+                    _ => -1,
+                };
                 if let Some(v) = step_setting(s, &cur, dir) {
                     self.prefs.fx_help = Some(j);
                     self.st.dsp_param(i, s.key, v);

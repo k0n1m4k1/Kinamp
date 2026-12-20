@@ -29,7 +29,7 @@ impl OutputPlugin for AlsaOutput {
         "out_alsa"
     }
     fn name(&self) -> &'static str {
-        "ALSA hw directo (bit-perfect)"
+        "Dispositivo de sonido, acceso directo"
     }
     fn description(&self) -> &'static str {
         "Escribe en la tarjeta (hw:) sin dmix/plug ni remuestreo de ALSA, a la frecuencia de \

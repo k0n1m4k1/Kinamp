@@ -3,8 +3,8 @@
 **English** · [Castellano](manual.es.md)
 
 Kinamp is an audio player written in Rust, with the look and the skins of classic Winamp, a
-precision parametric equalizer, GPU visualizations, Internet radio and a plugin system. This
-manual covers version 1.0 for Windows and Linux; the macOS build is experimental. Kinamp is
+precision parametric equalizer, GPU visualizations, a music library, Internet radio and a plugin system. This
+manual covers version 1.1 for Windows and Linux; the macOS build is experimental. Kinamp is
 native, with its own audio engine, and it collects no data: see
 [Privacy and connections](#privacy-and-connections).
 
@@ -89,6 +89,9 @@ Any recordings you made stay where you saved them (by default, `Music/Kinamp`).
 
 ## First run
 
+- **Windows.** The first time they all open, snapped and aligned: main, equalizer and playlist;
+  visualization and Info; and RadioCast, if it fits on the screen. From then on Kinamp remembers
+  which ones you left open, where, and at what size.
 - **Intro.** The first time (while `config.toml` does not exist yet), if you open no file,
   `intro.mp3` plays, like the Winamp demo. It never plays again.
 - **Language.** Chosen from the system language (including the region: `pt-BR`, `zh-CN`…) among the
@@ -111,15 +114,17 @@ Kinamp has three main windows that dock to each other as in classic Winamp:
 | Equalizer | 10 sliders, the real filter curve, ON, AUTO and PRESETS | <kbd>Alt</kbd>+<kbd>G</kbd> |
 | Playlist | the tracks and their length | <kbd>Alt</kbd>+<kbd>E</kbd> |
 
-There are also: Radio (<kbd>Alt</kbd>+<kbd>R</kbd>), AVS visualization
+There are also: RadioCast / Library (<kbd>Alt</kbd>+<kbd>R</kbd>), AVS visualization
 (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>), Preferences (<kbd>Ctrl</kbd>+<kbd>P</kbd>), the
 parametric equalizer editor, the tag editor (<kbd>Alt</kbd>+<kbd>3</kbd>) and "About".
 
 - **Moving and docking.** Dragging the main window moves the whole docked group. Windows snap
-  together when brought close.
+  together when brought close, and also while resizing: they adjust to the edges and sizes of the
+  others.
 - **Compact mode.** Double-click the title bar of the main window, the equalizer or the playlist
   to collapse it to a single bar.
-- **Size.** The playlist, the radio and the visualization resize from the bottom-right corner.
+- **Size.** The playlist, RadioCast, the visualization and Info resize from the bottom-right corner, marked
+  with three lines.
   The overall zoom (1× to 4×, or automatic) is in Preferences → Skins.
 - **Main menu.** The ☰ button, the "O" button or a right-click on the main window.
 - **Small screens.** Menus and pop-up windows open inside the monitor's work area (without the
@@ -131,15 +136,22 @@ parametric equalizer editor, the tag editor (<kbd>Alt</kbd>+<kbd>3</kbd>) and "A
   Clicking the spectrum cycles spectrum, oscilloscope and off. The O-A-I-D-V side buttons open
   the menu, toggle "always on top", show or hide the "Info" window, and change the zoom and the
   visualizer mode.
-- **"Info" window.** The "I" button or "Info: now playing" in the main menu. It shows the cover
+- **"Info" window.** <kbd>Alt</kbd>+<kbd>I</kbd>, a double-click on the title in the display, the "I" button or
+  "Info: now playing" in the main menu. It shows the cover
   (the embedded one or, if there is none, `cover.jpg`/`folder.jpg` from the folder), title, artist
   and album of what is playing; on the radio, the title on air. It docks like the playlist, grows
   from the bottom-right corner and remembers its position and size. Enlarged, it becomes a full
   track card: see [Info window](#info-window).
 - **Track change notification.** A notification with the cover, title and artist appears when the
-  track changes while Kinamp is not in the foreground. Configure it in Preferences → General.
+  track changes while Kinamp is not in the foreground. Configure it in Preferences → Playback.
+- **Automatic details and cover.** Off by default. In Preferences → Playback, turn on "Complete
+  details and cover from" and choose Apple Music, MusicBrainz, SoundCloud or Spotify. When the song
+  changes, also on stations that announce it as "Artist - Title", Kinamp asks that service for what is
+  missing and uses the first match with the same title and artist. One request serves the Info window,
+  the notification and the tag editor. To ask another service, right-click the Info window.
 - **Windows (the OS).** Previous, pause and next buttons on the taskbar thumbnail, progress on the
-  taskbar button and, with "Close to the system tray" enabled, a tray icon with its own menu.
+  taskbar button and, with "Minimize to the tray" or "Close to the tray" enabled in Preferences →
+  General, an icon next to the clock with its own menu.
 - **System media controls.** Media keys and the system panel (SMTC on Windows, MPRIS on Linux,
   Now Playing on macOS) control Kinamp.
 
@@ -168,10 +180,11 @@ Shortcuts work in every Kinamp window, except while you are typing in a text fie
 | <kbd>L</kbd> | Open files (replaces the playlist) |
 | <kbd>Alt</kbd>+<kbd>L</kbd> | Open folder |
 | <kbd>Ctrl</kbd>+<kbd>L</kbd> | Open the URL on the clipboard |
-| <kbd>Alt</kbd>+<kbd>R</kbd> | Internet radio (the RadioCast window) |
+| <kbd>Alt</kbd>+<kbd>R</kbd> | RadioCast: library, services and radio |
 | <kbd>Alt</kbd>+<kbd>G</kbd> | Show or hide the equalizer |
 | <kbd>Alt</kbd>+<kbd>E</kbd> | Show or hide the playlist |
 | <kbd>Alt</kbd>+<kbd>3</kbd> | Edit tags |
+| <kbd>Alt</kbd>+<kbd>I</kbd> | Show or hide the Info window |
 | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Preferences |
 | <kbd>Ctrl</kbd>+<kbd>R</kbd> | Record while playing |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | What's playing? (AudD) |
@@ -217,7 +230,8 @@ Shortcuts work in every Kinamp window, except while you are typing in a text fie
 - **Selecting.** Click, <kbd>Ctrl</kbd>+click to toggle and <kbd>Shift</kbd>+click for a range.
   Dragging the selected rows reorders them.
 - **Playing.** Double-click or <kbd>Enter</kbd>.
-- **Context menu** (right-click): file info, edit tags, copy URL or path, remove or crop the
+- **Context menu** (right-click): show the track in the Info window even if it is not playing, file
+  info, edit tags, copy URL or path, remove or crop the
   selection, select all, invert selection, sort by title or by path, reverse or shuffle the list,
   add files, a folder or a URL, and save or load the playlist (M3U/M3U8).
 - **Buttons.** ADD, REM (including removing entries whose file no longer exists), SEL, MISC
@@ -226,8 +240,10 @@ Shortcuts work in every Kinamp window, except while you are typing in a text fie
   Playback), Play continues the last track where it stopped.
 
 **Track transitions** (Preferences → Playback): gapless (the default) or a crossfade of 0.5 to
-12 s. **Volume normalization**: ReplayGain 2.0 (EBU R128) per track or per album, off by default;
-it measures tracks that carry no value.
+12 s. **Match volume** (Preferences → Volume), off by default: per song or per album (ReplayGain
+2.0, EBU R128; it measures songs that carry no value) or continuous, which adjusts the volume
+little by little while playing and also works with radio. Continuous mode comes with three presets
+(Gentle, Normal and Night) and a custom one.
 
 ## Equalizer
 
@@ -258,6 +274,19 @@ Open it by clicking the curve, right-clicking a slider or from the main menu.
 **Loudness** (Preferences → Equalizer): compensates bass and treble at low volume following the
 ISO 226:2003 contours; it can follow the volume control.
 
+### Headphone correction (AutoEq)
+
+Preferences → Equalizer → "Headphone correction (AutoEq)". Evens out the frequency response of
+your headphones with the measurements of [AutoEq](https://github.com/jaakkopasanen/AutoEq), a free
+project that covers thousands of models.
+
+1. Type the brand and model and press "Search".
+2. Click your model. Its correction goes to the equalizer, which is turned on, and is also kept
+   as a user preset. If you had an unsaved curve, it is kept as the preset "Before AutoEq".
+
+"From file…" loads an AutoEq or Equalizer APO `ParametricEQ.txt` file with no connection. The list
+and the corrections are downloaded from GitHub only when you search and choose.
+
 ## Effects (DSP)
 
 Preferences → Effects (DSP). The modules of the `dsp_koni` plugin form a chain that runs after
@@ -265,13 +294,22 @@ the equalizer. All are off by default; reorder them with "Up" and "Down" and hea
 
 | Module | What it is for |
 |---|---|
-| Crossfeed (bs2b) | mixes part of each channel into the other, for headphones |
-| Spatial (headphones) | speaker virtualizer for headphones |
+| Crossfeed | mixes part of each channel into the other, for headphones |
 | Stereo width | narrows or widens the stereo image |
 | Compressor | reduces dynamic range, with lookahead |
-| Reverb (Freeverb) | adds a room |
+| Reverb | studio plate (the one in [KoniSynth](https://konisynth.es/)), room, concert hall or cathedral |
 | Bass enhancer | reinforces the bass |
 | Exciter | adds treble harmonics |
+| Cassette, vinyl and tape | makes music sound like a cassette, an LP or a reel-to-reel tape |
+
+Effects are free to raise the volume: a cathedral adds its tail and the bass enhancer adds bass.
+Only the **final limiter** (Preferences → Volume; on, ceiling −0.3 dBFS) watches the result, and it
+only holds back the peaks that the equalizer or the effects would send distorted to the output; at a
+low volume there is usually nothing to hold back. You can change the ceiling or turn it off.
+
+**Cassette, vinyl and tape** follows published figures for each medium: noise, wow and flutter
+(speed variation), treble and, on vinyl, rumble and crackle. "Wear" goes from new to worn out: at 0.5,
+"Noise" and "Wow and flutter" are those of the real medium, and at 0 they disappear.
 
 ## AVS visualization
 
@@ -312,7 +350,11 @@ Right-click the visualization (also in full screen):
 
 ## Info window
 
-Enlarge the window, or right-click it and choose "Expanded view", to see three tabs:
+![The Info window with the song a station is playing, completed from Apple Music](img/info-card.png)
+
+The arrow at the top right switches between the compact and the expanded view. You can also drag the
+bottom-right corner to any size. The compact view shows the cover, title, artist, album and length,
+plus the service icons when they fit. The expanded view has three tabs:
 
 - **Details:** album artist, release date, track, genre, label, ISRC, length and format, each with
   its source (tags, file, station or service).
@@ -323,13 +365,34 @@ Enlarge the window, or right-click it and choose "Expanded view", to see three t
 - **Artist:** for Spotify tracks and, with your key, SoundCloud: photo, biography, most played and
   similar artists, whenever the service provides them.
 
-The **pencil** offers "Edit tags…" (local files) and "Complete details", which asks MusicBrainz for
-writers, producer, label, genres and links. It needs the MusicBrainz plugin, under Preferences →
-Miscellaneous. The result is kept in `info/` and is not requested again; your files are not changed.
+The **pencil** (or a click on an empty cover) offers "Edit tags…" for local files, and these ways to
+complete the details:
 
-The icons at the bottom open the track on Spotify, YouTube Music or SoundCloud ("Listen on"), or show
-its video on YouTube and its entry on MusicBrainz ("View on"). They open in your browser
-(or in the Spotify app, if installed): the exact page when known, a search otherwise.
+- **MusicBrainz:** writers, producer, label, genres and links. If there is no certain match, it lists
+  similar recordings for you to choose from. It needs the MusicBrainz plugin, under Preferences →
+  Miscellaneous.
+- **Spotify:** finds the song in its catalog and lets you choose. You must be signed in
+  (RadioCast → Spotify).
+- **SoundCloud:** the same, with your own key.
+- **Apple Music:** the same, with no account or key.
+- **Copied link:** copy the link of a song on Spotify, SoundCloud or Apple Music and choose this
+  option. Only Spotify needs you to be signed in.
+
+What you choose is kept in `info/` and adds to what was there; your files are not changed. If the file
+has no artist tag, the title, artist and cover found are shown.
+
+The icons at the bottom open the track on Spotify, YouTube Music, Apple Music, Amazon Music or
+SoundCloud ("Listen on"), or show its video on YouTube and its entry on MusicBrainz ("View on"). They
+open in your browser (or in the Spotify app, if installed): the exact page when known, a search
+otherwise. Clicking Apple Music first asks its search for the exact page. Amazon Music always opens
+a search.
+
+Once a song has details, the same menu reads "Request details again from": choose another service and
+its data and cover replace the previous ones. A cover that comes with your file is never replaced.
+
+**On the radio**, over the Internet or FM, the window shows the song the station announces, and the
+icons and "Complete details" work with it. If the station does not say what is playing, identify it
+with "What's playing?" (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd>): the result appears here too.
 
 If Spotify refuses the audio of a track, the window says so and still shows its details and cover.
 
@@ -345,14 +408,65 @@ It looks for the lyrics, in this order, in:
 2. lyrics embedded in the file's tags;
 3. its cache (`letras/` in the settings folder);
 4. [LRCLIB](https://lrclib.net), an open service with no sign-up, only if you turn on "Look up
-   lyrics on LRCLIB (Internet)". It is off by default; when on, the title, artist, album and
-   length are sent.
+   lyrics on LRCLIB (Internet)" in the visualization menu or in Preferences → Playback. It is off by
+   default; when on, the title, artist, album and length are sent when the song changes. One request
+   serves the visualization and the Info window.
 
 Local lyrics (`.lrc` and tags) always work, offline.
 
 Only lyrics with timestamps are shown. If they run early or late, fix it with <kbd>[</kbd> and
 <kbd>]</kbd> (0.5 s per press); the offset is remembered for that song. Lyrics are not looked up
 for live stations. Both options are in the visualization menu.
+
+## Music library
+
+![The music library in the RadioCast window: album covers and the selected album](img/library.png)
+
+The library lives in the RadioCast window (<kbd>Alt</kbd>+<kbd>R</kbd>). It shows the music in the folders you
+choose, by **song, album, artist, genre or folder**. It only reads the files: it does not move, rename or
+change them, and it makes no Internet requests.
+
+- **Add folders.** Press **+** next to "Library", or use Preferences → Library. The first reading runs in the
+  background while the music keeps playing. After that, Kinamp looks for changes the first time you open the
+  window in each session, and reads only what is new or modified. "Look for changes", with a right-click on the
+  library, does it at any time.
+- **Search.** Type any words from the title, artist, album or genre, in any order and with or without accents.
+- **Rows or covers.** The two buttons at the top right switch between a list and a grid of covers.
+- **Open and play.** Double-click an album, artist, genre or folder to open it, and a song to play it.
+  <kbd>Backspace</kbd> goes back. "Play" with an album or several songs replaces the playlist; "Add to list"
+  adds them at the end.
+- **Column headers** sort the songs; another click reverses the order and a third restores it.
+- **The card on the right** shows the cover and details of what you select, or of the song that is playing.
+- **Right-click** for more: go to the album or artist, open its folder, copy the path, edit tags, or remove it
+  from the library (nothing is deleted from the disk).
+- **Drives that are not connected.** Their songs stay in the library, dimmed, until the drive or network folder
+  is back.
+
+### Search everywhere
+
+"Search everywhere", at the top left, looks for the same text in your music, Spotify, SoundCloud and the radio
+catalog, and groups the results. Spotify takes part if you are signed in, and SoundCloud if you have set up your
+key. Without them it searches your music and the radio, with no Internet connection.
+
+### Tag whole albums
+
+![Tagging an album: what each file says and what it will become](img/tag-album.png)
+
+Select an album, or one of its songs, and press **Tag album**. In "Folders", it takes the folder as the album,
+which helps when the files have no tags at all. Kinamp asks MusicBrainz, Apple Music, Spotify and SoundCloud
+(those you have available) for the whole album, and compares the number of songs, their titles and their lengths.
+
+- **If everything matches**, it saves the details and the cover in all the files.
+- **If anything is doubtful**, it saves nothing: it shows what each file says, what it would become and the
+  difference in length. Untick the songs you do not want, choose another match with the arrows, or correct the
+  album and artist and press "Search again". Then press "Save".
+- **What it writes:** title, artist, album artist, album, year, track, disc (on albums with several) and cover.
+  It fills in the genre only if it is empty, and keeps the cover if all the files already share one.
+- **Undo** puts the files of the last batch back as they were. It is also in the right-click menu of the library,
+  even after restarting Kinamp.
+- You can select several albums (up to 40) and they are done one after another.
+
+MusicBrainz needs its plugin, which is off by default (Preferences → Miscellaneous).
 
 ## Internet radio
 
@@ -389,14 +503,15 @@ and macOS). Open any address by copying it and pressing <kbd>Ctrl</kbd>+<kbd>L</
 
 ## Spotify
 
-In the RadioCast window, **Spotify: my playlists**. The first time, the browser opens for you to sign
-in; after that, double-click a playlist to load its tracks. You can also paste an
+In the RadioCast window, **Spotify** shows your playlists. The first time, the browser opens for you to sign
+in; after that, double-click a playlist to see its tracks and a track to play it. Type something and press
+"Search Spotify" to search its whole catalog. You can also paste an
 open.spotify.com link or a `spotify:…` URI with <kbd>Ctrl</kbd>+<kbd>L</kbd>. The audio goes
 through Kinamp's equalizer and effects.
 
 - A **Premium** account is required.
 - Kinamp uses librespot, an **unofficial** client: Spotify does not endorse it and it may stop working.
-- There is no catalog search and no Spotify Connect.
+- There is no Spotify Connect.
 - Quality (Preferences → Input plugins → Spotify): automatic or Vorbis 320. "Sign out" deletes
   the stored credentials.
 
@@ -422,12 +537,19 @@ SoundCloud only issues keys to **Artist Pro** subscribers. To set it up:
 
 ## FM radio with RTL-SDR
 
-With an RTL-SDR dongle (R820T, R820T2 or R828D tuners; the E4000 is not supported), the **FM
-radio (SDR)** view of the RadioCast window tunes broadcast FM, in stereo and with RDS.
+With an RTL-SDR dongle (R820T, R820T2 or R828D tuners; the E4000 is not supported), the **Tuner**
+in the RadioCast window tunes broadcast FM, in stereo and with RDS.
+
+![Vintage FM tuner with dial, knob and presets](img/tuner.png)
 
 - **Scan band** sweeps 87.5–108 MHz and lists the stations found with their RDS name.
-- Type a frequency (`98.4`) and press <kbd>Enter</kbd> to tune; "−0.1" and "+0.1" move to the
-  neighbouring channel.
+- **Dial.** Click or drag to tune. The dots are the stations found, and the lights show when a station is
+  tuned and in stereo.
+- **Knob.** The left side goes down 0.1 MHz and the right side goes up; the mouse wheel works too. "−0.1" and
+  "+0.1" do the same, and the double arrows jump to the previous or next station found.
+- **Six presets.** Click an empty one to save the current station, and a saved one to tune it. Right-click to
+  replace or clear it.
+- You can also type a frequency (`98.4`) and press <kbd>Enter</kbd>.
 - Settings in Preferences → Input plugins → FM radio: gain, ppm correction, de-emphasis (50 µs in
   Europe, 75 µs in the Americas), filter width.
 
@@ -469,12 +591,12 @@ see [Recording and converting to disk](#recording-and-converting-to-disk).
 
 - **Record while playing** (<kbd>Ctrl</kbd>+<kbd>R</kbd>): playback continues and a copy of each
   track is saved. The main window shows "REC". It always starts switched off.
-- **Convert without playing:** enable "Disk writer" in Preferences → Output plugins. Kinamp
+- **Convert without playing:** enable "Save to file" in Preferences → Output plugins. Kinamp
   writes the files faster than real time and shows the percentage.
 
 Formats: 16- or 24-bit FLAC and 16-, 24- or 32-bit (float) WAV. Each track goes to its own
 "Artist - Title" file, with its tags and cover; radio, one file per stream. The default folder is
-`Music/Kinamp` inside your home folder; change it in the "Disk writer" settings.
+`Music/Kinamp` inside your home folder; change it in the "Save to file" settings.
 
 ## What's playing? (AudD)
 
@@ -516,11 +638,19 @@ and WAV files. It only changes the tags, never the audio.
   reopens it at the same point, without interrupting the sound.
 - **Unsaved changes**: if you close the editor (Close or ×) with changes, a red warning appears
   and the Close button becomes "Discard and close"; press "Save" or that button.
-- **Search MusicBrainz**: lists matches; picking one fills in the fields and downloads the cover
-  from Cover Art Archive. With several tracks only the album data is filled in. It needs the
-  `misc_musicbrainz` plugin, which is **off by default** (Preferences → Miscellaneous); once on,
-  it only connects when you press the button.
-- Drag the bottom-right corner to enlarge the window (more room for matches and a larger cover).
+- **Find data and cover**: press Apple Music, MusicBrainz, SoundCloud or Spotify to list matches; picking
+  one fills in the fields and downloads the cover. **All** asks every available service at once, sorts
+  the results together and completes what your pick is missing with what the others know about the
+  same song and album. "Copied link" does the same with the link of a song you have copied. With several tracks only the album data is filled in. A dot next to a field
+  name marks a change not saved yet; nothing is written until you press "Save".
+  - MusicBrainz needs the `misc_musicbrainz` plugin, which is **off by default** (Preferences →
+    Miscellaneous). Covers come from Cover Art Archive.
+  - Spotify needs you to be signed in, and SoundCloud needs your own key. Apple Music needs neither; its
+    cover is used only when no other service has one for the same album.
+- **What Info already found** is reused without asking again: it fills the empty fields and the missing
+  cover, and appears first in the list in case you want to apply all of it.
+- **A whole album at once:** see [Tag whole albums](#tag-whole-albums).
+- Drag the bottom-right corner to enlarge the window (more room for matches).
 
 ## Plugins
 
@@ -533,14 +663,23 @@ loaded and uses no memory or CPU. The menus and shortcuts that depend on it disa
 | Kind | Plugins | Where to configure |
 |---|---|---|
 | Input | MP3, FLAC, Ogg/Opus, WAV, M4A, WMA, MIDI, modules, HTTP and radio, MMS, RTSP, Spotify, FM radio, audio CD | Preferences → Input plugins |
-| Output | sound device, WASAPI exclusive (Windows), ALSA direct (Linux), Disk writer, null output | Preferences → Output plugins |
-| Effects | Koni effects | Preferences → Effects (DSP) |
+| Output | Sound device, direct access (Linux), save to file, no sound | Preferences → Output plugins |
+| Effects | Sound effects | Preferences → Effects (DSP) |
 | Visualization | AVS | Preferences → Visualization |
 | Miscellaneous | AudD, Scrobbling: Last.fm, Scrobbling: ListenBrainz, MusicBrainz | Preferences → Miscellaneous (a list like Input and Output: tick to enable, double-click to configure) |
 
-**Outputs.** "Sound device" uses the system device (shared WASAPI, ALSA/PipeWire or CoreAudio).
-The **bit-perfect** outputs deliver the samples without mixing or resampling: "WASAPI exclusive"
-on Windows and "ALSA direct hw" on Linux. One output must always stay enabled.
+**Outputs.** "Sound device" is the normal one: it plays through your speakers or headphones. On
+Windows it has three modes (technically, WASAPI): *Shared* plays alongside other programs and
+follows the system default device if it changes; *Fast response* reduces the delay; *Exclusive*
+delivers the samples **bit-perfect**, without mixing or resampling, while other programs stay
+silent. The last two stay on the device they opened. On Linux, the bit-perfect output is "Sound
+device, direct access" (ALSA). One output must always stay enabled.
+
+**Output format** (Preferences → Output plugins). "Channels" plays surround files (5.1, 7.1…)
+with their own channels if the device supports them and, if not, mixes them down to stereo;
+"Stereo" always mixes them down, for example if your card reports more speakers than you have.
+"Dither" adds a tiny noise that avoids distortion when the sound has to fit in fewer bits:
+automatic (only for 16-bit outputs, and only if the sound no longer fits exactly), always or never.
 
 ## Language
 
@@ -600,7 +739,8 @@ Preferences → General shows the path and has a button to open it.
 | `identificadas.txt` | "What's playing?" history |
 | `letras/` | lyrics cache and offsets |
 | `skins/`, `lang/` | your skins and language packs |
-| `info/` | details completed with MusicBrainz |
+| `library/` | library index, small covers and the copy used to undo the last album tagging |
+| `info/` | details completed from the Info window, with their covers |
 | `spotify/`, `soundcloud/` | Spotify and SoundCloud sessions |
 | `lastfm/`, `listenbrainz/` | Last.fm session and scrobbles waiting to be sent (`pendientes.tsv`) |
 | `sdr/`, `cdaudio/` | FM stations found and CD titles |
@@ -614,7 +754,7 @@ Kinamp collects no data. It has no telemetry, no metrics and no cookies, no acco
 of its own, and it does not update itself: new versions are downloaded by hand from
 [Releases](https://github.com/k0n1m4k1/Kinamp/releases).
 
-It works offline: local files, the equalizer, effects, visualizations, skins, `.lrc` lyrics and searching the bundled catalogue of over 62,000 stations need no network.
+It works offline: local files, the equalizer, effects, visualizations, skins, the music library, `.lrc` lyrics and searching the bundled catalogue of over 62,000 stations need no network.
 
 **With the factory settings, Kinamp makes no request you have not asked for.** Everything that
 queries an online service is off by default. These are all the connections that exist and when
@@ -624,18 +764,25 @@ they happen:
 |---|---|---|---|
 | When you play a URL, a station or a remote playlist | only the server at that address | the stream request | only if you open it |
 | When you press "Check" in RadioCast | the marked stations (or the first 300) | one request to each | only if you press it |
-| When you press "Search MusicBrainz" in the tag editor, and when you pick a match | [MusicBrainz](https://musicbrainz.org) and [Cover Art Archive](https://coverartarchive.org) | title, artist and album typed in the editor (with several tracks, only artist and album); on picking, the release ID | **off** (`misc_musicbrainz` plugin); then only when you press it |
-| When a track plays with the visualization open, if you turned on the online lookup and there is no `.lrc`, no lyrics in the tags and no cached copy | [LRCLIB](https://lrclib.net) | title, artist, album and length | **off**; turn it on in the visualization menu → "Look up lyrics on LRCLIB (Internet)" |
+| When you press "MusicBrainz" in the tag editor, and when you pick a match | [MusicBrainz](https://musicbrainz.org) and [Cover Art Archive](https://coverartarchive.org) | title, artist and album typed in the editor (with several tracks, only artist and album); on picking, the release ID | **off** (`misc_musicbrainz` plugin); then only when you press it |
+| When the song changes, also on the radio, if you turned on the online lookup and there is no `.lrc`, no lyrics in the tags and no cached copy | [LRCLIB](https://lrclib.net) | title, artist, album and length | **off**; turn it on in Preferences → Playback or in the visualization menu → "Look up lyrics on LRCLIB (Internet)" |
+| When the song changes, also on the radio, if you turned on "Complete details and cover from" and something is missing | the service you chose: Apple, MusicBrainz (and Cover Art Archive), SoundCloud or Spotify | title and artist; to MusicBrainz, also album, length and ISRC; then, the identifier of the match | **off**; turn it on in Preferences → Playback |
 | When you open an audio CD that is not cached yet, if you turned on the query | [gnudb](https://gnudb.org) (CDDB) | the disc identifier | **off**; turn it on in Preferences → Input plugins → Audio CD → "Query CDDB (gnudb)" |
 | When you press "What's playing?" | [AudD](https://audd.io), with your key | the last seconds of audio (10 by default) | **inactive** until you enter your key |
 | When you listen to a track, if you enabled and authorized Last.fm scrobbling | [Last.fm](https://www.last.fm), with your API key and account | artist, title, album, length and time | **off**; turn it on in Preferences → Miscellaneous → "Scrobbling: Last.fm" (and "Authorize…") |
 | When you listen to a track, if you enabled ListenBrainz scrobbling | [ListenBrainz](https://listenbrainz.org), with your token | artist, title, album, length and time | **off**; turn it on in Preferences → Miscellaneous → "Scrobbling: ListenBrainz" (and your token) |
-| When you press "Complete details" in the Info window | [MusicBrainz](https://musicbrainz.org) and, if there is no cover, [Cover Art Archive](https://coverartarchive.org) | title, artist, album, length and ISRC | **off** (`misc_musicbrainz` plugin); then only when you press it |
+| When you choose Spotify or SoundCloud (or a copied link) in the tag editor or in "Complete details" | that service, with your session or key | title and artist (with several tracks, artist and album); on picking, the track ID | **inactive** until you sign in or add your key; links to SoundCloud need neither |
+| When you choose Apple Music (or "All") in the tag editor or in "Complete details", or click its icon in the Info window | Apple (itunes.apple.com and its image server) | title and artist; on picking, the track ID | only when you press it |
+| When you press "Tag album" or "Search again" in the library | [MusicBrainz](https://musicbrainz.org) and [Cover Art Archive](https://coverartarchive.org) (if its plugin is on), Apple, and Spotify and SoundCloud (if you are signed in or have a key) | album and artist; then, the identifier of the matches | only when you press it |
+| When you use "Search everywhere", or search on Spotify or SoundCloud | Spotify and SoundCloud, with your session or key | the text you typed | only when you press it, and only if you are signed in or have a key |
+| When you choose MusicBrainz in "Complete details" in the Info window | [MusicBrainz](https://musicbrainz.org) and, if there is no cover, [Cover Art Archive](https://coverartarchive.org) | title, artist, album, length and ISRC | **off** (`misc_musicbrainz` plugin); then only when you press it |
 | When you press "Search for lyrics" or "Other lyrics…" in the Info window | [LRCLIB](https://lrclib.net) | title, artist, album and length | only if you press it |
 | When you use Spotify, including opening the Artist tab of one of its tracks | Spotify, with your Premium account | what its service requires | **inactive** until you sign in |
 | When you add a SoundCloud link or use its view in RadioCast | [SoundCloud](https://soundcloud.com) | the link or the search text and, if you set them up, your key and session | only if you use it |
+| When you search for headphones in Preferences → Equalizer, and when you pick a model | GitHub (raw.githubusercontent.com), where AutoEq is | the request for the list and for the file of the model you pick; what you type is not sent | only if you press it |
 | When you click a link (the repository in "About", more skins in Preferences → Skins) | your browser opens | nothing from Kinamp | only if you click it |
 
+- **The library does not use the Internet:** it reads your files and keeps its index in the settings folder.
 - **Searching for stations does not use the Internet:** the RadioCast directory searches the
   built-in catalog.
 - Lyrics and CD titles are stored in the settings folder and are not requested again.
@@ -670,7 +817,7 @@ version and the same compiler (an ABI check). Always use the ones in the `plugin
 same zip; do not mix plugins from different versions.
 
 **There is no sound.** Check the active output and the device in Preferences → Output plugins. If
-the active output is "Disk writer", Kinamp converts to disk and stays silent. A shortcut that
+the active output is "Save to file", Kinamp converts to disk and stays silent. A shortcut that
 answers "PLUGIN DISABLED" means its plugin is disabled in Preferences.
 
 **The visualization says it is not available.** It needs Vulkan: update the GPU driver (on Linux,

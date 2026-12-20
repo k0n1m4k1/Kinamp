@@ -1,5 +1,9 @@
-//! Salida WASAPI en modo exclusivo (Windows): bit-perfect.
+//! Salida WASAPI (Windows): compartida, compartida de baja latencia o exclusiva (bit-perfect).
 //!
+//! Compartida: a la frecuencia de mezcla del dispositivo, en float 32; remuestrea el motor, no
+//! Windows. Con el dispositivo predeterminado sigue sola los cambios de dispositivo.
+//!
+//! Exclusiva:
 //! - El dispositivo se abre a la frecuencia y canales de la fuente si los admite en
 //!   exclusivo; si no, a la más cercana de una lista y el motor remuestrea.
 //! - Formatos probados en orden: float 32, int 32, int 24-en-32, int 24 empaquetado,
@@ -15,7 +19,7 @@ mod imp;
 
 #[cfg(windows)]
 pub fn plugin() -> Option<std::sync::Arc<dyn kinamp_core::OutputPlugin>> {
-    Some(std::sync::Arc::new(imp::WasapiOutput))
+    Some(std::sync::Arc::new(imp::WasapiOutput { mode: Default::default() }))
 }
 
 #[cfg(windows)]

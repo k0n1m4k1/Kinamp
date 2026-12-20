@@ -90,7 +90,7 @@ pub struct State {
     /// Listas/álbumes de plugins (Spotify…) que se despliegan en un hilo (red).
     expand_tx: std::sync::mpsc::Sender<Expanded>,
     expand_rx: Receiver<Expanded>,
-    wake: Arc<Mutex<Box<dyn Fn() + Send>>>,
+    pub wake: Arc<Mutex<Box<dyn Fn() + Send>>>,
     /// Último título en vivo (ICY, RadioText) de la emisora que suena.
     pub live_title: Option<(PathBuf, String)>,
     /// Pista pedida que el motor aún está abriendo.
@@ -139,6 +139,8 @@ impl State {
     pub fn new(mut cfg: Config, files: Vec<PathBuf>, wake: impl Fn() + Send + Clone + 'static) -> State {
         let mut reg = crate::registry();
         let ext_errors = crate::add_external(&mut reg);
+        // Primero el dispositivo de sonido; después, las salidas especiales.
+        reg.outputs.sort_by_key(|p| [crate::config::DEVICE_OUTPUT, "out_alsa", "out_disk"].iter().position(|x| *x == p.id()).unwrap_or(3));
         crate::configure_disk(&reg, &cfg);
         // Ajustes guardados de plugins genéricos/externos (los externos los reciben al cargarse).
         for (pid, kv) in &cfg.plugin_settings {
@@ -206,7 +208,7 @@ impl State {
                 buffer_ms: cfg.buffer_ms,
                 input: input_cfg.lock().unwrap().clone(),
                 recorder: if cfg.record { reg.output("out_disk") } else { None },
-                rg: cfg.rg_config(), loudness: Some(loud.lookup_fn()), dsp: dsp_slots(&cfg), crossfade: cfg.crossfade, fade_curve: if cfg.fade_linear { kinamp_engine::FadeCurve::Linear } else { kinamp_engine::FadeCurve::EqualPower },
+                rg: cfg.rg_config(), loudness: Some(loud.lookup_fn()), dsp: dsp_slots(&cfg), fx: fx_options(&cfg), out: out_options(&cfg), crossfade: cfg.crossfade, fade_curve: if cfg.fade_linear { kinamp_engine::FadeCurve::Linear } else { kinamp_engine::FadeCurve::EqualPower },
             },
             Box::new(move || {
                 let mut p = pl2.lock().unwrap();
@@ -531,6 +533,16 @@ impl State {
         self.dirty_cfg = true;
     }
 
+    pub fn out_apply(&mut self) {
+        self.engine.send(Command::SetOut(out_options(&self.cfg)));
+        self.dirty_cfg = true;
+    }
+
+    pub fn fx_apply(&mut self) {
+        self.engine.send(Command::SetFx(fx_options(&self.cfg)));
+        self.dirty_cfg = true;
+    }
+
     /// Parámetro en vivo del módulo `i` de la cadena.
     pub fn dsp_param(&mut self, i: usize, k: &str, v: String) {
         let Some(m) = self.cfg.dsp.get_mut(i) else { return };
@@ -606,7 +618,7 @@ impl State {
 
     /// Mide (en segundo plano) la sonoridad de pistas sin etiquetas ReplayGain.
     pub fn scan_loudness(&self, paths: &[PathBuf]) {
-        if !self.cfg.rg_scan || self.cfg.rg_mode == 0 {
+        if !self.cfg.rg_scan || !matches!(self.cfg.rg_mode, 1 | 2) {
             return;
         }
         let icfg = self.input_cfg.lock().unwrap().clone();
@@ -618,6 +630,13 @@ impl State {
     pub fn send_rg(&mut self) {
         self.dirty_cfg = true;
         self.engine.send(Command::SetReplayGain(self.cfg.rg_config()));
+        let level = level_sync(&mut self.cfg);
+        if !level.is_empty() {
+            self.engine.send(Command::SetDsp(dsp_slots(&self.cfg)));
+        }
+        for (k, v) in level {
+            self.engine.send(Command::DspParam(kinamp_engine::LEVEL_KEY.into(), k.into(), v));
+        }
         let ahead: Vec<PathBuf> = {
             let p = self.pl.lock().unwrap();
             p.current.map(|i| p.items.iter().skip(i).take(3).map(|e| e.path.clone()).collect()).unwrap_or_default()
@@ -908,10 +927,24 @@ impl State {
 
 /// Orden por defecto de los módulos conocidos: corrección/imagen → dinámica → ancho →
 /// realce → reverb (la reverb al final para no comprimir ni realzar su cola).
-const DSP_ORDER: [&str; 7] = ["crossfeed", "spatial", "compressor", "width", "bass", "exciter", "reverb"];
+const DSP_ORDER: [&str; 8] = ["crossfeed", "leveler", "compressor", "width", "bass", "exciter", "media", "reverb"];
 
 /// Añade a la cadena (apagados, con sus valores por defecto) los módulos instalados que la
 /// configuración aún no tiene; conserva el orden y los ajustes guardados.
+fn fx_options(cfg: &Config) -> kinamp_engine::FxOptions {
+    kinamp_engine::FxOptions { limiter: cfg.fx_limiter.then_some(cfg.fx_ceiling) }
+}
+
+fn out_options(cfg: &Config) -> kinamp_engine::OutOptions {
+    use kinamp_engine::Dither;
+    let dither = match cfg.out_dither {
+        1 => Dither::Always,
+        2 => Dither::Never,
+        _ => Dither::Auto,
+    };
+    kinamp_engine::OutOptions { stereo: cfg.out_stereo, dither }
+}
+
 pub fn reconcile_dsp(cfg: &mut Config, reg: &PluginRegistry) {
     // AudD fue un módulo DSP (`dsp_audd/identify`) hasta el 06-12-2026; ahora es el plugin
     // misceláneo `misc_audd`: su clave y sus segundos pasan a él y el módulo sale de la cadena.
@@ -922,6 +955,14 @@ pub fn reconcile_dsp(cfg: &mut Config, reg: &PluginRegistry) {
             if !v.is_empty() {
                 dst.entry(k).or_insert(v);
             }
+        }
+    }
+    // El virtualizador (`dsp_koni/spatial`) se retiró el 16-12-2026: quien lo tuviera encendido
+    // pasa al crossfeed, que hace lo mismo con auriculares.
+    if let Some(i) = cfg.dsp.iter().position(|d| d.key == "dsp_koni/spatial") {
+        let old = cfg.dsp.remove(i);
+        if old.enabled && let Some(d) = cfg.dsp.iter_mut().find(|d| d.key == "dsp_koni/crossfeed") {
+            d.enabled = true;
         }
     }
     let mut new = Vec::new();
@@ -937,8 +978,51 @@ pub fn reconcile_dsp(cfg: &mut Config, reg: &PluginRegistry) {
         }
     }
     new.sort_by_key(|(r, _)| *r);
-    cfg.dsp.extend(new.into_iter().map(|(_, d)| d));
+    // Cada módulo nuevo entra en su sitio, no al final: el nivelador detrás de la reverb o de los
+    // graves volvería a bajar lo que ellos suben.
+    let rank = |k: &str| DSP_ORDER.iter().position(|x| k.strip_prefix("dsp_koni/") == Some(x)).unwrap_or(DSP_ORDER.len());
+    for (r, d) in new {
+        let at = cfg.dsp.iter().position(|o| rank(&o.key) > r).unwrap_or(cfg.dsp.len());
+        cfg.dsp.insert(at, d);
+    }
+    // El nivelador se maneja en Preferencias → Volumen: va el primero y quien lo tuviera
+    // encendido en la lista de efectos pasa al modo continuo.
+    if let Some(i) = cfg.dsp.iter().position(|d| d.key == kinamp_engine::LEVEL_KEY) {
+        let d = cfg.dsp.remove(i);
+        if d.enabled && cfg.rg_mode == 0 {
+            cfg.rg_mode = 3;
+        }
+        // Valores cambiados en la antigua lista de efectos: son los personalizados.
+        let d0 = cfg.level_values();
+        let mut v = d0;
+        for (x, k) in v.iter_mut().zip(LEVEL_KEYS) {
+            *x = d.params.get(k).and_then(|s| s.parse().ok()).unwrap_or(*x);
+        }
+        if v != d0 {
+            (cfg.level_preset, cfg.level_user) = (3, v);
+        }
+        cfg.dsp.insert(0, d);
+    }
+    level_sync(cfg);
 }
+
+/// Pone el módulo del volumen continuo como pide `rg_mode`, con la misma referencia que
+/// ReplayGain 2.0 (−18 LUFS) más la ganancia extra, y el ajuste elegido. Devuelve los
+/// parámetros puestos (vacío = sin módulo).
+fn level_sync(cfg: &mut Config) -> Vec<(&'static str, String)> {
+    let (on, vals) = (cfg.rg_mode == 3, cfg.level_values());
+    let mut out = vec![("target", format!("{:.1}", (cfg.rg_preamp - 18.0).clamp(-30.0, -10.0)))];
+    out.extend(LEVEL_KEYS.iter().zip(vals).map(|(k, v)| (*k, format!("{v:.2}"))));
+    let Some(d) = cfg.dsp.iter_mut().find(|d| d.key == kinamp_engine::LEVEL_KEY) else { return Vec::new() };
+    d.enabled = on;
+    for (k, v) in &out {
+        d.params.insert((*k).into(), v.clone());
+    }
+    out
+}
+
+/// Parámetros del módulo que fija `Config::level_values`, en su orden.
+const LEVEL_KEYS: [&str; 3] = ["boost", "speed", "strength"];
 
 /// Hilo que pasa a los plugins misceláneos activos que lo piden (`wants_audio`) el audio nuevo
 /// del tap del motor (mono tras el EQ), cada 250 ms. Solo lee el tap: no toca la reproducción.

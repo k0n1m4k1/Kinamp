@@ -19,7 +19,7 @@ impl OutputPlugin for NullOutput {
         "out_null"
     }
     fn name(&self) -> &'static str {
-        "Null output"
+        "Sin sonido (pruebas)"
     }
     fn description(&self) -> &'static str {
         "Descarta el audio a ritmo de tiempo real (pruebas y medidas)."

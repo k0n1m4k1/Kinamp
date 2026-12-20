@@ -44,6 +44,10 @@ pub const fn n_(s: &'static str) -> &'static str {
 const PLUGIN_KEYS: &[&str] = &[
     // Dispositivos (out_cpal, out_wasapi, in_mid) y unidades de CD.
     n_("(por defecto del sistema)"),
+    // out_wasapi
+    n_("Compartido"),
+    n_("Respuesta rápida"),
+    n_("Exclusivo (máxima fidelidad)"),
     n_("(ninguna unidad óptica detectada)"),
     // in_mid
     n_("GS Wavetable de Windows (gm.dls)"),
@@ -318,6 +322,23 @@ pub fn tr_setting(mut d: kinamp_core::SettingDef) -> kinamp_core::SettingDef {
 /// Coma decimal en los números de `s` («0.5» → «0,5»), salvo en inglés (punto decimal).
 pub fn decimal_comma(s: String) -> String {
     if current() == "en" { s } else { s.replace('.', ",") }
+}
+
+/// «67.244»: separador de miles del idioma (a partir de cinco cifras).
+pub fn thousands(n: usize) -> String {
+    let s = n.to_string();
+    if s.len() < 5 {
+        return s;
+    }
+    let sep = if matches!(current().as_str(), "en" | "ja" | "zh-cn" | "he" | "hi" | "ar") { ',' } else if matches!(current().as_str(), "fr" | "ru") { '\u{a0}' } else { '.' };
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(sep);
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// Escritura del idioma activo que necesita fuente de reserva (vacío = ninguna).

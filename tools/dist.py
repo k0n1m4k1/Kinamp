@@ -41,7 +41,7 @@ CARGO = os.environ.get("CARGO") or shutil.which("cargo") or str(Path.home() / ".
 # sistema; in_wma en Linux, donde no existe). En macOS, in_cdaudio lee el volumen que monta el
 # sistema (cddafs), vis_avs dibuja con MoltenVK e in_wma decodifica con el FFmpeg del usuario:
 # los tres van, sin probar en un Mac.
-EXCLUDE = {"ext_tone"} | ({"out_alsa"} if WIN else {"out_wasapi", "in_wma"} if LINUX else {"out_wasapi", "out_alsa"})
+EXCLUDE = {"ext_tone"} | ({"out_alsa", "out_cpal"} if WIN else {"out_wasapi", "in_wma"} if LINUX else {"out_wasapi", "out_alsa"})
 # Nombre del fichero de un plugin (cdylib) en cada SO.
 LIB = "{}.dll" if WIN else "lib{}.dylib" if MAC else "lib{}.so"
 

@@ -87,7 +87,7 @@ fn release_and_reacquire_is_seamless() {
         fade_curve: FadeCurve::EqualPower,
         rg: Default::default(),
         loudness: None,
-        dsp: Vec::new(),
+        dsp: Vec::new(), fx: Default::default(), out: Default::default(),
     };
     let next: NextProvider = Box::new(|| None);
     let (tx, rx) = mpsc::channel();

@@ -1,5 +1,8 @@
 //! Piezas compartidas por la GUI (`kinamp`) y el CLI (`kinamp-cli`).
 
+pub mod album;
+pub mod apple;
+pub mod autoeq;
 pub mod clip;
 pub mod config;
 
@@ -12,6 +15,7 @@ mod lazyfont;
 pub mod i18n;
 pub mod icon;
 pub mod instance;
+pub mod library;
 pub mod loudness;
 pub mod lyrics;
 pub mod musicbrainz;

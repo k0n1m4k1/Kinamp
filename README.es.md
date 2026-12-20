@@ -42,7 +42,7 @@ a la vista, ocupa unos **53 MB de memoria** y usa menos del **4 % de un núcleo*
 **Privado por diseño.** Kinamp no recopila datos. No lleva telemetría, métricas ni cookies y no
 se actualiza solo. Tal como viene, no hace ninguna petición que usted no haya pedido: solo se
 conecta cuando reproduce una dirección o una emisora, pulsa un enlace o activa una función en
-línea. Las que consultan un servicio —letras en LRCLIB, títulos de CD en gnudb, identificar una
+línea. Las que consultan un servicio —letras en LRCLIB, datos y portadas automáticos, títulos de CD en gnudb, identificar una
 canción, scrobbling— vienen desactivadas, y ninguna petición lleva identificadores suyos ni de
 su equipo. Funciona sin conexión a Internet: los ficheros locales, el ecualizador, los efectos, las visualizaciones, los skins, las letras `.lrc` y la búsqueda en el catálogo de más de 62 000 emisoras no necesitan red. El manual enumera
 [todas las conexiones, qué envían y cómo se activan](docs/manual.es.md#privacidad-y-conexiones).
@@ -62,7 +62,7 @@ audio, algo que el mismo botón deshace. Desinstalarlo es borrar la carpeta:
 - **Sonido cuidado y medido.** Sin ecualizador, la ruta es bit a bit exacta. El ecualizador es
   un FIR de fase lineal o mínima de hasta 131 071 taps (con 65 535, error de 0,012 dB frente al
   prototipo analógico); hay salidas bit-perfect (WASAPI exclusivo, ALSA directo), reproducción
-  sin pausas, fundido cruzado y ReplayGain 2.0. Las cifras salen de los tests:
+  sin pausas, fundido cruzado y volumen igualado (ReplayGain 2.0, o continuo para la radio). Las cifras salen de los tests:
   [notas técnicas](docs/tecnico.md).
 - **Todo son plugins, y los desactivados no pesan.** Formatos, salidas, efectos, visualización y
   servicios son bibliotecas que se cargan al arrancar. Un plugin desactivado en Preferencias no
@@ -77,15 +77,18 @@ audio, algo que el mismo botón deshace. Desinstalarlo es borrar la carpeta:
 |---|---|
 | **Formatos** | MP3, FLAC, Ogg Vorbis, Opus, WAV, M4A/MP4 (AAC, ALAC), AAC, WMA (Windows), MIDI (SoundFont, GS Wavetable o puerto MIDI), módulos MOD/XM/S3M/IT y CD de audio |
 | **Skins** | clásicos de Winamp 2 (`.wsz`) y skin vectorial propio; zoom 1×–4×, suavizado Scale2x/3x y tinte de color. Miles más en el [Winamp Skin Museum](https://skins.webamp.org/) |
-| **Ecualizador** | 10 bandas rápidas y editor paramétrico (pico, shelves, paso alto/bajo, notch, paso banda), fase lineal o mínima, presets y loudness ISO 226 |
-| **Efectos (DSP)** | crossfeed bs2b, virtualizador para auriculares, ancho estéreo, compresor, reverb, realce de graves y excitador, en una cadena ordenable con limitador de seguridad al final |
+| **Ecualizador** | 10 bandas rápidas y editor paramétrico (pico, shelves, paso alto/bajo, notch, paso banda), fase lineal o mínima, presets y loudness ISO 226, y corrección de auriculares con medidas de [AutoEq](https://github.com/jaakkopasanen/AutoEq) |
+| **Efectos (DSP)** | crossfeed, ancho estéreo, compresor, reverb de placa y de salas, realce de graves, excitador y sonido de casete, vinilo o cinta, en una cadena ordenable con un limitador configurable al final |
 | **Visualización AVS** | 28 efectos en GPU (Vulkan) que siguen el tempo, diez de ellos al estilo MilkDrop; ventana acoplable y pantalla completa |
 | **Letras sincronizadas** | sobre la visualización, desde ficheros `.lrc` o las etiquetas, sin conexión; opcionalmente, de [LRCLIB](https://lrclib.net) |
+| **Biblioteca de música** | sus carpetas por canción, álbum, artista, género o carpeta, en filas o en cuadrícula de portadas; busca todas las palabras en cualquier orden, conserva los discos desconectados y no modifica sus ficheros |
+| **Etiquetar álbumes** | encuentra el disco entero en MusicBrainz, Apple Music, Spotify y SoundCloud, compara títulos y duraciones y rellena todas las canciones y la portada; lo dudoso lo enseña antes, y se puede deshacer |
+| **Buscar en todo** | una sola búsqueda en su música, Spotify, SoundCloud y la radio |
 | **Radio por Internet** | ventana RadioCast con un catálogo incluido de 62 094 emisoras de 234 países ([Radio Browser](https://www.radio-browser.info)), búsqueda sin conexión, favoritos y comprobación; Icecast, SHOUTcast, HLS, MMS y RTSP |
 | **Spotify** | sus listas y enlaces con una cuenta Premium (librespot, cliente no oficial), a través del ecualizador y los efectos |
 | **SoundCloud** | fichas, búsqueda y sus listas con su propia clave de API (Artist Pro); los temas se abren en su web |
-| **Ventana Info** | portada, datos completos con su procedencia, letra sincronizada y artista; créditos de MusicBrainz si los pide |
-| **Radio FM** | con un dongle RTL-SDR: estéreo, RDS y barrido de la banda |
+| **Ventana Info** | portada, datos completos con su procedencia, letra sincronizada y artista; si lo pide, o solo al cambiar de canción si lo activa (también en la radio), los completa con Apple Music, MusicBrainz, SoundCloud o Spotify; abre la canción en Spotify, YouTube Music, Apple Music, Amazon Music, SoundCloud o YouTube |
+| **Radio FM** | sintonizador clásico con dial, mando y seis memorias para un dongle RTL-SDR: estéreo, RDS y barrido de la banda |
 | **Grabación** | graba lo que suena o convierte a disco en FLAC o WAV, un fichero por pista con etiquetas y portada |
 | **¿Qué suena?** | identifica la canción de una emisora con [AudD](https://audd.io) (con su clave) |
 | **Scrobbling** | Last.fm y ListenBrainz, con cola sin conexión |
@@ -98,8 +101,12 @@ Todo está explicado en el **[manual](docs/manual.es.md)**.
 
 | | |
 |---|---|
-| ![Cuatro efectos de la visualización AVS](docs/img/avs-effects.jpg) | ![Directorio de emisoras de radio](docs/img/es/radio.png) |
-| Visualización AVS: Carretera, Nebulosa, Canica de cristal y Fondo marino | Radio por Internet: búsqueda en el catálogo incluido |
+| ![Biblioteca de música: portadas de los álbumes](docs/img/es/library.png) | ![Etiquetar un álbum entero](docs/img/es/tag-album.png) |
+| Biblioteca: los álbumes, con los datos del elegido | Etiquetar un álbum entero: qué pone cada fichero y cómo queda |
+| ![Reproductor, ecualizador, lista, Info y AVS](docs/img/info.png) | ![Directorio de emisoras de radio](docs/img/radio.png) |
+| La ventana Info completa la canción que pone una emisora, con su portada | Radio por Internet: el catálogo incluido, con la canción que suena |
+| ![Sintonizador de FM clásico](docs/img/es/tuner.png) | ![Cuatro efectos de la visualización AVS](docs/img/avs-effects.jpg) |
+| Sintonizador de FM para un dongle RTL-SDR | Visualización AVS: Carretera, Nebulosa, Canica de cristal y Fondo marino |
 | ![Editor paramétrico del ecualizador](docs/img/es/eq-editor.png) | ![Skin clásico Ember](docs/img/skin-ember.png) |
 | Editor paramétrico del ecualizador | Un skin clásico `.wsz` (Ember, incluido, CC0) |
 | ![Visualización Carretera con el colgante del toro](docs/img/avs-road.jpg) | ![Preferencias: lista de plugins](docs/img/es/preferences.png) |
@@ -107,7 +114,7 @@ Todo está explicado en el **[manual](docs/manual.es.md)**.
 
 ## Comparativa
 
-Qué ofrece cada reproductor según su web o su README oficial, consultados el 14-12-2026. **«—»
+Qué ofrece cada reproductor según su web o su README oficial, consultados el 16-12-2026. **«—»
 significa que la página consultada no lo menciona, no que el programa no lo tenga**: varios de
 ellos amplían funciones con componentes o plugins. La columna de Kinamp sale de este repositorio.
 
@@ -121,16 +128,25 @@ ellos amplían funciones con componentes o plugins. La columna de Kinamp sale de
 | Ecualizador | paramétrico FIR, fase lineal o mínima | — | — | — | 20 bandas | 10 bandas |
 | Radio por Internet | catálogo incluido de 62 094 emisoras, búsqueda sin conexión | — | flujos de red (HTTP, MMS…) | flujos de Internet | sí, y captura a fichero | Radio Browser, búsqueda en línea |
 | Letras | sincronizadas (`.lrc`, etiquetas, LRCLIB) | — | — | sí (plugin) | — | sincronizadas (`.lrc`, LRCLIB) |
+| Biblioteca de música | por canción, álbum, artista, género o carpeta, sin conexión | — | — | sí | sí | por canción, álbum, artista o carpeta |
+| Edición de etiquetas | sí, con búsqueda en línea; álbumes enteros de una vez, con deshacer | sí | — | — | sí, a partir del nombre del fichero | — |
+| Datos de la canción desde servicios en línea | Apple Music, MusicBrainz, Spotify y SoundCloud, también con lo que suena en la radio | — | — | — | — | ficha del artista (MusicBrainz, Wikipedia) |
+| Una sola búsqueda en biblioteca, servicios y radio | sí | — | — | — | — | — |
+| Efectos de sonido | reverb de placa y de salas, casete, vinilo, cinta, crossfeed, compresor… | sí | filtros de audio | sí | reverb, flanger, chorus, eco, tono… | — |
+| Corrección de auriculares (AutoEq) | sí | — | — | — | — | — |
+| Grabar y convertir | graba lo que suena; convierte a FLAC o WAV | extrae CD y convierte | — | — | captura la radio, extrae CD y convierte | descarga en M4A o MP3 |
+| CD de audio, MIDI y módulos | sí | CD de audio | sí | CD de audio | sí | — |
+| Idiomas de la interfaz | 14 | — | sí | sí | varios | 5 |
 | Scrobbling | Last.fm, ListenBrainz | — | — | — | Last.fm, Libre.fm, ListenBrainz | Last.fm |
 | Plugins | sí; los desactivados no se cargan | sí (componentes) | sí (extensiones) | sí | sí | — |
 | Visualización | 28 efectos en GPU (Vulkan), en proceso aparte | — | — | — | — | MilkDrop (Butterchurn) y 17 estilos |
 | Spotify | sí, cuenta Premium (cliente no oficial) | — | — | — | — | sí, Premium o gratuita |
-| Otros servicios de música en línea | no | — | — | — | — | YouTube Music, SoundCloud, Pandora, Plex, Navidrome |
+| Otros servicios de música en línea | SoundCloud: búsqueda y sus listas con su propia clave; suena en su web | — | — | — | — | YouTube Music, SoundCloud, Pandora, Plex, Navidrome |
 | Radio FM con RTL-SDR | sí | — | — | — | — | — |
 | Telemetría y actualizaciones | sin telemetría ni actualizaciones automáticas | sin telemetría | — | — | — | sin servidor propio; busca actualizaciones dos veces al día y pregunta antes de instalar |
 
-Lo que Kinamp **no** hace: no tiene biblioteca multimedia (trabaja con listas de reproducción), no
-reproduce vídeo, no trae YouTube Music, SoundCloud ni servidores propios como Plex o Navidrome, no
+Lo que Kinamp **no** hace: no reproduce vídeo, no reproduce YouTube Music ni SoundCloud (los abre en
+su web), no trae servidores propios como Plex o Navidrome, no
 hay versión para móviles y la de macOS no se ha probado en un Mac real.
 
 ### Consumo

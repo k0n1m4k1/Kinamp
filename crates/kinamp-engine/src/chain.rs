@@ -5,8 +5,10 @@
 //!   `FADE_MS` alineado con su latencia (sin clics ni ecos).
 //! - Módulos desactivados no se llaman: con todo apagado la salida es bit a bit la entrada.
 //! - Parámetros en vivo ([`Chain::set_param`]): el efecto suaviza internamente.
-//! - Limitador de seguridad al final, solo mientras hay algún efecto sonando: los efectos
-//!   pueden subir el nivel (graves, excitador, ancho, reverb) sin recortar en seco a 0 dBFS.
+//! - Nada compensa el nivel: si un efecto sube el volumen, suena más fuerte.
+//! - Limitador de seguridad al final, solo con algún efecto o el EQ activos: evita el recorte en
+//!   seco a 0 dBFS. Cuenta con el volumen, que se aplica después: a media voz no hay nada que
+//!   limitar ([`Chain::set_volume`]).
 
 use kinamp_core::{DspEffect, PluginRegistry};
 
@@ -21,8 +23,8 @@ pub struct DspSlot {
 }
 
 const FADE_MS: f64 = 20.0;
-/// Techo del limitador (−0,3 dBFS) y su recuperación.
-const LIM_CEIL: f64 = 0.966;
+/// Techo del limitador por defecto y su recuperación.
+pub const LIM_CEIL_DB: f64 = -0.3;
 const LIM_RELEASE_MS: f64 = 80.0;
 
 /// Limitador de picos sin latencia: ganancia común a todos los canales; baja al instante lo
@@ -31,11 +33,19 @@ const LIM_RELEASE_MS: f64 = 80.0;
 struct Limiter {
     gain: f64,
     rel: f64,
+    /// Techo (amplitud) a la salida; `None` = apagado.
+    ceil: Option<f64>,
+    /// Volumen que aplicará la salida.
+    vol: f64,
+}
+
+fn db(v: f64) -> f64 {
+    10f64.powf(v / 20.0)
 }
 
 impl Default for Limiter {
     fn default() -> Self {
-        Limiter { gain: 1.0, rel: 0.0 }
+        Limiter { gain: 1.0, rel: 0.0, ceil: Some(db(LIM_CEIL_DB)), vol: 1.0 }
     }
 }
 
@@ -46,11 +56,12 @@ impl Limiter {
     }
 
     fn run(&mut self, buf: &mut [f64], ch: usize) {
+        let Some(ceil) = self.ceil.map(|c| c / self.vol) else { return };
         for fr in buf.chunks_exact_mut(ch.max(1)) {
             let peak = fr.iter().fold(0.0f64, |m, v| m.max(v.abs()));
             self.gain = 1.0 - (1.0 - self.gain) * self.rel;
-            if peak * self.gain > LIM_CEIL {
-                self.gain = LIM_CEIL / peak;
+            if peak * self.gain > ceil {
+                self.gain = ceil / peak;
             }
             if self.gain < 1.0 {
                 fr.iter_mut().for_each(|v| *v *= self.gain);
@@ -88,6 +99,25 @@ pub struct Chain {
 }
 
 impl Chain {
+    /// Limitador final: techo en dBFS, o `None` para quitarlo.
+    pub fn set_limiter(&mut self, ceil_db: Option<f64>) {
+        self.lim.ceil = ceil_db.map(|v| db(v.clamp(-12.0, 0.0)));
+        if ceil_db.is_none() {
+            self.lim.gain = 1.0;
+        }
+    }
+
+    /// Volumen que la salida aplicará después (1 si se graba o se convierte a disco). Como mucho
+    /// se cuenta con 12 dB, para que subirlo de golpe no encuentre picos enormes en el búfer.
+    pub fn set_volume(&mut self, v: f64) {
+        self.lim.vol = v.clamp(0.25, 1.0);
+    }
+
+    /// Solo el limitador, para la salida del EQ sin efectos.
+    pub fn limit(&mut self, buf: &mut [f64]) {
+        self.lim.run(buf, self.ch);
+    }
+
     /// Rehace la cadena conservando las instancias existentes (misma clave): un cambio de
     /// orden o de activación no corta colas ni estados.
     pub fn configure(&mut self, slots: &[DspSlot], reg: &PluginRegistry) -> Vec<String> {
@@ -396,7 +426,22 @@ mod tests {
         assert!(o.iter().all(|v| *v == 0.8));
         o.clear();
         c.process(&[0.9; 10], &mut o);
-        assert!(o.iter().all(|v| *v <= LIM_CEIL + 1e-12), "{o:?}");
+        assert!(o.iter().all(|v| *v <= db(LIM_CEIL_DB) + 1e-12), "{o:?}");
+        // Otro techo, y sin limitador.
+        for (ceil, max) in [(Some(-6.0), db(-6.0)), (None, 1.8)] {
+            c.set_limiter(ceil);
+            o.clear();
+            c.process(&[0.9; 10], &mut o);
+            assert!(o.iter().all(|v| (*v - max).abs() < 1e-12), "{ceil:?}: {o:?}");
+        }
+        // A medio volumen, 1,8 sale a 0,9: no hay nada que limitar. A volumen 1, sí.
+        c.set_limiter(Some(LIM_CEIL_DB));
+        for (vol, max) in [(0.5, 1.8), (1.0, db(LIM_CEIL_DB))] {
+            c.set_volume(vol);
+            o.clear();
+            c.process(&[0.9; 10], &mut o);
+            assert!(o.iter().all(|v| (*v - max).abs() < 1e-12), "{vol}: {o:?}");
+        }
     }
 
     #[test]

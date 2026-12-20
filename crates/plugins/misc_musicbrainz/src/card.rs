@@ -13,7 +13,7 @@ const GAP: Duration = Duration::from_millis(1100);
 /// Esperas tras un 503 (s).
 const BACKOFF: [u64; 3] = [2, 4, 8];
 
-fn ws(path: &str) -> Result<Value, String> {
+pub fn ws(path: &str) -> Result<Value, String> {
     let url = format!("https://musicbrainz.org/ws/2/{path}&fmt=json");
     for wait in BACKOFF.into_iter().map(Some).chain([None]) {
         std::thread::sleep(GAP);
@@ -171,10 +171,25 @@ pub fn track_info(arg: &str) -> Result<String, String> {
         let v = ws(&format!("recording?query={}&limit=50", enc(&format!("recording:{} AND artist:{}", phrase(t), phrase(artist)))))?;
         id = best(&v, title, artist, dur).and_then(|r| r["id"].as_str()).map(String::from);
     }
-    let Some(id) = id else { return Ok(String::new()) };
+    match id {
+        Some(id) => card_of(&id, album, ""),
+        None => Ok(String::new()),
+    }
+}
+
+/// `grabación\tlanzamiento` (de una búsqueda) → ficha JSON.
+pub fn track_card(arg: &str) -> Result<String, String> {
+    let (id, rel) = arg.split_once('\t').unwrap_or((arg, ""));
+    if id.is_empty() || !format!("{id}{rel}").chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        return Err("MusicBrainz: identificador no válido".into());
+    }
+    card_of(id, "", rel)
+}
+
+fn card_of(id: &str, album: &str, release: &str) -> Result<String, String> {
     let rec = ws(&format!("recording/{id}?inc=artist-credits+isrcs+genres+releases+release-groups+url-rels+artist-rels+work-rels+work-level-rels"))?;
     // Lo siguiente completa la ficha: si falla, se da lo que haya.
-    let rel = match pick_release(&rec, album).and_then(|r| r["id"].as_str()) {
+    let rel = match Some(release).filter(|r| !r.is_empty()).or_else(|| pick_release(&rec, album).and_then(|r| r["id"].as_str())) {
         Some(r) => ws(&format!("release/{r}?inc=labels")).unwrap_or_default(),
         None => Value::Null,
     };

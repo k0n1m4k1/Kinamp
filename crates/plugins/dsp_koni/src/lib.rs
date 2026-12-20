@@ -1,5 +1,7 @@
-//! dsp_koni — «Efectos Koni»: crossfeed, espacial, ancho, compresor, reverb, graves y excitador,
-//! portados (y corregidos) del plugin KoniEqualizer para SDR# (third_party/KoniEqualizer/Dsp).
+//! dsp_koni — «Efectos de sonido»: crossfeed, ancho, nivelador, compresor, reverb, graves, excitador y
+//! soporte (casete, vinilo, cinta). La placa de la reverb y el soporte vienen de KoniSynth; el
+//! crossfeed, el ancho, el compresor, los graves y el excitador, del plugin KoniEqualizer para
+//! SDR#, corregidos (third_party/KoniEqualizer/Dsp).
 //!
 //! Comunes a todos los módulos: audio f64, sesgo anti-denormal de 1e-20 en cada IIR/comb
 //! (`util::DENORM`), memoria reservada solo en `prepare`, todo parámetro en rampa de 20 ms (o
@@ -14,8 +16,10 @@ pub mod bass;
 pub mod compressor;
 pub mod crossfeed;
 pub mod exciter;
+pub mod leveler;
+pub mod media;
+mod plate;
 pub mod reverb;
-pub mod spatial;
 pub mod util;
 pub mod width;
 
@@ -30,23 +34,24 @@ impl DspPlugin for KoniDsp {
         "dsp_koni"
     }
     fn name(&self) -> &'static str {
-        "Efectos Koni"
+        "Efectos de sonido"
     }
     fn description(&self) -> &'static str {
-        "Crossfeed bs2b, virtualizador de auriculares, ancho estéreo, compresor con lookahead, Freeverb, realce de graves y excitador sobremuestreado ×8. Portados y corregidos de KoniEqualizer (SDR#)."
+        "Crossfeed para auriculares, ancho estéreo, compresor, reverberación de placa y de salas, realce de graves, excitador y sonido de casete, vinilo y cinta."
     }
     fn modules(&self) -> Vec<DspModuleInfo> {
-        vec![crossfeed::info(), spatial::info(), width::info(), compressor::info(), reverb::info(), bass::info(), exciter::info()]
+        vec![crossfeed::info(), width::info(), leveler::info(), compressor::info(), reverb::info(), bass::info(), exciter::info(), media::info()]
     }
     fn create(&self, module: &str) -> Option<Box<dyn DspEffect>> {
         Some(match module {
             crossfeed::ID => Box::new(crossfeed::Crossfeed::new()),
-            spatial::ID => Box::new(spatial::Spatial::new()),
             width::ID => Box::new(width::Width::new()),
+            leveler::ID => Box::new(leveler::Leveler::new()),
             compressor::ID => Box::new(compressor::Compressor::new()),
             reverb::ID => Box::new(reverb::Reverb::new()),
             bass::ID => Box::new(bass::Bass::new()),
             exciter::ID => Box::new(exciter::Exciter::new()),
+            media::ID => Box::new(media::Media::new()),
             _ => return None,
         })
     }

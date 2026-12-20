@@ -105,7 +105,7 @@ fn main() {
             let q = queue.clone();
             let (etx, erx) = channel();
             let cfg = EngineConfig {
-                output: if render { "out_disk".into() } else { "out_cpal".into() },
+                output: if render { "out_disk".into() } else { kinamp_app::config::DEVICE_OUTPUT.into() },
                 device,
                 eq: if eq { demo_eq() } else { EqParams::default() },
                 volume: 1.0,
@@ -113,7 +113,7 @@ fn main() {
                 buffer_ms: 250,
                 input: InputConfig::default(),
                 recorder: if rec { reg.output("out_disk") } else { None },
-                crossfade: 0.0, fade_curve: Default::default(), rg: Default::default(), loudness: None, dsp: dsp.clone(),
+                crossfade: 0.0, fade_curve: Default::default(), rg: Default::default(), loudness: None, dsp: dsp.clone(), fx: Default::default(), out: Default::default(),
             };
             let engine = Engine::new(
                 reg,

@@ -35,15 +35,18 @@ crates/
     in_sdr                          radio FM con RTL-SDR (R820T/R820T2/R828D; rtl-sdr-rs, MPL-2.0):
                                     fm://98.4, estéreo, RDS (PS, RadioText, RT+, PTY), barrido
     mf_common                       lector Media Foundation compartido (in_wma, in_net)
-    out_cpal                        dispositivo: WASAPI compartido (Windows), ALSA/PipeWire (Linux;
+    out_cpal                        dispositivo: CoreAudio (macOS), ALSA/PipeWire (Linux;
                                     sigue la frecuencia de la pista si PipeWire la permite)
-    out_wasapi                      WASAPI exclusivo, bit-perfect (solo Windows)
+    out_wasapi                      WASAPI compartido, de baja latencia o exclusivo (solo Windows)
     out_alsa                        ALSA `hw:` directo, sin remuestreo (solo Linux)
     out_disk                        WAV 16/24/32f, FLAC 16/24 (flacenc, Apache-2.0); etiquetas y
                                     portada de la pista (FLAC: VORBIS_COMMENT + PICTURE; WAV:
                                     LIST/INFO + chunk `id3 ` v2.4 con APIC)
-    dsp_koni                        efectos «Koni»: crossfeed bs2b, espacial, compresor, ancho
-                                    estéreo, realce de graves, excitador (×8), reverb Freeverb
+    dsp_koni                        efectos de sonido: crossfeed, ancho estéreo, nivelador
+                                    (Preferencias → Volumen, modo continuo; va antes del EQ),
+                                    compresor, realce de graves, excitador (×8), reverb (placa de
+                                    Dattorro de KoniSynth y red FDN de 8 líneas para las salas) y
+                                    casete/vinilo/cinta (también de KoniSynth)
     out_null                        descarte a ritmo de tiempo real (pruebas)
     in_cdaudio                      CD de audio (CDDA) con títulos de gnudb/CD-Text (Windows y Linux)
     vis_avs                         visualización AVS: 28 efectos en GPU (Vulkan) en el proceso
@@ -74,7 +77,7 @@ no se carga. Los metadatos se guardan en `plugins.toml` (carpeta de configuraci�
 
 | Etapa | Implementación | Medida |
 |---|---|---|
-| Ruta sin EQ, misma fs | sin procesado; dither solo si hay alteración | WAV 16 bit → disco: **bit-exacto** (529 200 muestras) |
+| Ruta sin EQ, misma fs | sin procesado; dither solo en salidas de 16 bits, si hay alteración o el fichero tiene más bits (configurable) | WAV 16 bit → disco: **bit-exacto** (529 200 muestras) |
 | EQ | prototipos analógicos de 2.º orden (sin bilineal) → FIR por muestreo en frecuencia, f64 | error vs analógico, 10 bandas, 20 Hz–20 kHz: lineal L=65535 **0,012 dB**; mínima **0,0001 dB** |
 | EQ, caso extremo | pico 30 Hz +12 dB Q4 a 44,1 kHz, L=32767 | lineal 0,94 dB (→ usar 131071 taps o fase mínima: 0,005 dB) |
 | Convolución | overlap-save particionado (B=2048), latencia compensada | vs convolución directa: 2,3e-14; ×105 tiempo real con 131071 taps estéreo |
@@ -94,7 +97,7 @@ con `-p` ocupan 5,9 MB en total; para distribuir:
 for p in in_mp3 in_flac in_ogg in_wav in_m4a; do cargo build --release -p $p; done
 ```
 Para la distribución, los plugins van en `plugins/` junto al ejecutable. En Windows no se
-copian `out_alsa`; en Linux, ni `in_wma` ni `out_wasapi` (son plugins vacíos en el otro SO).
+copian `out_alsa` ni `out_cpal`; en Linux, ni `in_wma` ni `out_wasapi` (son plugins vacíos en el otro SO).
 Copie `skins/` junto al ejecutable para tener los skins incluidos.
 
 ## Detalle de funciones
@@ -114,7 +117,7 @@ El [manual](manual.es.md) es la referencia de uso; aquí queda el detalle técni
   aparecen como un dispositivo más.
 - Grabar mientras se escucha: menú Opciones → «Grabar mientras suena» o Ctrl+R (apagado al
   arrancar; el visualizador muestra ● REC mientras graba; escribe en un hilo aparte, sin frenar el
-  audio). Convertir a disco sin sonar: salida activa «Disk writer» (el visualizador muestra
+  audio). Convertir a disco sin sonar: salida activa «Guardar en fichero» (el visualizador muestra
   «A DISCO» y el %; sin ritmo de tiempo real, un fichero por pista). Formato y carpeta en Opciones. Cada pista va
   a su propio fichero «Artista - Título»; la radio en directo, un fichero por emisión. Si ya
   existe un fichero con ese nombre, se añade la fecha y hora local («Artista - Título
@@ -122,7 +125,8 @@ El [manual](manual.es.md) es la referencia de uso; aquí queda el detalle técni
   título, artista, álbum, artista del álbum, fecha, nº de pista y disco, género y portada.
 - Efectos: Opciones → Efectos (DSP). Módulos de los plugins `dsp_*` en una cadena ordenable
   (Subir/Bajar) tras el EQ; todos apagados por defecto (salida bit a bit idéntica). Los cambios
-  se oyen al momento, con fundido de 20 ms al activar o desactivar.
+  se oyen al momento, con fundido de 20 ms al activar o desactivar. El
+  limitador final (Preferencias → Volumen) y su techo son configurables.
 - Radio FM (RTL-SDR, plugin `in_sdr`): RadioCast (Alt+R) → «Radio FM (SDR)».
   «Barrer banda» recorre 87,5–108 MHz (≈ 2 s; 12 ventanas de 1,8 MHz) y lista las emisoras
   con su relación señal/ruido; los nombres RDS (PS) llegan en segundo plano (3 s por ventana
@@ -281,8 +285,8 @@ todas las hojas de un skin clásico (`.wsz`, también `gen.bmp`/`genex.bmp`) y a
   intentaba abrir un fichero de log en una ruta del autor en cada trama: eliminado. Ogg
   encadenado (radios Icecast Opus/Vorbis que cambian de serial por canción) sin verificar.
 - Spotify (`in_spotify`): cliente no oficial (librespot); solo cuentas Premium.
-   Sin Spotify Connect (no aparece como dispositivo), sin búsqueda en el
-  catálogo (solo sus listas y los enlaces que pegue) ni «Canciones que te gustan». En Linux
+   Sin Spotify Connect (no aparece como dispositivo). La búsqueda en el catálogo
+  (`InputPlugin::find`) solo se usa para completar datos y etiquetas. Sin «Canciones que te gustan». En Linux
   usa OpenSSL (`libssl`); el `cargo check` cruzado también excluye `in_spotify`.
 
 

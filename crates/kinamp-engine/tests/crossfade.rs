@@ -81,7 +81,7 @@ fn run_with(fade: f64, curve: FadeCurve, rg: RgConfig, loudness: Option<Loudness
         fade_curve: curve,
         rg,
         loudness,
-        dsp: Vec::new(),
+        dsp: Vec::new(), fx: Default::default(), out: Default::default(),
     };
     let mut queue = vec![PathBuf::from("0.5.dc")];
     let next: NextProvider = Box::new(move || queue.pop());

@@ -106,7 +106,7 @@ fn live_input_never_seeks_on_output_or_eq_change() {
         fade_curve: Default::default(),
         rg: Default::default(),
         loudness: None,
-        dsp: Vec::new(),
+        dsp: Vec::new(), fx: Default::default(), out: Default::default(),
     };
     let engine = Engine::new(reg, cfg, Box::new(|| None), Box::new(|_| {}));
     engine.send(Command::Play("radio.live".into()));

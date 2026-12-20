@@ -139,7 +139,7 @@ fn heard_tracks_wall_clock_and_pause() {
         fade_curve: FadeCurve::EqualPower,
         rg: Default::default(),
         loudness: None,
-        dsp: Vec::new(),
+        dsp: Vec::new(), fx: Default::default(), out: Default::default(),
     };
     let next: NextProvider = Box::new(|| None);
     let (tx, rx) = mpsc::channel();

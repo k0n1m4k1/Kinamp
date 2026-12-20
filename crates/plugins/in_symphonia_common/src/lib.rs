@@ -128,6 +128,60 @@ pub struct SymphoniaDecoder {
     pos: u64,
 }
 
+/// WAV cuya cabecera RIFF declara menos bytes de los que tiene el fichero (algunos programas la
+/// escriben antes de añadir sus bloques, p. ej. `atem`/`slic` de los bucles de ReCycle). Symphonia
+/// los rechaza («chunk length exceeds parent»); ffmpeg y otros reproductores los aceptan. Se lee el
+/// fichero tal cual, con la longitud RIFF corregida a la real.
+struct RiffFix {
+    file: File,
+    /// Longitud RIFF real, en little endian (bytes 4..8 del fichero).
+    riff: [u8; 4],
+    pos: u64,
+}
+
+impl RiffFix {
+    /// La longitud RIFF que corresponde a un fichero WAV de `len` bytes, si la declarada es menor.
+    fn length(mut file: &File, len: u64) -> Option<[u8; 4]> {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut h = [0u8; 12];
+        let ok = file.read_exact(&mut h).is_ok();
+        file.seek(SeekFrom::Start(0)).ok()?;
+        let declared = u32::from_le_bytes([h[4], h[5], h[6], h[7]]);
+        let real = u32::try_from(len.checked_sub(8)?).ok().filter(|&r| r < u32::MAX)?;
+        (ok && &h[0..4] == b"RIFF" && &h[8..12] == b"WAVE" && declared < real).then(|| real.to_le_bytes())
+    }
+}
+
+impl std::io::Read for RiffFix {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.file.read(buf)?;
+        for (i, b) in buf[..n].iter_mut().enumerate() {
+            if let Some(k) = (self.pos + i as u64).checked_sub(4).filter(|&k| k < 4) {
+                *b = self.riff[k as usize];
+            }
+        }
+        self.pos += n as u64;
+        Ok(n)
+    }
+}
+
+impl std::io::Seek for RiffFix {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.pos = self.file.seek(to)?;
+        Ok(self.pos)
+    }
+}
+
+impl MediaSource for RiffFix {
+    fn is_seekable(&self) -> bool {
+        true
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        self.file.metadata().map(|m| m.len()).ok()
+    }
+}
+
 impl SymphoniaDecoder {
     /// Metadatos modificables (título de emisora, bitrate declarado…).
     pub fn info_mut(&mut self) -> &mut TrackInfo {
@@ -138,7 +192,11 @@ impl SymphoniaDecoder {
 path: &Path, codec_label: &str, trim: Option<Trim>) -> Result<Self> {
         let file = File::open(path)?;
         let file_len = file.metadata().map(|m| m.len()).ok();
-        Self::open_source(Box::new(file), path.extension().and_then(|e| e.to_str()), file_len, codec_label, trim)
+        let src: Box<dyn MediaSource> = match file_len.and_then(|len| RiffFix::length(&file, len)) {
+            Some(riff) => Box::new(RiffFix { file, riff, pos: 0 }),
+            None => Box::new(file),
+        };
+        Self::open_source(src, path.extension().and_then(|e| e.to_str()), file_len, codec_label, trim)
     }
 
     /// Como [`open`](Self::open) sobre cualquier fuente (red…). `ext` = pista de formato;

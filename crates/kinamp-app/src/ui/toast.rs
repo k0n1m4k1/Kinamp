@@ -220,9 +220,14 @@ impl App {
                 cover_img: None,
             };
         }
-        let title = nonempty(&info.title).unwrap_or(stem);
+        // Lo que falte, de la ficha guardada (petición automática o «Completar datos»).
+        let (card, saved) = super::info_win::naming(path, &info, false, None).ask.cached();
+        let card = card.unwrap_or_default();
+        let some = |s: &String| Some(s.clone()).filter(|s| !s.is_empty());
         let artist = nonempty(&info.artist).or(nonempty(&info.album_artist));
-        let line2 = [artist, nonempty(&info.album)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+        let named = if artist.is_none() && !card.artist.is_empty() { some(&card.title) } else { None };
+        let title = named.or(nonempty(&info.title)).unwrap_or(stem);
+        let line2 = [artist.or(some(&card.artist)), nonempty(&info.album).or(some(&card.album))].into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let mut l3 = Vec::new();
         if let Some(d) = info.duration {
             l3.push(fmt_dur(d));
@@ -233,10 +238,12 @@ impl App {
         if info.sample_rate > 0 {
             l3.push(fmt_khz(info.sample_rate));
         }
-        if let Some(y) = nonempty(&info.date) {
+        if let Some(y) = nonempty(&info.date).or(some(&card.date)) {
             l3.push(y.chars().take(4).collect());
         }
-        Content { path: path.to_path_buf(), caption: tr("Ahora suena"), title, line2, line3: l3.join(" · "), cover: info.cover.map(|c| c.data), cover_img: None }
+        let folder = if info.cover.is_some() || kinamp_core::is_url(path) { None } else { self.info_folder(path) };
+        let cover = info.cover.map(|c| c.data).or(folder).or(saved.map(Arc::from));
+        Content { path: path.to_path_buf(), caption: tr("Ahora suena"), title, line2, line3: l3.join(" · "), cover, cover_img: None }
     }
 
     fn content_for_title(&mut self, path: &Path, t: &str) -> Content {
@@ -246,6 +253,10 @@ impl App {
         };
         let station = self.toast.station.as_ref().filter(|s| s.0 == path).map(|s| s.1.clone()).unwrap_or_else(|| host_of(path));
         let (song, artist) = split_live(t);
+        // La portada de la canción, si se conoce; si no, la imagen de la emisora.
+        let ask = crate::musicbrainz::Ask { title: song.clone(), artist: artist.clone(), ..Default::default() };
+        c.cover = ask.cached().1.map(Arc::from).or_else(|| self.track_info(path).and_then(|i| i.cover).map(|c| c.data));
+        c.cover_img = None;
         c.caption = tr("Radio · ahora suena");
         c.title = song;
         c.line2 = if artist.is_empty() { station } else { format!("{artist} · {station}") };
@@ -336,6 +347,20 @@ impl App {
                     self.toast_show(c);
                 }
             }
+        }
+    }
+
+    /// Llegaron los datos de lo que suena: si el aviso sigue a la vista, se completa.
+    pub(super) fn toast_refresh(&mut self, path: &Path) {
+        let Some(old) = self.toast.content.as_ref().filter(|c| c.path == path).map(|c| (c.cover.clone(), c.line2.clone())) else { return };
+        let c = match self.toast.last_title.clone().filter(|(p, _)| p == path) {
+            Some((p, t)) => self.content_for_title(&p, &t),
+            None => self.content_for_track(path),
+        };
+        if c.cover.as_deref() != old.0.as_deref() || c.line2 != old.1 {
+            self.toast_show(c);
+        } else {
+            self.toast.content = Some(c);
         }
     }
 

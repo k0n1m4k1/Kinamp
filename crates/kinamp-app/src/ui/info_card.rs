@@ -30,9 +30,9 @@ use crate::trf;
 
 /// Área de contenido mínima (unidades) para la ficha; con menos, la vista compacta.
 const MIN_W: i32 = 190;
+/// Ampliación de la ficha dentro de RadioCast: allí las unidades son las del sistema, no las del skin.
+pub(super) const SIDE_K: f32 = 1.25;
 const MIN_H: i32 = 180;
-/// Tamaño de la ventana al elegir «Vista ampliada».
-pub const SIZE_BIG: [i32; 2] = [275, 406];
 const TAB_H: i32 = 17;
 const FOOT_H: i32 = 25;
 const ICON: i32 = 19;
@@ -50,8 +50,14 @@ pub enum Site {
     YouTube,
     YouTubeMusic,
     SoundCloud,
+    AppleMusic,
+    AmazonMusic,
     MusicBrainz,
 }
+
+/// «Escuchar en» y «Ver en».
+const LISTEN: [Site; 5] = [Site::Spotify, Site::YouTubeMusic, Site::AppleMusic, Site::AmazonMusic, Site::SoundCloud];
+const SEE: [Site; 2] = [Site::YouTube, Site::MusicBrainz];
 
 impl Site {
     fn name(self) -> &'static str {
@@ -60,6 +66,8 @@ impl Site {
             Site::YouTube => "YouTube",
             Site::YouTubeMusic => "YouTube Music",
             Site::SoundCloud => "SoundCloud",
+            Site::AppleMusic => crate::apple::NAME,
+            Site::AmazonMusic => "Amazon Music",
             Site::MusicBrainz => "MusicBrainz",
         }
     }
@@ -68,7 +76,21 @@ impl Site {
             Site::Spotify => 0xFF1E_D760,
             Site::YouTube | Site::YouTubeMusic => 0xFFFF_0033,
             Site::SoundCloud => 0xFFFF_5500,
+            Site::AppleMusic => 0xFFFA_2D48,
+            Site::AmazonMusic => 0xFF25_D1DA,
             Site::MusicBrainz => 0xFFBA_478F,
+        }
+    }
+    /// Color del dibujo sobre `color`.
+    fn ink(self) -> Color {
+        if matches!(self, Site::Spotify | Site::AmazonMusic) { 0xFF10_1010 } else { 0xFFFF_FFFF }
+    }
+    /// Letras en vez de dibujo.
+    fn letters(self) -> Option<(&'static str, f32)> {
+        match self {
+            Site::MusicBrainz => Some(("MB", 8.5)),
+            Site::AmazonMusic => Some(("a", 13.0)),
+            _ => None,
         }
     }
 }
@@ -76,6 +98,8 @@ impl Site {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum InfoBtn {
     Pen,
+    /// Pasar a la vista ampliada (o, si ya lo está, `true`, a la compacta).
+    Grow(bool),
     Tab(u8),
     Open(Site),
     Complete,
@@ -88,8 +112,93 @@ pub enum InfoBtn {
 enum Job {
     Details(PathBuf, Result<TrackInfo, String>),
     Artist(PathBuf, Result<ArtistInfo, String>),
-    Card(Ask, Result<Option<(Card, Option<Vec<u8>>)>, String>),
+    Card(Ask, musicbrainz::Completed),
     Candidates(PathBuf, Result<Vec<Candidate>, String>),
+    /// Coincidencias en un servicio, y ficha de la elegida (o del enlace copiado).
+    Found(Ask, Result<Vec<Found>, String>),
+    Filled(Ask, String, Result<TrackInfo, String>),
+}
+
+/// Coincidencia en un servicio: dirección y ficha.
+pub type Found = (String, TrackInfo);
+
+/// Servicios donde buscar una pista: nombre y plugin.
+/// (Apple Music no es un plugin: su buscador es público.)
+pub const SERVICES: [(&str, &str); 3] = [("Spotify", "in_spotify"), ("SoundCloud", "in_soundcloud"), (crate::apple::NAME, "")];
+
+/// Dónde pedir datos, por orden alfabético (el de los menús): nombre e índice en [`SERVICES`]
+/// (`None` = MusicBrainz).
+pub const SOURCES: [(&str, Option<u8>); 4] = [(crate::apple::NAME, Some(2)), ("MusicBrainz", None), ("SoundCloud", Some(1)), ("Spotify", Some(0))];
+
+/// Título y artista para buscar. Sin artista en las etiquetas, «Artista - Título» del nombre.
+pub fn song_of(a: &Ask) -> (String, String) {
+    if a.artist.trim().is_empty() { super::toast::split_live(&plain_title(&a.title, "")) } else { (a.title.clone(), a.artist.clone()) }
+}
+
+/// Busca una canción en el servicio `s`. Bloquea (red).
+pub fn find_in(reg: &kinamp_core::PluginRegistry, s: usize, title: &str, artist: &str) -> Result<Vec<Found>, String> {
+    let (name, id) = SERVICES[s];
+    if id.is_empty() {
+        return crate::apple::find(&plain_title(title, artist), artist, 12).map_err(|e| tr(&e).to_string());
+    }
+    let Some(p) = reg.inputs.iter().find(|p| p.id() == id && reg.is_enabled(id)) else {
+        return Err(trf!("plugin {} no disponible o desactivado (Preferencias → Plugins de entrada)", name));
+    };
+    p.find(&plain_title(title, artist), artist, 12).unwrap_or_else(|| Err(kinamp_core::err!("sin directorio"))).map_err(|e| tr(&e.to_string()).to_string())
+}
+
+/// Título para buscar. Sin artista suele salir del nombre del fichero: fuera el número de pista
+/// y los guiones bajos.
+pub fn plain_title(title: &str, artist: &str) -> String {
+    let t = title.replace('_', " ");
+    let cut = t.trim_start_matches(|c: char| c.is_ascii_digit() || " .-".contains(c));
+    if artist.is_empty() && !cut.is_empty() { cut.to_string() } else { t }
+}
+
+/// Prefijo de una coincidencia de MusicBrainz en la lista de elegir: `mb:<grabación>/<lanzamiento>`.
+const MB: &str = "mb:";
+
+fn from_mb(h: &musicbrainz::Hit) -> Found {
+    let s = |v: &str| (!v.is_empty()).then(|| v.to_string());
+    let i = TrackInfo { title: s(&h.title), artist: s(&h.artist), album: s(&h.album), date: s(&h.year), duration: (h.length > 0.0).then_some(h.length), ..Default::default() };
+    (format!("{MB}{}/{}", h.recording, h.release), i)
+}
+
+/// Ficha con portada de una dirección de Spotify o SoundCloud. Bloquea (red).
+pub fn details_of(reg: &kinamp_core::PluginRegistry, url: &str) -> Result<TrackInfo, String> {
+    if crate::apple::id(url).is_some() {
+        return crate::apple::details(url).map_err(|e| tr(&e).to_string());
+    }
+    let p = PathBuf::from(url);
+    reg.input_for(&p).and_then(|i| i.details(&p)).unwrap_or_else(|| Err(kinamp_core::err!("sin ficha"))).map_err(|e| tr(&e.to_string()).to_string())
+}
+
+/// Servicio de un enlace del que se pueden sacar datos.
+pub fn link_service(url: &str) -> Option<&'static str> {
+    service(Path::new(url)).or_else(|| crate::apple::id(url).map(|_| crate::apple::NAME))
+}
+
+/// Enlace de una pista de Spotify, SoundCloud o Apple Music que esté en el portapapeles.
+pub fn copied_link() -> Option<String> {
+    let t = crate::clip::text()?;
+    let t = t.trim();
+    (t.len() < 400 && !t.contains(char::is_whitespace) && link_service(t).is_some()).then(|| t.to_string())
+}
+
+/// Una línea para elegir: «Título — Artista · Álbum (año) · 3:20».
+pub fn found_label(i: &TrackInfo) -> String {
+    let s = |v: &Option<String>| nonempty(v).unwrap_or_default();
+    let mut t = format!("{} — {}", s(&i.title), s(&i.artist));
+    if let Some(a) = nonempty(&i.album) {
+        t.push_str(&format!(" · {a}"));
+    }
+    if let Some(d) = nonempty(&i.date) {
+        t.push_str(&format!(" ({})", d.chars().take(4).collect::<String>()));
+    }
+    if let Some(d) = i.duration {
+        t.push_str(&format!(" · {}", clock(d)));
+    }
+    if t.chars().count() > 90 { t.chars().take(89).chain(['…']).collect() } else { t }
 }
 
 /// Parte de `InfoUi` propia de la ficha.
@@ -121,6 +230,7 @@ pub struct CardUi {
     moving: bool,
     manual: Option<Instant>,
     candidates: Vec<Candidate>,
+    found: Vec<Found>,
     scroll: f32,
     scroll_max: f32,
     pub btns: Vec<(Rect, InfoBtn)>,
@@ -157,33 +267,35 @@ pub(super) fn service(path: &Path) -> Option<&'static str> {
 }
 
 /// Filas de «Datos»: (rótulo, valor, de dónde sale). Lo de la pista manda; MusicBrainz rellena.
-fn rows(i: &TrackInfo, station: Option<&str>, artist: &str, card: Option<&Card>, src: &'static str, file_src: &'static str) -> Vec<(&'static str, String, &'static str)> {
-    let mut v: Vec<(&'static str, String, &'static str)> = Vec::new();
+fn rows(i: &TrackInfo, station: Option<&str>, artist: &str, card: Option<&Card>, src: &'static str, file_src: &'static str) -> Vec<(&'static str, String, String)> {
+    let mut v: Vec<(&'static str, String, String)> = Vec::new();
     let c = card.cloned().unwrap_or_default();
-    let mut add = |label: &'static str, own: Option<String>, extra: String, src: &'static str| match own {
-        Some(s) => v.push((label, s, src)),
-        None if !extra.is_empty() => v.push((label, extra, "MusicBrainz")),
+    let from = |k: &str| c.source(k).to_string();
+    let mut add = |label: &'static str, own: Option<String>, (extra, es): (String, String), src: &'static str| match own {
+        Some(s) => v.push((label, s, src.to_string())),
+        None if !extra.is_empty() => v.push((label, extra, es)),
         None => {}
     };
-    add(tr("Emisora"), station.map(String::from), String::new(), src);
+    let no = || (String::new(), String::new());
+    add(tr("Emisora"), station.map(String::from), no(), src);
     // En SoundCloud es quien subió el tema: sus condiciones piden citarlo.
-    add(if src == "SoundCloud" { tr("Subido por") } else { tr("Artista del álbum") }, nonempty(&i.album_artist).filter(|a| a != artist), String::new(), src);
+    add(if src == "SoundCloud" { tr("Subido por") } else { tr("Artista del álbum") }, nonempty(&i.album_artist).filter(|a| a != artist), no(), src);
     if station.is_some() || nonempty(&i.album).is_none() {
-        add(tr("Álbum"), None, c.album, src);
+        add(tr("Álbum"), None, (c.album.clone(), from("album")), src);
     }
-    add(tr("Publicado"), nonempty(&i.date), c.date, src);
+    add(tr("Publicado"), nonempty(&i.date), (c.date.clone(), from("date")), src);
     let track = match (i.track_no, i.disc_no) {
         (Some(t), Some(d)) => Some(trf!("{} · disco {}", t, d)),
         (Some(t), None) => Some(t.to_string()),
         _ => None,
     };
-    add(tr("Pista"), track, String::new(), src);
-    add(tr("Género"), nonempty(&i.genre), c.genres.join(", "), src);
-    add(tr("Autores"), None, c.authors.join(", "), src);
-    add(tr("Productor"), None, c.producers.join(", "), src);
-    add(tr("Sello"), nonempty(&i.label), c.label, src);
-    add("ISRC", nonempty(&i.isrc), c.isrc, src);
-    add(tr("Duración"), i.duration.filter(|d| *d > 0.0).map(clock), String::new(), file_src);
+    add(tr("Pista"), track, no(), src);
+    add(tr("Género"), nonempty(&i.genre), (c.genres.join(", "), from("genres")), src);
+    add(tr("Autores"), None, (c.authors.join(", "), from("authors")), src);
+    add(tr("Productor"), None, (c.producers.join(", "), from("producers")), src);
+    add(tr("Sello"), nonempty(&i.label), (c.label.clone(), from("label")), src);
+    add("ISRC", nonempty(&i.isrc), (c.isrc.clone(), from("isrc")), src);
+    add(tr("Duración"), i.duration.filter(|d| *d > 0.0).map(clock), no(), file_src);
     let mut f: Vec<String> = Vec::new();
     if !i.codec.is_empty() {
         f.push(i.codec.clone());
@@ -197,7 +309,7 @@ fn rows(i: &TrackInfo, station: Option<&str>, artist: &str, card: Option<&Card>,
     if let Some(b) = i.bitrate_kbps {
         f.push(format!("{b} kbps"));
     }
-    add(tr("Formato"), (!f.is_empty()).then(|| f.join(" · ")), String::new(), file_src);
+    add(tr("Formato"), (!f.is_empty()).then(|| f.join(" · ")), no(), file_src);
     v
 }
 
@@ -239,6 +351,9 @@ fn site_url(s: Site, path: &Path, ask: &Ask, card: Option<&Card>) -> String {
         Site::YouTube => known("youtube").unwrap_or_else(|| format!("https://www.youtube.com/results?search_query={q}")),
         Site::SoundCloud if service(path) == Some("SoundCloud") => path.to_string_lossy().into_owned(),
         Site::SoundCloud => known("soundcloud").unwrap_or_else(|| format!("https://soundcloud.com/search?q={q}")),
+        // Al pulsar se busca la canción exacta (`info_click`); sin ella, esto.
+        Site::AppleMusic => known("apple music").unwrap_or_else(|| format!("https://music.apple.com/search?term={q}")),
+        Site::AmazonMusic => format!("https://music.amazon.com/search/{q}"),
         Site::MusicBrainz => match card.filter(|c| !c.recording.is_empty()) {
             Some(c) => format!("https://musicbrainz.org/recording/{}", c.recording),
             None => format!("https://musicbrainz.org/search?query={q}&type=recording"),
@@ -306,11 +421,22 @@ fn glyph(b: InfoBtn, x: f32, y: f32) -> bool {
             let d = ((x - 0.5).powi(2) + (y - 0.5).powi(2)).sqrt();
             (0.29..=0.345).contains(&d) || ((0.42..=0.64).contains(&x) && (y - 0.5).abs() <= (0.64 - x) * 0.6)
         }
+        // Dos corcheas unidas.
+        InfoBtn::Open(Site::AppleMusic) => {
+            let head = |cx: f32, cy: f32| ((x - cx) / 0.085).powi(2) + ((y - cy) / 0.068).powi(2) <= 1.0;
+            let stem = |sx: f32, top: f32, end: f32| (x - sx).abs() <= 0.024 && (top..=end).contains(&y);
+            let beam = (0.416..=0.684).contains(&x) && { let t = 0.31 - (x - 0.416) * 0.19; (t..=t + 0.085).contains(&y) };
+            head(0.36, 0.69) || head(0.60, 0.64) || stem(0.44, 0.31, 0.69) || stem(0.66, 0.27, 0.64) || beam
+        }
         InfoBtn::Open(Site::SoundCloud) => {
             let c = |cx: f32, cy: f32, r: f32| (x - cx).powi(2) + (y - cy).powi(2) <= r * r;
             let cloud = (x >= 0.46 && (c(0.56, 0.49, 0.145) || c(0.72, 0.56, 0.095))) || ((0.46..=0.72).contains(&x) && (0.5..=0.655).contains(&y));
             let bars = [(0.22, 0.56), (0.30, 0.48), (0.38, 0.43)].iter().any(|&(bx, top)| (x - bx).abs() <= 0.024 && (top..=0.655).contains(&y));
             cloud || bars
+        }
+        InfoBtn::Grow(big) => {
+            let (a, b) = if big { (0.60, 0.38) } else { (0.40, 0.62) };
+            seg(x, y, (0.26, a), (0.5, b)).min(seg(x, y, (0.5, b), (0.74, a))) <= 0.06
         }
         InfoBtn::Pen => seg(x, y, (0.36, 0.64), (0.70, 0.30)) <= 0.095 || ((0.20..0.36).contains(&x) && y > 0.5 && y < 0.82 && x + (1.0 - y) < 0.58 && x - 0.18 >= 0.0 && (1.0 - y) - 0.18 >= 0.0),
         _ => false,
@@ -386,11 +512,16 @@ impl App {
     /// Hay algo pendiente de llegar o moviéndose: seguir con los ticks aunque no suene nada.
     pub(super) fn info_waiting(&self) -> bool {
         let c = &self.info.card;
-        self.win(Kind::Info).is_some() && (!c.jobs.is_empty() || c.moving || c.manual.is_some() || (self.st.cfg.info_tab == 1 && c.lyric.is_none() && self.info_big() && self.info_path().is_some()))
+        self.win(self.ik).is_some() && (!c.jobs.is_empty() || c.moving || c.manual.is_some() || (self.st.cfg.info_tab == 1 && c.lyric.is_none() && self.info_big() && self.info_path().is_some()))
     }
 
     fn info_path(&self) -> Option<PathBuf> {
         self.info.key.as_ref()?.path.clone()
+    }
+
+    /// Por lo que pregunta Info para `p`, si es lo que muestra (la clave de su ficha guardada).
+    pub(super) fn info_ask_for(&self, p: &Path) -> Option<Ask> {
+        (self.win(self.ik).is_some() && !self.info_live() && self.info_path().as_deref() == Some(p)).then(|| self.info.card.ask.clone())
     }
 
     fn info_live(&self) -> bool {
@@ -405,11 +536,12 @@ impl App {
         });
     }
 
-    /// Pista de un servicio que se intentó poner y no suena: su ficha se pide aparte, una vez.
+    /// Pista de un servicio que no suena (audio denegado): su ficha se pide aparte, una vez.
     pub(super) fn info_want_details(&mut self, path: &Path) {
-        if self.st.status.state != kinamp_engine::PlayState::Stopped
-            || self.st.opening.is_some()
-            || self.st.last_play.as_deref() != Some(path)
+        // Elegida a propósito en la lista, o la última que se intentó reproducir y no suena.
+        let asked = self.info.pin.as_ref().is_some_and(|(p, _)| p == path);
+        let failed = self.st.status.state == kinamp_engine::PlayState::Stopped && self.st.opening.is_none() && self.st.last_play.as_deref() == Some(path);
+        if !(asked || failed)
             || kinamp_core::url_scheme(path).is_none()
             || self.info.card.details_req.as_deref() == Some(path)
         {
@@ -435,7 +567,7 @@ impl App {
         });
         for j in got {
             self.info_job(j);
-            self.mark(Kind::Info);
+            self.mark(self.ik);
         }
         if !self.info_big() {
             return;
@@ -471,14 +603,50 @@ impl App {
                     Ok(Some((c, img))) => {
                         self.info.card.note.clear();
                         self.info.card.card = Some(c);
-                        if self.info.src.is_none()
+                        self.info_apply_card();
+                        if !self.info.own_cover
                             && let Some(b) = img
                         {
                             self.info_set_cover(Some(b.into()));
                         }
+                        self.tags_from_info();
                     }
                     Ok(None) => self.info.card.note = tr("MusicBrainz no tiene esta pista").into(),
                     Err(e) => self.info.card.note = trf!("ERROR: {}", tr(&e)),
+                }
+            }
+            Job::Found(ask, r) if ask == self.info.card.ask => {
+                self.info.card.busy = false;
+                match r {
+                    Ok(f) if f.is_empty() => self.info_tell(tr("Sin coincidencias").into()),
+                    Ok(f) => {
+                        let mut v = vec![MenuItem::header(tr("Elija la canción"))];
+                        v.extend(f.iter().enumerate().map(|(i, f)| MenuItem::new(&found_label(&f.1), Action::InfoPick(i))));
+                        self.info.card.found = f;
+                        self.open_menu(v);
+                    }
+                    Err(e) => self.info_tell(e),
+                }
+            }
+            Job::Filled(ask, url, r) if ask == self.info.card.ask => {
+                self.info.card.busy = false;
+                match r {
+                    Ok(i) => {
+                        let mut c = Card::of(&i, link_service(&url).unwrap_or_default(), &url);
+                        if let Some(old) = &self.info.card.card {
+                            c.fill(old);
+                        }
+                        // La portada del fichero manda; la de una petición anterior se cambia.
+                        let img = i.cover.filter(|_| !self.info.own_cover).map(|c| c.data);
+                        ask.save(&c, img.as_deref());
+                        self.info.card.card = Some(c);
+                        self.info_apply_card();
+                        if img.is_some() {
+                            self.info_set_cover(img);
+                        }
+                        self.tags_from_info();
+                    }
+                    Err(e) => self.info_tell(e),
                 }
             }
             Job::Candidates(p, r) if cur.as_ref() == Some(&p) => {
@@ -499,11 +667,17 @@ impl App {
     }
 
     fn info_query(&self, path: &Path, force: bool) -> Option<Query> {
-        let a = &self.info.card.ask;
-        (!a.title.is_empty()).then(|| Query {
-            path: lyric_path(path, self.info_live(), a),
-            title: a.title.clone(),
-            artist: a.artist.clone(),
+        self.lyric_query_of(path, self.info_live(), &self.info.card.ask, force)
+    }
+
+    /// Consulta de letra, la misma para Info y la visualización: se busca una vez para las dos.
+    pub(super) fn lyric_query_of(&self, path: &Path, live: bool, a: &Ask, force: bool) -> Option<Query> {
+        let (title, artist) = song_of(a);
+        // Un rótulo de emisora sin artista puede ser un eslogan: solo se busca si se pide.
+        (!title.is_empty() && (force || !live || !artist.is_empty())).then(|| Query {
+            path: lyric_path(path, live, a),
+            title,
+            artist,
             album: a.album.clone(),
             duration: a.duration,
             online: force || self.st.cfg.lyrics_online,
@@ -532,7 +706,7 @@ impl App {
             self.info.card.lyric = now;
             self.info.card.lyric_y = None;
             self.info.card.scroll = 0.0;
-            self.mark(Kind::Info);
+            self.mark(self.ik);
         }
         let line = match &self.info.card.lyric {
             Some(Some(l)) if l.synced && !self.info_live() && self.st.status.path.as_deref() == Some(path) => {
@@ -547,7 +721,7 @@ impl App {
         }
         if line != self.info.card.line || back || self.info.card.moving {
             self.info.card.line = line;
-            self.mark(Kind::Info);
+            self.mark(self.ik);
         }
     }
 
@@ -570,6 +744,19 @@ impl App {
         img.map(Arc::from)
     }
 
+    /// Ficha recién guardada de `ask` (petición automática): se enseña si es la mostrada.
+    pub(super) fn info_refresh_card(&mut self, ask: &Ask) {
+        if self.win(self.ik).is_none() || !self.info.card.ask.same(ask) {
+            return;
+        }
+        let img = self.info_cached_card();
+        self.info_apply_card();
+        if !self.info.own_cover && img.is_some() {
+            self.info_set_cover(img);
+        }
+        self.mark(self.ik);
+    }
+
     /// «Completar datos»: MusicBrainz (plugin), solo porque lo pide el usuario.
     pub(super) fn info_complete(&mut self) {
         if self.info.card.busy {
@@ -577,47 +764,62 @@ impl App {
         }
         let a = self.info.card.ask.clone();
         self.info.card.note.clear();
-        if a.isrc.is_empty() && (a.title.is_empty() || a.artist.is_empty()) {
+        if a.isrc.is_empty() && a.title.is_empty() {
             self.info.card.note = tr("Faltan el título o el artista para buscar").into();
         } else if let Some(plug) = self.mb_plugin() {
             self.info.card.busy = true;
-            let cover = self.info.src.is_none();
+            let cover = !self.info.own_cover;
             self.job(move || {
                 let r = musicbrainz::complete(&plug, &a, cover);
-                Job::Card(a, r)
+                if !matches!(r, Ok(None)) {
+                    return Job::Card(a, r);
+                }
+                // Sin coincidencia segura: las parecidas, para que elija el usuario.
+                let f = musicbrainz::search(&plug, &plain_title(&a.title, &a.artist), &a.artist, "").map(|h| h.iter().take(12).map(from_mb).collect());
+                Job::Found(a, f)
             });
         } else {
             self.info.card.note = tr("Active el plugin «MusicBrainz» en Preferencias → Miscelánea para buscar en línea").into();
         }
-        self.mark(Kind::Info);
+        self.mark(self.ik);
     }
 
     pub(super) fn info_pick_lyric(&mut self, i: usize) {
         let Some(path) = self.info_path() else { return };
         if let (Some(c), Some(q)) = (self.info.card.candidates.get(i).cloned(), self.info_query(&path, false)) {
             self.lyrics.choose(&q, &c.text);
-            self.mark(Kind::Info);
+            self.mark(self.ik);
         }
     }
 
     pub(super) fn info_click(&mut self, b: InfoBtn) {
         let path = self.info_path();
         match b {
-            InfoBtn::Pen => {
-                let mut v = vec![MenuItem::new(tr("Completar datos (MusicBrainz)"), Action::InfoComplete)];
+            InfoBtn::Grow(_) => self.info_toggle_big(),
+            InfoBtn::Pen | InfoBtn::Complete => {
+                let mut v = self.info_sources();
                 if path.as_ref().is_some_and(|p| !kinamp_core::is_url(p)) {
+                    v.push(MenuItem::sep());
                     v.push(MenuItem::new(tr("Editar etiquetas…"), Action::InfoTags));
                 }
                 self.open_menu(v);
             }
-            InfoBtn::Complete => self.info_complete(),
             InfoBtn::Tab(t) => {
                 self.st.cfg.info_tab = t;
                 self.st.dirty_cfg = true;
                 (self.info.card.scroll, self.info.card.lyric_y) = (0.0, None);
             }
             InfoBtn::Open(s) => {
-                if let Some(p) = path {
+                if self.info.card.ask.title.is_empty() && path.as_ref().is_some_and(|p| service(p).is_none()) {
+                    self.info_tell(tr("La emisora no dice qué canción suena: identifíquela con «¿Qué suena?» (Ctrl+Mayús+I)").into());
+                    return;
+                }
+                let a = &self.info.card.ask;
+                let known = self.info.card.card.as_ref().is_some_and(|c| c.links.iter().any(|l| l.0 == "apple music"));
+                if s == Site::AppleMusic && !known && path.is_some() && !a.artist.is_empty() {
+                    let (t, a) = (a.title.clone(), a.artist.clone());
+                    std::thread::spawn(move || open_web(&crate::apple::page(&t, &a)));
+                } else if let Some(p) = path {
                     open_web(&site_url(s, &p, &self.info.card.ask, self.info.card.card.as_ref()));
                 }
             }
@@ -648,7 +850,7 @@ impl App {
                 }
             }
         }
-        self.mark(Kind::Info);
+        self.mark(self.ik);
     }
 
     pub(super) fn info_wheel(&mut self, d: f32) {
@@ -662,7 +864,7 @@ impl App {
         } else {
             c.scroll = (c.scroll - d * 30.0).clamp(0.0, c.scroll_max);
         }
-        self.mark(Kind::Info);
+        self.mark(self.ik);
     }
 
     pub(super) fn info_btn_at(&self, x: f32, y: f32) -> Option<InfoBtn> {
@@ -671,43 +873,180 @@ impl App {
 
     fn info_icon(&mut self, cv: &mut Canvas, b: InfoBtn, r: Rect, z: f32, fg: Color) {
         let hov = self.info_hover() == Some(b);
-        let r = if hov && b != InfoBtn::Pen { r.grow(1) } else { r };
+        let flat = matches!(b, InfoBtn::Pen | InfoBtn::Grow(_));
+        let r = if hov && !flat { r.grow(1) } else { r };
         let pr = r.scale(z);
         let px = pr.w.max(4) as u32;
         let i = match self.info.card.icons.iter().position(|i| i.0 == b && i.1 == px) {
             Some(i) => i,
             None => {
                 let (back, fore) = match b {
-                    InfoBtn::Open(s) => (Some(s.color()), if s == Site::Spotify { 0xFF10_1010 } else { 0xFFFF_FFFF }),
+                    InfoBtn::Open(s) => (Some(s.color()), s.ink()),
                     _ => (None, fg),
                 };
-                if self.info.card.icons.len() > 16 {
+                if self.info.card.icons.len() > 24 {
                     self.info.card.icons.clear();
                 }
                 self.info.card.icons.push((b, px, icon(b, px, back, fore)));
                 self.info.card.icons.len() - 1
             }
         };
-        if b == InfoBtn::Pen {
+        if flat {
             cv.round_rect(pr, 3.0 * z, with_alpha(fg, if hov { 70 } else { 32 }), with_alpha(fg, if hov { 70 } else { 32 }));
         }
         let img = &self.info.card.icons[i].2;
         cv.blit(img, Rect::new(0, 0, px as i32, px as i32), pr.x, pr.y, 255);
-        if b == InfoBtn::Open(Site::MusicBrainz) {
-            let w = self.text_w("MB", z, 8.5);
-            self.label_sz(cv, "MB", r.x + (r.w - w) / 2, r.y, r.h, z, 0xFFFF_FFFF, 8.5);
+        if let InfoBtn::Open(s) = b
+            && let Some((t, sz)) = s.letters()
+        {
+            let w = self.text_w(t, z, sz);
+            // Las minúsculas quedan bajas en su caja: dos puntos arriba.
+            self.label_sz(cv, t, r.x + (r.w - w) / 2, r.y - if sz > 10.0 { 2 } else { 0 }, r.h, z, s.ink(), sz);
         }
         self.info.card.btns.push((r, b));
     }
 
     fn info_hover(&self) -> Option<InfoBtn> {
-        let (x, y) = self.win(Kind::Info)?.cursor;
-        self.info_btn_at(x, y)
+        let (x, y) = self.win(self.ik)?.cursor;
+        let k = if self.ik == Kind::Info { 1.0 } else { SIDE_K };
+        self.info_btn_at(x / k, y / k)
     }
 
     /// Lápiz junto al título (también en la vista compacta).
     pub(super) fn info_pen(&mut self, cv: &mut Canvas, x: i32, y: i32, z: f32, fg: Color) {
         self.info_icon(cv, InfoBtn::Pen, Rect::new(x, y, 14, 14), z, fg);
+    }
+
+    /// Botón para ampliar o reducir, arriba a la derecha del contenido.
+    pub(super) fn info_grow(&mut self, cv: &mut Canvas, area: Rect, z: f32, fg: Color) {
+        let big = self.info_big();
+        self.info_icon(cv, InfoBtn::Grow(big), Rect::new(area.x + area.w - 18, area.y + 4, 14, 14), z, fg);
+    }
+
+    /// Iconos de los cinco servicios en fila (vista compacta).
+    pub(super) fn info_icons(&mut self, cv: &mut Canvas, mut x: i32, y: i32, side: i32, z: f32, fg: Color) {
+        for s in LISTEN.into_iter().chain(SEE) {
+            self.info_icon(cv, InfoBtn::Open(s), Rect::new(x, y, side, side), z, fg);
+            x += side + 4;
+        }
+    }
+
+    pub(super) fn info_album_year(&self) -> String {
+        let year = nonempty(&self.info.card.info.date).or(self.info.card.card.as_ref().map(|c| c.date.clone())).map(|d| d.chars().take(4).collect::<String>()).unwrap_or_default();
+        [self.info.album.clone(), if self.info_live() { String::new() } else { year }].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")
+    }
+
+    /// Línea breve para la vista compacta: aviso si no suena; si no, formato y duración.
+    pub(super) fn info_brief(&self) -> String {
+        if let Some(w) = self.info_warning() {
+            return w;
+        }
+        let i = &self.info.card.info;
+        [i.duration.filter(|d| *d > 0.0).map(clock), nonempty(&Some(i.codec.clone())), i.bitrate_kbps.map(|b| format!("{b} kbps"))].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+    }
+
+    /// Fichero sin artista en sus etiquetas: se muestran el título y el artista de la ficha.
+    pub(super) fn info_apply_card(&mut self) {
+        let Some(c) = self.info.card.card.as_ref().filter(|c| !c.artist.is_empty()) else { return };
+        // Según lo que trae el fichero, no lo mostrado: otra petición cambia los datos de la anterior.
+        let (ask, live) = (&self.info.card.ask, self.info.card.station.is_some());
+        if ask.artist.is_empty() && !live && !c.title.is_empty() {
+            (self.info.title, self.info.artist) = (c.title.clone(), c.artist.clone());
+        }
+        if ask.album.is_empty() && !live {
+            self.info.album = c.album.clone();
+        }
+    }
+
+    /// Canción identificada con «¿Qué suena?»: guarda su álbum y su fecha para la ficha. En un
+    /// fichero sin artista en las etiquetas, también el título y el artista.
+    pub(super) fn info_heard(&mut self, path: &Path, title: &str, artist: &str, album: &str, date: &str) {
+        let live = kinamp_core::is_url(path);
+        let ask = if live {
+            Ask { title: title.into(), artist: artist.into(), ..Default::default() }
+        } else if self.info_path().as_deref() == Some(path) && self.info.card.ask.artist.is_empty() {
+            self.info.card.ask.clone()
+        } else {
+            return;
+        };
+        if ask.title.is_empty() || ask.cached().0.is_some() {
+            return;
+        }
+        let from = ["album", "date"].map(|k| (k.to_string(), "AudD".to_string())).into();
+        ask.save(&Card { title: title.into(), artist: artist.into(), album: album.into(), date: date.into(), from, ..Default::default() }, None);
+        if !live {
+            // Vuelve a montar la ficha con lo guardado.
+            self.info.key = None;
+        }
+    }
+
+    /// «Completar datos con…» (lápiz y menú contextual).
+    pub(super) fn info_sources(&self) -> Vec<MenuItem> {
+        let t = if self.info.card.card.is_some() { tr("Volver a pedir los datos a") } else { tr("Completar datos con") };
+        let mut v = vec![MenuItem::header(t)];
+        v.extend(SOURCES.iter().map(|(n, s)| MenuItem::new(n, s.map_or(Action::InfoComplete, Action::InfoFind))));
+        v.push(MenuItem::new(tr("Enlace copiado (Apple Music, SoundCloud, Spotify)"), Action::InfoLink));
+        v
+    }
+
+    pub(super) fn info_find(&mut self, s: u8) {
+        let a = self.info.card.ask.clone();
+        self.info.card.note.clear();
+        if a.title.is_empty() {
+            self.info.card.note = tr("Faltan el título o el artista para buscar").into();
+        } else if !self.info.card.busy {
+            self.info.card.busy = true;
+            let reg = self.st.reg.clone();
+            self.job(move || {
+                let r = find_in(&reg, s as usize, &a.title, &a.artist);
+                Job::Found(a, r)
+            });
+        }
+        self.mark(self.ik);
+    }
+
+    pub(super) fn info_link(&mut self) {
+        match copied_link() {
+            Some(u) => self.info_fill(u),
+            None => self.info_tell(tr("Copie antes el enlace de una canción de Spotify, SoundCloud o Apple Music").into()),
+        }
+    }
+
+    pub(super) fn info_pick(&mut self, i: usize) {
+        if let Some((u, _)) = self.info.card.found.get(i).cloned() {
+            self.info_fill(u);
+        }
+    }
+
+    fn info_fill(&mut self, url: String) {
+        if self.info.card.busy {
+            return;
+        }
+        self.info.card.busy = true;
+        self.info.card.note.clear();
+        let (reg, a) = (self.st.reg.clone(), self.info.card.ask.clone());
+        if let Some((rec, rel)) = url.strip_prefix(MB).and_then(|s| s.split_once('/')) {
+            let (rec, rel, cover, plug) = (rec.to_string(), rel.to_string(), !self.info.own_cover, self.mb_plugin());
+            self.job(move || {
+                let r = plug.map_or(Ok(None), |p| musicbrainz::complete_hit(&p, &a, &rec, &rel, cover));
+                Job::Card(a, r)
+            });
+            return;
+        }
+        self.job(move || {
+            let r = details_of(&reg, &url);
+            Job::Filled(a, url, r)
+        });
+        self.mark(self.ik);
+    }
+
+    /// Aviso de «Completar datos»: en la ficha y, en la vista compacta, en la ventana principal.
+    fn info_tell(&mut self, s: String) {
+        if !self.info_big() {
+            self.st.msg(&s);
+        }
+        self.info.card.note = s;
+        self.mark(self.ik);
     }
 
     /// Botón de texto; devuelve su anchura.
@@ -738,16 +1077,17 @@ impl App {
         let clip = area.scale(z);
         cv.set_clip(Some(clip));
         // Cabecera: portada y, al lado, título (dos líneas), artista y álbum · año.
-        let side = (a.w * 36 / 100).min(a.h * 32 / 100).clamp(48, 150);
-        let cov = Rect::new(a.x, a.y, side, side);
+        // En RadioCast, alta y estrecha: la portada arriba, grande, y el texto debajo.
+        let tall = self.ik != Kind::Info;
+        let side = if tall { (a.w - 40).min(a.h * 36 / 100).max(48) } else { (a.w * 36 / 100).min(a.h * 32 / 100).clamp(48, 150) };
+        let cov = Rect::new(if tall { a.x + (a.w - side) / 2 } else { a.x }, a.y, side, side);
         self.info_cover(cv, cov.scale(z), bg, fg, z);
-        let (tx, tw) = (a.x + side + 8, a.w - side - 8);
-        let year = nonempty(&self.info.card.info.date).or(self.info.card.card.as_ref().map(|c| c.date.clone())).map(|d| d.chars().take(4).collect::<String>()).unwrap_or_default();
-        let album = [self.info.album.clone(), if self.info_live() { String::new() } else { year }].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+        let (tx, tw) = if tall { (a.x + 2, a.w - 2) } else { (a.x + side + 8, a.w - side - 8) };
+        let album = self.info_album_year();
         let title = if self.info.key.as_ref().is_none_or(|k| k.path.is_none()) { tr("Nada sonando").to_string() } else { self.info.title.clone() };
         let mut lines: Vec<(String, f32, Color)> = Vec::new();
-        for (s, sz, max, c) in [(title, 15.0, 3, fg), (self.info.artist.clone(), 12.0, 2, dim(0.18)), (album, 11.0, 2, dim(0.36))] {
-            let room = tw - if max == 3 { 20 } else { 0 };
+        for (s, sz, max, c) in [(title, if tall { 14.0 } else { 15.0 }, if tall { 2 } else { 3 }, fg), (self.info.artist.clone(), 12.0, 2, dim(0.18)), (album, 11.0, 2, dim(0.36))] {
+            let room = tw - if lines.is_empty() { if tall { 22 } else { 36 } } else { 0 };
             let w = self.wrap_lines(&s, room, sz);
             let n = w.len();
             for (i, l) in w.into_iter().take(max).enumerate() {
@@ -755,9 +1095,9 @@ impl App {
             }
         }
         let total: f32 = lines.iter().map(|l| l.1 * 1.25).sum();
-        let mut y = a.y as f32 + ((side as f32 - total) / 2.0).max(0.0);
+        let mut y = if tall { (a.y + side + 5) as f32 } else { a.y as f32 + ((side as f32 - total) / 2.0).max(0.0) };
         for (i, (s, sz, c)) in lines.iter().enumerate() {
-            if y as i32 - a.y >= side - 6 {
+            if !tall && y as i32 - a.y >= side - 6 {
                 break;
             }
             let h = (sz * 1.25) as i32;
@@ -768,7 +1108,7 @@ impl App {
             }
             y += sz * 1.25;
         }
-        let mut y = a.y + side + 5;
+        let mut y = if tall { y as i32 + 5 } else { a.y + side + 5 };
         if let Some(w) = self.info_warning() {
             let ls: Vec<String> = self.wrap_lines(&w, a.w - 14, SZ);
             let n = ls.len().min(3) as i32;
@@ -818,6 +1158,12 @@ impl App {
         if self.info_path().is_some() {
             self.draw_info_foot(cv, Rect::new(a.x, foot + 4, a.w, FOOT_H - 4), z, bg, fg);
         }
+        if !tall {
+            self.info_grow(cv, area, z, fg);
+        }
+        if self.info.src.is_none() && self.info_path().is_some() {
+            self.info.card.btns.push((cov, InfoBtn::Pen));
+        }
         cv.set_clip(None);
     }
 
@@ -846,13 +1192,15 @@ impl App {
         }
         let (listen, see) = (tr("Escuchar en"), tr("Ver en"));
         let (wl, ws) = (self.text_w(listen, z, SZ), self.text_w(see, z, SZ));
-        let words = wl + ws + 18 + 5 * (ICON + 5) <= r.w;
+        let icons = (LISTEN.len() + SEE.len()) as i32 * (ICON + 5);
+        let words = wl + ws + 18 + icons <= r.w;
         let mut x = r.x;
-        if words {
+        // Si no caben los dos rótulos, solo el primero y una raya antes de «Ver en».
+        if words || wl + 16 + icons <= r.w {
             self.label_sz(cv, listen, x, r.y, ICON + 2, z, c, SZ);
             x += wl + 6;
         }
-        for s in [Site::Spotify, Site::YouTubeMusic, Site::SoundCloud] {
+        for s in LISTEN {
             self.info_icon(cv, InfoBtn::Open(s), Rect::new(x, r.y + 1, ICON, ICON), z, fg);
             x += ICON + 5;
         }
@@ -860,8 +1208,11 @@ impl App {
             x += 4;
             self.label_sz(cv, see, x, r.y, ICON + 2, z, c, SZ);
             x += ws + 6;
+        } else {
+            cv.fill(Rect::new(x, r.y + 4, 1, ICON - 6).scale(z), with_alpha(fg, 70));
+            x += 6;
         }
-        for s in [Site::YouTube, Site::MusicBrainz] {
+        for s in SEE {
             self.info_icon(cv, InfoBtn::Open(s), Rect::new(x, r.y + 1, ICON, ICON), z, fg);
             x += ICON + 5;
         }
@@ -908,14 +1259,14 @@ impl App {
         let y0 = r.y - self.info.card.scroll as i32;
         let mut y = y0;
         for (label, val, src) in v {
-            let sw = self.text_w(src, z, 9.0);
+            let sw = self.text_w(&src, z, 9.0);
             // La procedencia va a la derecha si queda sitio para el valor.
             let show = r.w - lw - sw > 90;
             let ls = self.wrap_lines(&val, r.w - lw - if show { sw + 6 } else { 0 }, SZ);
             let l = self.font.as_mut().map(|f| f.ellipsize(label, SZ * z, (lw - 4) as f32 * z)).unwrap_or_default();
             self.label_sz(cv, &l, r.x, y, ROW, z, lerp_color(fg, bg, 0.4), SZ);
             if show {
-                self.label_sz(cv, src, r.x + r.w - sw, y, ROW, z, lerp_color(fg, bg, 0.5), 9.0);
+                self.label_sz(cv, &src, r.x + r.w - sw, y, ROW, z, lerp_color(fg, bg, 0.5), 9.0);
             }
             for s in ls {
                 self.label_sz(cv, &s, r.x + lw, y, ROW, z, fg, SZ);
@@ -930,7 +1281,7 @@ impl App {
     /// «Completar datos» (si aún no hay ficha de MusicBrainz), su progreso o su aviso.
     fn info_note(&mut self, cv: &mut Canvas, r: Rect, mut y: i32, z: f32, bg: Color, fg: Color) -> i32 {
         if self.info.card.busy {
-            self.label_sz(cv, tr("Buscando en MusicBrainz…"), r.x, y, ROW, z, lerp_color(fg, bg, 0.3), SZ);
+            self.label_sz(cv, tr("Buscando…"), r.x, y, ROW, z, lerp_color(fg, bg, 0.3), SZ);
             return y + ROW;
         }
         let note = self.info.card.note.clone();
@@ -938,8 +1289,10 @@ impl App {
             self.label_sz(cv, &l, r.x, y, ROW, z, lerp_color(fg, bg, 0.25), SZ);
             y += ROW;
         }
-        if self.info.card.card.is_none() && note.is_empty() && !self.info.card.ask.artist.is_empty() {
-            self.info_button(cv, InfoBtn::Complete, tr("Completar datos"), r.x, y, z, fg);
+        // Sin consultar aún a ningún servicio (la de una canción identificada solo trae el álbum).
+        let fresh = self.info.card.card.as_ref().is_none_or(|c| c.recording.is_empty() && c.links.is_empty());
+        if fresh && note.is_empty() && !self.info.card.ask.title.is_empty() {
+            self.info_button(cv, InfoBtn::Complete, tr("Completar datos…"), r.x, y, z, fg);
             y += 20;
         }
         y
@@ -1133,7 +1486,7 @@ mod tests {
         let i = TrackInfo { album: Some("Álbum".into()), album_artist: Some("Marea".into()), date: Some("1999".into()), track_no: Some(3), disc_no: Some(1), duration: Some(200.4), codec: "FLAC".into(), sample_rate: 44_100, bits_per_sample: Some(16), ..Default::default() };
         let c = Card { date: "2001".into(), album: "Otro".into(), label: "Sello".into(), authors: vec!["A".into(), "B".into()], ..Default::default() };
         let v = rows(&i, None, "Marea", Some(&c), "S", "F");
-        let find = |l: &str| v.iter().find(|r| r.0 == l).map(|r| (r.1.as_str(), r.2));
+        let find = |l: &str| v.iter().find(|r| r.0 == l).map(|r| (r.1.as_str(), r.2.as_str()));
         assert_eq!(find(tr("Publicado")), Some(("1999", "S")));
         assert_eq!(find(tr("Sello")), Some(("Sello", "MusicBrainz")));
         assert_eq!(find(tr("Autores")), Some(("A, B", "MusicBrainz")));
@@ -1158,6 +1511,8 @@ mod tests {
         let s = Path::new("https://soundcloud.com/u/t");
         assert_eq!((service(s), service(p), service(f)), (Some("SoundCloud"), Some("Spotify"), None));
         assert_eq!(site_url(Site::SoundCloud, s, &ask(), None), "https://soundcloud.com/u/t");
+        assert_eq!(site_url(Site::AppleMusic, f, &ask(), None), "https://music.apple.com/search?term=Marea%20Faro%20%26%20mar");
+        assert_eq!(site_url(Site::AmazonMusic, f, &ask(), None), "https://music.amazon.com/search/Marea%20Faro%20%26%20mar");
         assert_eq!(site_url(Site::MusicBrainz, f, &ask(), Some(&c)), "https://musicbrainz.org/recording/id");
     }
 
@@ -1176,7 +1531,7 @@ mod tests {
 
     #[test]
     fn icons_have_shape() {
-        for b in [InfoBtn::Pen, InfoBtn::Open(Site::Spotify), InfoBtn::Open(Site::YouTube), InfoBtn::Open(Site::YouTubeMusic), InfoBtn::Open(Site::SoundCloud)] {
+        for b in [InfoBtn::Pen, InfoBtn::Grow(true), InfoBtn::Grow(false), InfoBtn::Open(Site::Spotify), InfoBtn::Open(Site::YouTube), InfoBtn::Open(Site::YouTubeMusic), InfoBtn::Open(Site::AppleMusic), InfoBtn::Open(Site::SoundCloud)] {
             let n = (0..1600).filter(|i| glyph(b, (i % 40) as f32 / 40.0, (i / 40) as f32 / 40.0)).count();
             assert!((60..800).contains(&n), "{b:?}: {n}");
         }

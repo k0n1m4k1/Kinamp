@@ -20,7 +20,7 @@ pub const SIZE: (i32, i32) = (740, 414);
 /// Alto fijo del panel de controles bajo la gráfica, incluidas las etiquetas del eje.
 const PANEL_H: i32 = 184;
 /// Esquina de redimensionado (unidades).
-const GRIP: i32 = 12;
+use super::genwin::GRIP;
 
 /// Tamaño actual de la ventana (unidades), para la geometría de la gráfica.
 static DIMS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(((SIZE.0 as u64) << 32) | SIZE.1 as u64);
@@ -238,7 +238,7 @@ impl App {
                 }
             }
             Ctl::Ui(j) => {
-                if let Some((_, _, Hit::BField(f))) = self.prefs.hits.get(j as usize).cloned() {
+                if let Some((_, _, Hit::BField(f))) = self.hit_at(Kind::Band, j) {
                     if dbl {
                         let sel = self.band_sel;
                         let v = match f {
@@ -267,8 +267,7 @@ impl App {
     pub(super) fn band_drag(&mut self, ctl: Ctl, x: f32, y: f32) {
         if ctl == Ctl::BandResize {
             let (_, _, ox, oy) = self.press_vals();
-            let lw = ((x + ox as f32).round() as i32).max(SIZE.0);
-            let lh = ((y + oy as f32).round() as i32).max(SIZE.1);
+            let (lw, lh) = self.snap_size(Kind::Band, x + ox as f32, y + oy as f32, [SIZE.0, SIZE.1]);
             set_dims(lw, lh);
             self.resize_win(Kind::Band, lw, lh);
             self.st.cfg.band_size = [lw, lh];
@@ -320,7 +319,7 @@ impl App {
         let fine = self.mods.shift_key();
         match self.band_hit(x, y) {
             Ctl::Ui(j) => {
-                if let Some((_, _, Hit::BField(f))) = self.prefs.hits.get(j as usize).cloned() {
+                if let Some((_, _, Hit::BField(f))) = self.hit_at(Kind::Band, j) {
                     let v = self.field_value(f);
                     let nv = match f {
                         0 => v * 2f64.powf(s / if fine { 48.0 } else { 12.0 }),
@@ -568,7 +567,9 @@ impl App {
         let dot = Rect::new(14, y1 + 7, 12, 12).scale(z);
         cv.round_rect(dot, 6.0 * z, band_color(sel), band_color(sel));
         self.label(cv, &trf!("Banda {} de {}", sel + 1, n), 32, y1, 26, z, p.fg);
-        self.stepper(cv, Kind::Band, 150, y1, 170, b.kind.label(), z, Hit::BType(-1), Hit::BType(1));
+        let t = BandType::ALL.iter().map(|t| t.label().to_string()).collect();
+        let cur = BandType::ALL.iter().position(|&t| t == b.kind).unwrap_or(0);
+        self.select(cv, Kind::Band, 150, y1, 170, t, cur, z, |d| Hit::BType(d as _));
         self.check_box(cv, 336, y1 + 5, b.enabled, z);
         self.label(cv, tr("Activa"), 360, y1, 26, z, p.fg);
         self.push_hit(Kind::Band, Rect::new(332, y1, 90, 26), Hit::BEnabled);
@@ -615,12 +616,7 @@ impl App {
         let lat = if eq.phase == Phase::Linear { format!("{} ms", ((eq.taps - 1) as f64 / 96.0).round()) } else { "≈0 ms".into() };
         self.stepper(cv, Kind::Band, 526, y3, 200, &format!("{} · {lat}", eq.taps), z, Hit::BTaps(-1), Hit::BTaps(1));
 
-        // Esquina de redimensionado: tres trazos diagonales.
-        let (gx1, gy1) = (w as f32 * z, h as f32 * z);
-        for k in 1..=3 {
-            let d = (k as f32 * 3.5 + 1.0) * z;
-            cv.line(gx1 - d, gy1 - 2.0 * z, gx1 - 2.0 * z, gy1 - d, with_alpha(p.dim, 170));
-        }
+        super::genwin::draw_grip(cv, z, p.dim);
         let msg = self.st.msg.as_ref().filter(|_| self.st.msg_active()).map(|m| m.0.clone());
         if let Some(m) = msg {
             let tw = self.text_w(&m, z, 12.0);

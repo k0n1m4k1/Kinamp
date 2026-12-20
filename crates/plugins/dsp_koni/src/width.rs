@@ -4,13 +4,11 @@
 //!   M = (L+R)/2, S = (L−R)/2, D = M retrasada 12 ms, a = cantidad, μ = estimación de mono (0..1)
 //!   g_s = 1 + 1,5·a·(1−μ)      (ensanche: solo tiene sentido con fuente estéreo)
 //!   g_c = 0,7·a·μ              (Lauridsen: solo con fuente mono)
-//!   G   = 1 / (g_s + g_c)      (normalización)
+//!   G   = √((E_M + E_S) / (E_M·(1 + g_c²) + E_S·g_s²)), no menor que 1/(g_s + g_c)
 //!   L' = G·(M + g_s·S + g_c·D),  R' = G·(M − g_s·S − g_c·D)
 //!
-//! Cota de pico (por diseño): si |L|,|R| ≤ 1 entonces |M| + |S| = max(|L|,|R|) ≤ 1 y |D| ≤ 1, así
-//! que |L'| ≤ G·(g_s·(|M|+|S|) + g_c·|D|) ≤ G·(g_s + g_c) = 1. Se probó la compensación de energía
-//! (g_m² + g_s² = 2), pero para g_s > 1 da g_s·√(2/(1+g_s²)) > 1, es decir, supera 0 dBFS; la cota de
-//! pico es la que manda. Coste: el centro baja 20·log10(G) (a = 1 estéreo: −8,0 dB; mono: −4,6 dB).
+//! G conserva la energía total (E_M y E_S, medidas en 0,3 s): ensanchar no baja el volumen, aunque
+//! el centro ceda algo a los lados. Puede pasar de 0 dBFS; lo recoge el limitador de la cadena.
 
 use kinamp_core::{DspEffect, DspModuleInfo};
 
@@ -22,7 +20,7 @@ pub fn info() -> DspModuleInfo {
     DspModuleInfo {
         id: ID,
         name: "Ancho estéreo",
-        description: "Ensancha el estéreo (M/S) y crea pseudo-estéreo Lauridsen si la fuente es mono. Nunca supera 0 dBFS.",
+        description: "Ensancha el estéreo y crea un falso estéreo si la fuente es mono. Conserva el volumen.",
         settings: vec![float("amount", "Cantidad", "0 = original sin tocar, 1 = ancho máximo.", (0.0, 1.0, 0.05), "", 0.5)],
     }
 }

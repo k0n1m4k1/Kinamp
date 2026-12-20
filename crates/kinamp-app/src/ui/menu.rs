@@ -90,6 +90,8 @@ const BLUR_DELAY: Duration = Duration::from_millis(60);
 impl App {
     /// Programa la apertura (la ventana se crea en `about_to_wait`, que tiene el event loop).
     pub fn open_menu(&mut self, items: Vec<MenuItem>) {
+        // Lo que se elija en un menú de la ficha de RadioCast es para esa ficha.
+        self.menu_side = self.ik != Kind::Info;
         let items = self.prune_menu(items);
         self.menus[0] = MenuLevel { items, ..MenuLevel::default() };
         self.menu_pending = true;

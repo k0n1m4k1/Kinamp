@@ -105,8 +105,12 @@ impl App {
         {
             p = (pw0.pos.0 + (40.0 * pw0.zs) as i32, pw0.pos.1 + (60.0 * pw0.zs) as i32);
         }
+        // RadioCast vuelve a donde estaba.
+        let saved = self.st.cfg.radio_pos.filter(|_| k == Kind::Radio).map(|[x, y]| (x, y));
         // Las centradas van al monitor de la ventana principal; el resto, al del punto de apertura.
-        let anchor = if centered {
+        let anchor = if let Some(s) = saved {
+            s
+        } else if centered {
             self.win(Kind::Main)
                 .map(|w| {
                     let (a, b) = w.phys();
@@ -138,7 +142,9 @@ impl App {
             lh = lh.min(max_lh.max(MIN_LH));
         }
         let ph = (lh as f32 * zs) as i32;
-        if centered {
+        if let Some(s) = saved {
+            p = s;
+        } else if centered {
             p = (l + (r - l - pw) / 2, t + (b - t - ph) / 2);
         }
         p.0 = p.0.min(r - pw).max(l);
@@ -277,7 +283,7 @@ impl App {
 
     /// Mide el alto de la página recién dibujada (regiones activas, incluida la navegación).
     fn prefs_measure(&mut self) {
-        let b = self.prefs.hits.iter().filter(|h| h.0 == Kind::Prefs).map(|h| h.1.y + h.1.h).max().unwrap_or(0) + 20;
+        let b = self.prefs.hits.iter().filter(|h| h.0 == Kind::Prefs).map(|h| h.1.y + h.1.h).max().unwrap_or(0) + 40;
         let b = b.max(PREFS_SIZE.1);
         if b != self.prefs.page_h {
             self.prefs.page_h = b;
@@ -311,7 +317,7 @@ impl App {
     }
 
     pub(super) fn prefs_grip(&self, x: f32, y: f32) -> bool {
-        self.win(Kind::Prefs).is_some_and(|w| x >= (w.lw - 12) as f32 && y >= (w.lh - 12) as f32)
+        self.win(Kind::Prefs).is_some_and(|w| x >= (w.lw - super::genwin::GRIP) as f32 && y >= (w.lh - super::genwin::GRIP) as f32)
     }
 
     pub(super) fn prefs_resize(&mut self, press: bool, x: f32, y: f32) {
@@ -321,8 +327,7 @@ impl App {
             return;
         }
         let (_, _, ox, oy) = self.press_vals();
-        let nw = ((x + ox as f32).round() as i32).max(PREFS_SIZE.0);
-        let nh = ((y + oy as f32).round() as i32).max(MIN_LH);
+        let (nw, nh) = self.snap_size(Kind::Prefs, x + ox as f32, y + oy as f32, [PREFS_SIZE.0, MIN_LH]);
         if (nw, nh) != (lw, lh) {
             self.resize_win(Kind::Prefs, nw, nh);
             self.prefs.tall[0] = None;
@@ -334,11 +339,7 @@ impl App {
 
     fn prefs_grip_draw(&self, cv: &mut Canvas, zs: f32) {
         let p = pal();
-        let (gx, gy) = (cv.w as f32, cv.h as f32);
-        for i in 1..=3 {
-            let d = (i as f32 * 3.5 + 1.0) * zs;
-            cv.line(gx - d, gy - 2.0 * zs, gx - 2.0 * zs, gy - d, lerp_color(p.bg, p.fg, 0.5));
-        }
+        super::genwin::draw_grip(cv, zs, lerp_color(p.bg, p.fg, 0.6));
     }
 
     /// Posición y alto del tirador de la barra (unidades de la ventana).
