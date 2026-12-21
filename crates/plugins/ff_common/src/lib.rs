@@ -2,18 +2,52 @@
 //! primera pista de audio como PCM f32 little-endian a su frecuencia y canales nativos
 //! (sin remuestreo: `-f f32le -c:a pcm_f32le`). Seek = relanzar con `-ss`.
 //!
+//! La salida de `ffmpeg` se lee en un hilo aparte: si deja de mandar audio sin terminar (stream
+//! atascado), `read` se rinde a los [`STALL`] segundos con un error en vez de bloquear el motor,
+//! que así atiende Stop y el cierre; al soltar el decoder se mata el proceso.
+//!
 //! Lo usan `in_net` (mms:// y rtsp://: en Linux y macOS, y en Windows con
 //! `KINAMP_NET_BACKEND=ffmpeg`) e `in_wma` en macOS (ficheros: [`FfDecoder::open_file`]).
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use kinamp_core::{Decoder, Result, StreamSpec, TrackInfo, err};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
+/// Sin audio de `ffmpeg` durante este tiempo: el stream se da por atascado (como `in_http`).
+pub const STALL: Duration = Duration::from_secs(10);
+
+/// Trozos de la salida de `ffmpeg`; uno vacío = fin. Cola corta: el hilo no lee más de lo que
+/// el motor va pidiendo.
+type Chunks = Receiver<std::io::Result<Vec<u8>>>;
+
+fn reader(mut out: ChildStdout) -> Chunks {
+    let (tx, rx) = sync_channel(4);
+    let _ = std::thread::Builder::new().name("kinamp-ffmpeg-read".into()).spawn(move || {
+        loop {
+            let mut b = vec![0u8; 64 * 1024];
+            match out.read(&mut b) {
+                Ok(n) => {
+                    b.truncate(n);
+                    if tx.send(Ok(b)).is_err() || n == 0 {
+                        break;
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => {
+                    let _ = tx.send(Err(e));
+                    break;
+                }
+            }
+        }
+    });
+    rx
+}
 
 fn tool(name: &str) -> PathBuf {
     match std::env::var_os("KINAMP_FFMPEG").map(PathBuf::from) {
@@ -124,15 +158,16 @@ fn run_probe(url: &str) -> Result<Probe> {
 pub struct FfDecoder {
     url: String,
     child: Child,
-    out: ChildStdout,
+    out: Chunks,
     err: Arc<Mutex<String>>,
     info: TrackInfo,
     spec: StreamSpec,
     pending: Vec<u8>,
     frames: u64,
+    stall: Duration,
 }
 
-fn spawn(url: &str, from: f64) -> Result<(Child, ChildStdout, Arc<Mutex<String>>)> {
+fn spawn(url: &str, from: f64) -> Result<(Child, Chunks, Arc<Mutex<String>>)> {
     let mut cmd = Command::new(tool("ffmpeg"));
     cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error"]).args(transport_args(url));
     if from > 0.0 {
@@ -153,7 +188,7 @@ fn spawn(url: &str, from: f64) -> Result<(Child, ChildStdout, Arc<Mutex<String>>
             *sink.lock().unwrap() = s;
         });
     }
-    Ok((child, out, err))
+    Ok((child, reader(out), err))
 }
 
 impl FfDecoder {
@@ -173,7 +208,7 @@ impl FfDecoder {
                         ..Default::default()
                     };
                     let spec = StreamSpec { sample_rate: p.sample_rate, channels: p.channels };
-                    return Ok(FfDecoder { url: u, child, out, err, info, spec, pending: Vec::new(), frames: 0 });
+                    return Ok(FfDecoder { url: u, child, out, err, info, spec, pending: Vec::new(), frames: 0, stall: STALL });
                 }
                 Err(e) => last = e,
             }
@@ -201,7 +236,7 @@ impl FfDecoder {
             ..Default::default()
         };
         let spec = StreamSpec { sample_rate: p.sample_rate, channels: p.channels };
-        Ok(FfDecoder { url, child, out, err, info, spec, pending: Vec::new(), frames: 0 })
+        Ok(FfDecoder { url, child, out, err, info, spec, pending: Vec::new(), frames: 0, stall: STALL })
     }
 
     fn stop(&mut self) {
@@ -219,9 +254,16 @@ impl Decoder for FfDecoder {
     }
     fn read(&mut self, out: &mut Vec<f64>) -> Result<usize> {
         let frame = 4 * self.spec.channels as usize;
-        let mut buf = vec![0u8; 4096 * frame];
         loop {
-            let n = self.out.read(&mut buf)?;
+            let buf = match self.out.recv_timeout(self.stall) {
+                Ok(r) => r?,
+                Err(RecvTimeoutError::Disconnected) => Vec::new(),
+                Err(RecvTimeoutError::Timeout) => {
+                    self.stop();
+                    return Err(err!("ffmpeg: no llega audio desde hace {} s", self.stall.as_secs()));
+                }
+            };
+            let n = buf.len();
             if n == 0 {
                 let st = self.child.wait()?;
                 if !st.success() && self.frames == 0 {
@@ -265,6 +307,40 @@ impl Drop for FfDecoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un proceso que deja su salida abierta sin mandar nada: `read` se rinde con un error al
+    /// plazo, no se queda esperando, y soltar el decoder no espera al proceso.
+    #[test]
+    fn stalled_ffmpeg_does_not_block() {
+        let mut cmd = if cfg!(windows) {
+            let mut c = Command::new("powershell");
+            c.args(["-NoProfile", "-Command", "Start-Sleep 30"]);
+            c
+        } else {
+            let mut c = Command::new("sleep");
+            c.arg("30");
+            c
+        };
+        let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+        let out = reader(child.stdout.take().unwrap());
+        let spec = StreamSpec { sample_rate: 44100, channels: 2 };
+        let mut d = FfDecoder {
+            url: String::new(),
+            child,
+            out,
+            err: Default::default(),
+            info: TrackInfo::default(),
+            spec,
+            pending: Vec::new(),
+            frames: 0,
+            stall: Duration::from_millis(300),
+        };
+        let t = Instant::now();
+        let e = d.read(&mut Vec::new()).unwrap_err();
+        assert!(e.to_string().contains("no llega audio"), "{e}");
+        drop(d);
+        assert!(t.elapsed() < Duration::from_secs(10), "{:?}", t.elapsed());
+    }
 
     #[test]
     fn homebrew_fallback_only_on_macos_and_outside_path() {

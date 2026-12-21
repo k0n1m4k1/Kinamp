@@ -112,7 +112,8 @@ fn build<T: OutSample>(
     sh: Arc<Shared>,
 ) -> std::result::Result<cpal::Stream, String> {
     let ch = cfg.channels as usize;
-    let mut q = Quantizer::new(T::BITS.min(31));
+    // Con los bits reales: con 31, la salida entera de 32 bits sonaba a la mitad (−6 dB).
+    let mut q = Quantizer::new(T::BITS);
     // Suavizado de volumen: polo único, τ ≈ 5 ms.
     let k = 1.0 - (-1.0 / (0.005 * cfg.sample_rate as f64)).exp();
     let mut gains = vec![1.0f64; ch];
@@ -433,3 +434,20 @@ impl Drop for CpalSink {
 }
 
 kinamp_core::export_plugins!(output: plugin());
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Escala completa en cada formato entero: 0,5 es la mitad del máximo, y el máximo no se pasa.
+    #[test]
+    fn integer_outputs_use_full_scale() {
+        let mut q = Quantizer::new(i32::BITS);
+        assert_eq!(<i32 as OutSample>::from_f64(0.5, &mut q), 1 << 30);
+        assert_eq!(<i32 as OutSample>::from_f64(1.0, &mut q), i32::MAX);
+        assert_eq!(<i32 as OutSample>::from_f64(-1.0, &mut q), i32::MIN);
+        let mut q = Quantizer::new(i16::BITS);
+        assert_eq!(<i16 as OutSample>::from_f64(0.5, &mut q), 1 << 14);
+    }
+}
+

@@ -132,6 +132,7 @@ fn empty_status() -> Status {
         heard_frame: 0,
         heard_at: Instant::now(),
         gain: None,
+        play: 0,
     }
 }
 

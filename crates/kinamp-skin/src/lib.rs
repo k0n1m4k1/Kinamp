@@ -42,19 +42,33 @@ impl Img {
     }
 }
 
-/// Límite de lado por imagen (16384 px) y de memoria decodificada (256 MiB).
+/// Límite de lado por imagen (16384 px) y de memoria decodificada (256 MiB por imagen y 512 MiB
+/// por skin). Se comprueban antes de reservar: un skin roto o malicioso no agota la memoria.
 const MAX_SIDE: u32 = 16384;
 const MAX_BYTES: u64 = 256 << 20;
+const SKIN_BYTES: u64 = 512 << 20;
 
 pub fn decode_image(bytes: &[u8], name: &str) -> Result<Img, String> {
+    decode_image_within(bytes, name, MAX_BYTES)
+}
+
+/// Como [`decode_image`], sin reservar más de `max` bytes para la imagen.
+fn decode_image_within(bytes: &[u8], name: &str, max: u64) -> Result<Img, String> {
+    let max = max.min(MAX_BYTES);
     // BMP con compresión RLE (4 u 8 bits): decodificador propio y tolerante, como el de Windows
     // (el de `image` rechaza ficheros que Winamp abre, p. ej. 2a03.wsz).
-    if let Some(r) = decode_bmp_rle(bytes) {
+    if let Some(r) = decode_bmp_rle(bytes, max) {
         return r.map_err(|e| format!("{name}: {e}"));
     }
-    let img = image::load_from_memory(bytes).map_err(|e| format!("{name}: {e}"))?;
+    let mut r = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|e| format!("{name}: {e}"))?;
+    let mut lim = image::Limits::default();
+    lim.max_image_width = Some(MAX_SIDE);
+    lim.max_image_height = Some(MAX_SIDE);
+    lim.max_alloc = Some(max);
+    r.limits(lim);
+    let img = r.decode().map_err(|e| format!("{name}: {e}"))?;
     let (w, h) = (img.width(), img.height());
-    if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE || (w as u64 * h as u64 * 4) > MAX_BYTES {
+    if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE || (w as u64 * h as u64 * 4) > max {
         return Err(format!("{name}: tamaño no admitido {w}×{h}"));
     }
     let rgba = img.to_rgba8();
@@ -64,7 +78,7 @@ pub fn decode_image(bytes: &[u8], name: &str) -> Result<Img, String> {
 
 /// BMP RLE8/RLE4 → `Img`. `None` si no es un BMP con esa compresión. Tolerante: un flujo que
 /// se sale de la imagen o termina sin «fin de imagen» deja el resto con el color 0 de la paleta.
-fn decode_bmp_rle(b: &[u8]) -> Option<Result<Img, String>> {
+fn decode_bmp_rle(b: &[u8], max: u64) -> Option<Result<Img, String>> {
     let u16le = |o: usize| b.get(o..o + 2).map(|x| u16::from_le_bytes([x[0], x[1]]));
     let u32le = |o: usize| b.get(o..o + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
     if b.get(0..2) != Some(b"BM") {
@@ -80,7 +94,8 @@ fn decode_bmp_rle(b: &[u8]) -> Option<Result<Img, String>> {
         let info = u32le(14).ok_or("cabecera corta")? as usize;
         let w = u32le(18).ok_or("cabecera corta")? as i32;
         let h = u32le(22).ok_or("cabecera corta")? as i32;
-        if w <= 0 || h == 0 || w as u32 > MAX_SIDE || h.unsigned_abs() > MAX_SIDE {
+        // Índices (1 byte) y píxeles (4 bytes) a la vez.
+        if w <= 0 || h == 0 || w as u32 > MAX_SIDE || h.unsigned_abs() > MAX_SIDE || w as u64 * h.unsigned_abs() as u64 * 5 > max {
             return Err(format!("tamaño no admitido {w}×{h}"));
         }
         let (w, top_down, h) = (w as usize, h < 0, h.unsigned_abs() as usize);
@@ -257,10 +272,12 @@ impl Skin {
             }
             skin.manifest = Manifest { name: skin.manifest.name.clone(), scale: skin.scale, ..m };
         }
+        let mut left = SKIN_BYTES;
         for sh in Sheet::ALL {
             let Some((real, bytes)) = read(sh.file(), &["png", "bmp"]) else { continue };
-            match decode_image(&bytes, &real) {
+            match decode_image_within(&bytes, &real, left) {
                 Ok(img) => {
+                    left = left.saturating_sub(img.w as u64 * img.h as u64 * 4);
                     let (mw, mh) = sh.min_size();
                     let need = ((mw as f32 * skin.scale).floor() as u32, (mh as f32 * skin.scale).floor() as u32);
                     if img.w < need.0 || img.h < need.1 {
@@ -620,6 +637,36 @@ mod tests {
         let (k, wh) = (0xFF00_0000u32, 0xFFFF_FFFFu32);
         assert_eq!((img.w, img.h), (4, 2));
         assert_eq!(img.px, vec![wh, wh, k, k, k, wh, k, wh]);
+    }
+
+    /// Un BMP que declara 16384×16384 (1,25 GiB decodificado) se rechaza sin reservar nada, en
+    /// RLE y sin comprimir, y el tope del skin entero limita también imágenes pequeñas.
+    #[test]
+    fn huge_bitmaps_are_refused_before_allocating() {
+        for (comp, bpp) in [(1u32, 8u16), (0, 24)] {
+            let mut b = vec![0u8; 54];
+            b[0..2].copy_from_slice(b"BM");
+            b[10..14].copy_from_slice(&54u32.to_le_bytes());
+            b[14..18].copy_from_slice(&40u32.to_le_bytes());
+            b[18..22].copy_from_slice(&16384i32.to_le_bytes());
+            b[22..26].copy_from_slice(&16384i32.to_le_bytes());
+            b[26..28].copy_from_slice(&1u16.to_le_bytes());
+            b[28..30].copy_from_slice(&bpp.to_le_bytes());
+            b[30..34].copy_from_slice(&comp.to_le_bytes());
+            b.extend_from_slice(&[0; 1024]);
+            assert!(super::decode_image(&b, "t.bmp").is_err(), "compresión {comp}");
+        }
+        let mut b = vec![0u8; 54];
+        b[0..2].copy_from_slice(b"BM");
+        b[10..14].copy_from_slice(&(54u32 + 8).to_le_bytes());
+        b[14..18].copy_from_slice(&40u32.to_le_bytes());
+        b[18..22].copy_from_slice(&4i32.to_le_bytes());
+        b[22..26].copy_from_slice(&2i32.to_le_bytes());
+        b[28..30].copy_from_slice(&4u16.to_le_bytes());
+        b[30..34].copy_from_slice(&2u32.to_le_bytes());
+        b.extend_from_slice(&[0; 20]);
+        assert!(super::decode_image_within(&b, "t.bmp", 39).is_err(), "4×2 necesita 40 bytes");
+        assert!(super::decode_image_within(&b, "t.bmp", 40).is_ok());
     }
 
     /// Todas las skins que se distribuyen (`skins/` del repositorio) cargan; los avisos se

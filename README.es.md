@@ -69,6 +69,9 @@ audio, algo que el mismo botón deshace. Desinstalarlo es borrar la carpeta:
   se carga: no ocupa memoria ni CPU.
 - **La visualización no puede tirar la música.** Los 28 efectos AVS se dibujan con Vulkan en un
   proceso aparte; si el driver falla, el audio sigue.
+- **En su idioma.** 22 idiomas, del catalán, el euskera y el gallego al islandés, el ucraniano, el
+  hindi, el japonés e incluso el latín, con el árabe y el hebreo de derecha a izquierda. El cambio
+  es inmediato, y un idioma nuevo es un fichero de texto: sin recompilar.
 - **Software libre.** Código abierto bajo la AGPL: puede leerlo, compilarlo y cambiarlo.
 
 ## Funciones
@@ -93,7 +96,7 @@ audio, algo que el mismo botón deshace. Desinstalarlo es borrar la carpeta:
 | **¿Qué suena?** | identifica la canción de una emisora con [AudD](https://audd.io) (con su clave) |
 | **Scrobbling** | Last.fm y ListenBrainz, con cola sin conexión |
 | **Además** | editor de etiquetas y portadas, detección de BPM, controles multimedia del sistema (SMTC, MPRIS), aviso de cambio de pista, bandeja y barra de tareas en Windows, `kinamp-cli` |
-| **Idiomas** | 14: español, inglés, catalán, euskera, gallego, francés, alemán, portugués, ruso, árabe, hebreo, hindi, chino y japonés; más con paquetes, sin recompilar |
+| **Idiomas** | 22: español, inglés, catalán, euskera, gallego, francés, alemán, italiano, portugués, neerlandés, polaco, rumano, noruego, islandés, latín, ruso, ucraniano, árabe, hebreo, hindi, chino y japonés; más con paquetes, sin recompilar |
 
 Todo está explicado en el **[manual](docs/manual.es.md)**.
 

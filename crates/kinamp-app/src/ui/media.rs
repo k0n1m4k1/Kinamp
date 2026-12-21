@@ -39,7 +39,9 @@ pub struct MediaUi {
     /// Alterna entre dos ficheros de carátula: el SMTC no relee una ruta que ya cargó.
     cover_n: u8,
     /// Último tema y estado comunicados a los plugins de scrobbling.
-    scrob: Option<(Option<String>, &'static str)>,
+    /// Último tema y estado enviados a los plugins de scrobbling, con el número de reproducción
+    /// (repetir el mismo tema es una escucha nueva).
+    scrob: Option<(Option<String>, &'static str, u64)>,
 }
 
 /// Carpeta de las carátulas temporales (`<temp>/kinamp-<pid>`), borrada al salir.
@@ -300,8 +302,9 @@ impl App {
             let dur = s.duration.map(|d| format!("{d:.0}")).unwrap_or_default();
             format!("{}\t{}\t{}\t{dur}\t{}", s.artist, s.title, s.album, if live { "1" } else { "0" })
         });
-        let (prev_line, prev_st) = self.media.scrob.take().unwrap_or((None, "stopped"));
-        let changed = prev_line != line;
+        let play = self.st.status.play;
+        let (prev_line, prev_st, prev_play) = self.media.scrob.take().unwrap_or((None, "stopped", 0));
+        let changed = prev_line != line || (line.is_some() && prev_play != play);
         if changed {
             for p in &plugins {
                 let _ = p.command("track", line.as_deref().unwrap_or(""));
@@ -312,7 +315,7 @@ impl App {
                 let _ = p.command("state", st);
             }
         }
-        self.media.scrob = Some((line, st));
+        self.media.scrob = Some((line, st, play));
     }
 
     /// Botón del sistema (panel, teclas multimedia, MPRIS).

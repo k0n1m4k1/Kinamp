@@ -692,7 +692,7 @@ nunca.
 ## Idioma
 
 Preferencias → General → «Idioma»: Automático, Español, English y los paquetes incluidos:
-Català, Deutsch, Euskara, Français, Galego, Português, Русский, العربية, עברית, हिन्दी, 简体中文 y 日本語. El cambio es inmediato. El chino y el japonés usan una fuente propia del sistema
+Català, Deutsch, Euskara, Français, Galego, Íslenska, Italiano, Latina, Nederlands, Norsk bokmål, Polski, Português, Română, Русский, Українська, العربية, עברית, हिन्दी, 简体中文 y 日本語. El cambio es inmediato. El chino y el japonés usan una fuente propia del sistema
 (Microsoft YaHei / Yu Gothic en Windows, Noto Sans CJK en Linux), que solo se carga mientras ese
 idioma está activo; el árabe y el hebreo se dibujan de derecha a izquierda; el hindi muestra los
 conjuntos con la virama visible (aún sin motor de formas complejas). Las traducciones se han

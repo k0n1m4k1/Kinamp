@@ -684,7 +684,7 @@ automatic (only for 16-bit outputs, and only if the sound no longer fits exactly
 ## Language
 
 Preferences → General → "Language": Automatic, Español, English and the included packs:
-Català, Deutsch, Euskara, Français, Galego, Português, Русский, العربية, עברית, हिन्दी, 简体中文 and 日本語. The change is immediate. Chinese and Japanese use a system font of their own
+Català, Deutsch, Euskara, Français, Galego, Íslenska, Italiano, Latina, Nederlands, Norsk bokmål, Polski, Português, Română, Русский, Українська, العربية, עברית, हिन्दी, 简体中文 and 日本語. The change is immediate. Chinese and Japanese use a system font of their own
 (Microsoft YaHei / Yu Gothic on Windows, Noto Sans CJK on Linux), loaded only while that language
 is active; Arabic and Hebrew are drawn right to left; Hindi shows conjuncts with a visible virama
 (no complex-script shaping yet). The packs were machine-assisted: corrections are welcome. More

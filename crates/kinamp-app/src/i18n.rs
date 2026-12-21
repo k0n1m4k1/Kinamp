@@ -330,7 +330,7 @@ pub fn thousands(n: usize) -> String {
     if s.len() < 5 {
         return s;
     }
-    let sep = if matches!(current().as_str(), "en" | "ja" | "zh-cn" | "he" | "hi" | "ar") { ',' } else if matches!(current().as_str(), "fr" | "ru") { '\u{a0}' } else { '.' };
+    let sep = if matches!(current().as_str(), "en" | "ja" | "zh-cn" | "he" | "hi" | "ar") { ',' } else if matches!(current().as_str(), "fr" | "ru" | "uk" | "pl" | "nb") { '\u{a0}' } else { '.' };
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
         if i > 0 && (s.len() - i) % 3 == 0 {
@@ -447,6 +447,8 @@ fn resolve_in(tag: &str, codes: &[String]) -> String {
         return "en".into();
     }
     let has = |c: &str| codes.iter().any(|x| x == c);
+    // Noruego: `no` (genérico) y `nn` (nynorsk) usan el paquete de bokmål.
+    let base = if matches!(base.as_str(), "no" | "nn") && has("nb") { "nb".to_string() } else { base };
     // Región (o escritura) concreta primero, luego el idioma base.
     for p in parts.iter().skip(1) {
         let c = format!("{base}-{p}");
@@ -655,6 +657,10 @@ mod tests {
         assert_eq!(resolve_in("pt-BR", &codes), "pt-br");
         assert_eq!(resolve_in("pt-PT", &codes), "pt");
         assert_eq!(resolve_in("fr-FR", &codes), "en");
+        let nb: Vec<String> = ["nb"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(resolve_in("nb-NO", &nb), "nb");
+        assert_eq!(resolve_in("no_NO.UTF-8", &nb), "nb");
+        assert_eq!(resolve_in("nn-NO", &nb), "nb");
         assert_eq!(resolve_in("", &codes), "en");
     }
 

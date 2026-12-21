@@ -65,6 +65,9 @@ undoes. Uninstalling it is deleting the folder:
   not loaded: no memory, no CPU.
 - **The visualization cannot take the music down.** The 28 AVS effects are drawn with Vulkan in a
   separate process; if the driver fails, audio keeps playing.
+- **In your language.** 22 languages, from Catalan, Basque and Galician to Icelandic, Ukrainian,
+  Hindi, Japanese and even Latin, with Arabic and Hebrew drawn right to left. The change is
+  instant, and a new language is a text file: no recompiling.
 - **Free software.** Open source under the AGPL: you can read it, build it and change it.
 
 ## Features
@@ -89,7 +92,7 @@ undoes. Uninstalling it is deleting the folder:
 | **What's playing?** | identifies the song on a station with [AudD](https://audd.io) (with your key) |
 | **Scrobbling** | Last.fm and ListenBrainz, with an offline queue |
 | **Also** | tag and cover editor, BPM detection, system media controls (SMTC, MPRIS), track change notification, tray and taskbar integration on Windows, `kinamp-cli` |
-| **Languages** | 14: Spanish, English, Catalan, Basque, Galician, French, German, Portuguese, Russian, Arabic, Hebrew, Hindi, Chinese and Japanese; more as packs, without recompiling |
+| **Languages** | 22: Spanish, English, Catalan, Basque, Galician, French, German, Italian, Portuguese, Dutch, Polish, Romanian, Norwegian, Icelandic, Latin, Russian, Ukrainian, Arabic, Hebrew, Hindi, Chinese and Japanese; more as packs, without recompiling |
 
 Everything is explained in the **[manual](docs/manual.md)**.
 

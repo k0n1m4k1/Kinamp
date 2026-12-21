@@ -75,6 +75,71 @@ pub enum Job {
     Full(String, bool, Result<TrackInfo, String>),
     Saved(PathBuf, Option<String>),
     SaveDone(Duration),
+    /// Lectura de las etiquetas al abrir: (leídas, total) y el resultado.
+    Reading(usize, usize),
+    Read(Box<Selection>),
+}
+
+/// Lo leído de las pistas seleccionadas: valores comunes (vacío si difieren) y una sola portada.
+#[derive(Default)]
+pub struct Selection {
+    paths: Vec<PathBuf>,
+    vals: Vec<String>,
+    mixed: Vec<bool>,
+    cover: Option<Cover>,
+    cover_mixed: bool,
+    kind: String,
+    bad: Vec<String>,
+}
+
+/// Más pistas que esto se leen en segundo plano (con progreso); menos, al momento.
+const READ_INLINE: usize = 8;
+
+/// Lee las etiquetas de `ps` y las compara al vuelo: guarda una sola portada de referencia y deja
+/// de copiar portadas en cuanto difieren. `go(leídas, total)` = `false` cancela.
+fn read_selection(ps: Vec<PathBuf>, mut go: impl FnMut(usize, usize) -> bool) -> Selection {
+    let n = FIELDS.len();
+    let total = ps.len();
+    let mut s = Selection { mixed: vec![false; n], ..Default::default() };
+    let mut first = true;
+    for (i, p) in ps.into_iter().enumerate() {
+        if !go(i, total) {
+            break;
+        }
+        if kinamp_core::is_url(&p) {
+            s.bad.push(tr("Las URLs no tienen etiquetas editables").to_string());
+            continue;
+        }
+        match read_tags_with(&p, !s.cover_mixed) {
+            Ok((v, c, k)) => {
+                if first {
+                    first = false;
+                    s.vals = v;
+                    s.cover = c;
+                } else {
+                    for (m, (a, b)) in s.mixed.iter_mut().zip(s.vals.iter().zip(&v)) {
+                        *m |= a != b;
+                    }
+                    if !s.cover_mixed && c.as_ref().map(|x| &x.0) != s.cover.as_ref().map(|x| &x.0) {
+                        s.cover_mixed = true;
+                        s.cover = None;
+                    }
+                }
+                s.kind = k;
+                s.paths.push(p);
+            }
+            Err(e) => s.bad.push(trf!("No editable: {}", e)),
+        }
+    }
+    if s.vals.is_empty() {
+        s.vals = vec![String::new(); n];
+    }
+    for (v, m) in s.vals.iter_mut().zip(&s.mixed) {
+        if *m {
+            v.clear();
+        }
+    }
+    s
 }
 
 #[derive(Default)]
@@ -102,6 +167,8 @@ pub struct TagUi {
     pub searching: bool,
     /// Guardado en curso: (hechas, total, errores).
     pub saving: Option<(usize, usize, Vec<String>)>,
+    /// Leyendo las etiquetas de la selección (en segundo plano).
+    pub reading: bool,
     /// Clave de la ficha que guarda Info de esta pista (una sola), y la portada de esa ficha.
     ask: Option<musicbrainz::Ask>,
     info_img: Option<Vec<u8>>,
@@ -112,11 +179,16 @@ pub struct TagUi {
 
 /// Lee las etiquetas: (valores de FIELDS, portada, descripción del formato).
 pub fn read_tags(path: &Path) -> Result<(Vec<String>, Option<Cover>, String), String> {
+    read_tags_with(path, true)
+}
+
+/// Como [`read_tags`]; con `cover` = `false` no copia la portada.
+fn read_tags_with(path: &Path, cover: bool) -> Result<(Vec<String>, Option<Cover>, String), String> {
     let f = lofty::read_from_path(path).map_err(|e| e.to_string())?;
     let kind = format!("{:?} · {} {:?}", f.file_type(), tr("etiqueta"), f.primary_tag_type());
     let tag = f.primary_tag().or_else(|| f.first_tag());
     let vals = FIELDS.iter().map(|(_, k)| tag.and_then(|t| t.get_string(k)).unwrap_or("").to_string()).collect();
-    let cover = tag.and_then(|t| {
+    let cover = tag.filter(|_| cover).and_then(|t| {
         let p = t.pictures().iter().find(|p| p.pic_type() == PictureType::CoverFront).or_else(|| t.pictures().first())?;
         Some((p.data().to_vec(), p.mime_type().cloned()))
     });
@@ -355,49 +427,45 @@ impl App {
         }
     }
 
+    /// Abre `ps` en el editor. Con muchas pistas (o en un disco lento) la lectura va en segundo
+    /// plano con progreso, sin congelar la ventana; abrir otra selección o cerrar la cancela.
     fn tags_load(&mut self, ps: Vec<PathBuf>) {
-        let mut t = TagUi::default();
         let n = FIELDS.len();
-        let mut vals: Vec<Vec<String>> = Vec::new();
-        let mut covers: Vec<Option<Cover>> = Vec::new();
-        let mut kind = String::new();
-        let mut bad = Vec::new();
-        for p in ps {
-            if kinamp_core::is_url(&p) {
-                bad.push(tr("Las URLs no tienen etiquetas editables").to_string());
-                continue;
-            }
-            match read_tags(&p) {
-                Ok((v, c, k)) => {
-                    vals.push(v);
-                    covers.push(c);
-                    kind = k;
-                    t.paths.push(p);
-                }
-                Err(e) => bad.push(trf!("No editable: {}", e)),
-            }
+        let mut t = TagUi { fields: vec![TextField::new(""); n], orig: vec![String::new(); n], mixed: vec![false; n], ..Default::default() };
+        // Capturas (`KINAMP_SCREENSHOT`): al momento, para que salga el editor ya lleno.
+        if ps.len() <= READ_INLINE || std::env::var_os("KINAMP_SCREENSHOT").is_some() {
+            self.tags = t;
+            self.tags_loaded(read_selection(ps, |_, _| true));
+            return;
         }
+        let (tx, rx) = channel();
+        t.jobs.push(rx);
+        t.reading = true;
+        t.info = trf!("Leyendo etiquetas… {} de {}", 0, ps.len());
+        self.tags = t;
+        std::thread::spawn(move || {
+            // Cancelada si el editor ya no espera (otra selección o ventana cerrada).
+            let s = read_selection(ps, |i, n| i % 16 != 0 || tx.send(Job::Reading(i, n)).is_ok());
+            let _ = tx.send(Job::Read(Box::new(s)));
+        });
+    }
+
+    fn tags_loaded(&mut self, s: Selection) {
+        let t = &mut self.tags;
+        t.reading = false;
+        t.paths = s.paths;
         t.editable = !t.paths.is_empty();
-        for i in 0..n {
-            let first = vals.first().map(|v| v[i].clone()).unwrap_or_default();
-            let same = vals.iter().all(|v| v[i] == first);
-            t.fields.push(TextField::new(if same { &first } else { "" }));
-            t.orig.push(if same { first } else { String::new() });
-            t.mixed.push(!same);
-        }
-        let c0 = covers.first().cloned().flatten();
-        if covers.iter().all(|c| c.as_ref().map(|x| &x.0) == c0.as_ref().map(|x| &x.0)) {
-            t.cover = c0;
-        } else {
-            t.cover_mixed = true;
-        }
-        t.info = match (t.paths.len(), bad.len()) {
-            (0, _) => bad.first().cloned().unwrap_or_default(),
-            (1, 0) => kind,
+        t.fields = s.vals.iter().map(|v| TextField::new(v)).collect();
+        t.orig = s.vals;
+        t.mixed = s.mixed;
+        t.cover = s.cover;
+        t.cover_mixed = s.cover_mixed;
+        t.info = match (t.paths.len(), s.bad.len()) {
+            (0, _) => s.bad.first().cloned().unwrap_or_default(),
+            (1, 0) => s.kind,
             (k, 0) => trf!("{} pistas: lo que escriba se aplica a todas; «varios valores» vacío = no se toca", k),
             (k, b) => trf!("{} pistas editables; {} sin etiquetas editables", k, b),
         };
-        self.tags = t;
         self.tags_thumb();
         self.focus = None;
         self.tags.ask = self.tags_ask();
@@ -802,6 +870,8 @@ impl App {
                 self.st.info.cache.remove(&p);
                 self.st.info.request(p);
             }
+            Job::Reading(i, n) => self.tags.info = trf!("Leyendo etiquetas… {} de {}", i, n),
+            Job::Read(s) => self.tags_loaded(*s),
             Job::SaveDone(t) => {
                 let Some((_, n, errs)) = self.tags.saving.take() else { return };
                 let saved = self.tags.paths.clone();
@@ -855,6 +925,10 @@ impl App {
                     self.tags.warned = true;
                     self.tags.info = tr("Hay cambios sin guardar: pulse «Guardar» o «Descartar y cerrar»").into();
                 } else {
+                    if self.tags.reading {
+                        // Cancela la lectura en curso (su hilo deja de leer al no tener a quién avisar).
+                        self.tags = TagUi::default();
+                    }
                     self.close_win(Kind::TagEd);
                 }
             }
@@ -1097,6 +1171,45 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// WAV mínimo (0,01 s de silencio) con título, artista y portada.
+    fn wav(dir: &Path, name: &str, artist: &str, cover: &[u8]) -> PathBuf {
+        let data = vec![0u8; 882];
+        let mut b = Vec::new();
+        b.extend_from_slice(b"RIFF");
+        b.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        b.extend_from_slice(b"WAVEfmt ");
+        for v in [16u32, 1 | 1 << 16, 44100, 88200, 2 | 16 << 16] {
+            b.extend_from_slice(&v.to_le_bytes());
+        }
+        b.extend_from_slice(b"data");
+        b.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        b.extend_from_slice(&data);
+        let p = dir.join(name);
+        std::fs::write(&p, b).unwrap();
+        write_tags(&p, &[(0, "Faro".into()), (1, artist.into())], Some(Some((cover.to_vec(), None)))).unwrap();
+        p
+    }
+
+    /// Varias pistas: valores comunes, «varios valores» donde difieren, una sola portada (o
+    /// ninguna si difieren) y cancelación a mitad.
+    #[test]
+    fn reads_a_selection_once() {
+        let dir = std::env::temp_dir().join(format!("kinamp-tagsel-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = wav(&dir, "a.wav", "Marea", b"\x89PNG-1");
+        let b = wav(&dir, "b.wav", "Marea", b"\x89PNG-1");
+        let c = wav(&dir, "c.wav", "Otra", b"\x89PNG-2");
+        let s = read_selection(vec![a.clone(), b.clone()], |_, _| true);
+        assert_eq!((s.paths.len(), &s.vals[0][..], &s.vals[1][..]), (2, "Faro", "Marea"));
+        assert!(!s.cover_mixed && s.cover.as_ref().map(|c| &c.0[..]) == Some(&b"\x89PNG-1"[..]));
+        let s = read_selection(vec![a.clone(), b.clone(), c.clone()], |_, _| true);
+        assert!(s.mixed[1] && s.vals[1].is_empty() && !s.mixed[0]);
+        assert!(s.cover_mixed && s.cover.is_none());
+        let s = read_selection(vec![a, b, c], |i, _| i < 1);
+        assert_eq!(s.paths.len(), 1, "cancelada tras la primera");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn crosses_services() {

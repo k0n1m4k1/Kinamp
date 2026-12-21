@@ -191,7 +191,8 @@ impl<S: Service> Scrobbler<S> {
         let _ = tx.lock().unwrap().send(m);
     }
 
-    /// Orden `track` del host.
+    /// Orden `track` del host: empieza un tema (el host la repite con los mismos datos si se
+    /// vuelve a escuchar el mismo, y es otra escucha).
     pub fn on_track(&self, arg: &str) {
         let f: Vec<&str> = arg.split('\t').collect();
         let get = |i: usize| f.get(i).map(|s| clean(s)).unwrap_or_default();
@@ -209,9 +210,6 @@ impl<S: Service> Scrobbler<S> {
             return;
         }
         let t = Track { artist, title, album, dur: if live { None } else { dur } };
-        if cur.as_ref().is_some_and(|c| c.t == t) {
-            return;
-        }
         *cur = Some(Current { t: t.clone(), started: now_unix(), played: 0.0, since: playing.then(Instant::now), done: false });
         drop(cur);
         if now_playing {
@@ -585,6 +583,16 @@ mod tests {
         // Radio sin «Registrar la radio»: no cuenta.
         p.on_track("A\tB\t\t\t1");
         assert_eq!(p.current(), None);
+    }
+
+    /// El host repite `track` con los mismos datos al volver a escuchar el tema: es otra escucha.
+    #[test]
+    fn same_track_again_is_a_new_listen() {
+        let p = Scrobbler::new(Fake);
+        p.on_track("Artista\tTema\tÁlbum\t200\t0");
+        p.inner.cur.lock().unwrap().as_mut().unwrap().done = true;
+        p.on_track("Artista\tTema\tÁlbum\t200\t0");
+        assert!(!p.inner.cur.lock().unwrap().as_ref().unwrap().done);
     }
 
     #[test]

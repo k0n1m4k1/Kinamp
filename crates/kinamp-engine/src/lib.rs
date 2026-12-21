@@ -67,6 +67,9 @@ pub struct Status {
     pub heard_at: Instant,
     /// Ganancia de normalización aplicada a la pista oída (dB) y su origen.
     pub gain: Option<(f64, GainSource)>,
+    /// Número de la reproducción oída: cambia con cada pista que empieza, también al repetir la
+    /// misma; no cambia con un seek ni al reabrir la salida.
+    pub play: u64,
 }
 
 /// Normalización de volumen (ReplayGain 2.0, referencia −18 LUFS).
@@ -319,6 +322,7 @@ impl Engine {
             heard_frame: 0,
             heard_at: Instant::now(),
             gain: None,
+            play: 0,
         }));
         let tap = Arc::new(Mutex::new(Tap { buf: vec![0.0; TAP_LEN], next: 0, rate: 48000 }));
         let (st, tp) = (status.clone(), tap.clone());
@@ -442,7 +446,8 @@ struct Worker {
     marks: VecDeque<Pending>,
     /// Fin de playlist: cola vaciada, esperando a que el sink termine de sonar.
     draining: bool,
-    shown: Option<PathBuf>,
+    /// Marca de la última pista anunciada con `TrackStarted`.
+    shown: Option<u64>,
     /// Contador de marcas y la última cuya ruta/info se publicó en `Status`.
     mark_seq: u64,
     published_mark: u64,
@@ -740,12 +745,7 @@ impl Worker {
             }
             Command::Stop => self.stop(),
             Command::Pause(p) => {
-                if self.state != PlayState::Stopped {
-                    self.state = if p { PlayState::Paused } else { PlayState::Playing };
-                    if let Some(s) = self.sink.as_mut() {
-                        s.set_paused(p);
-                    }
-                }
+                self.set_pause(p);
             }
             Command::Seek(t) => {
                 if let Err(e) = self.seek(t) {
@@ -840,15 +840,55 @@ impl Worker {
     }
 
     fn try_reopen_output(&mut self) -> Result<(), String> {
-        let pos = self.position();
-        let path = self.marks.back().map(|m| m.path.clone()).filter(|_| self.state != PlayState::Stopped);
-        self.stop();
-        self.close_sink();
-        if let Some(p) = path {
-            self.start(p, true)?;
-            if !self.live() {
-                let _ = self.seek(pos);
+        self.restart_audible(true, None)
+    }
+
+    fn set_pause(&mut self, p: bool) {
+        if self.state != PlayState::Stopped {
+            self.state = if p { PlayState::Paused } else { PlayState::Playing };
+            if let Some(s) = self.sink.as_mut() {
+                s.set_paused(p);
             }
+            self.status.lock().unwrap().state = self.state;
+        }
+    }
+
+    /// Índice en `marks` de la pista que se oye (la última frontera ya alcanzada).
+    fn audible_index(&self) -> usize {
+        let heard = self.heard();
+        self.marks.iter().rposition(|m| m.boundary <= heard).unwrap_or(0)
+    }
+
+    /// Vuelve a abrir la pista que se oye (no la que ya se decodifica por delante, en gapless o en
+    /// un fundido) en `at` o donde iba, conservando la pausa y su número de reproducción (no es
+    /// una escucha nueva). La siguiente que ya se había pedido al proveedor no se pierde.
+    /// `reopen`: cerrar también la salida (cambio de salida o fallo del dispositivo).
+    fn restart_audible(&mut self, reopen: bool, at: Option<f64>) -> Result<(), String> {
+        let i = self.audible_index();
+        let audible = self.marks.get(i).filter(|_| self.state != PlayState::Stopped).map(|m| {
+            let pos = m.base_secs + self.heard().saturating_sub(m.boundary) as f64 / self.out_rate();
+            (m.path.clone(), at.unwrap_or(pos), m.id)
+        });
+        let next = self.marks.get(i + 1).map(|m| m.path.clone());
+        let paused = self.state == PlayState::Paused;
+        self.stop();
+        if reopen {
+            self.close_sink();
+        }
+        let Some((path, pos, id)) = audible else { return Ok(()) };
+        self.start(path, true)?;
+        if next.is_some() {
+            self.next_path = next;
+        }
+        if let Some(m) = self.marks.back_mut() {
+            m.id = id;
+        }
+        self.shown = Some(id);
+        if pos > 0.0 && !self.live() {
+            let _ = self.seek(pos);
+        }
+        if paused {
+            self.set_pause(true);
         }
         Ok(())
     }
@@ -1125,6 +1165,12 @@ impl Worker {
     fn seek(&mut self, t: f64) -> Result<(), String> {
         if self.live() {
             return Err("en directo: sin búsqueda".into());
+        }
+        // Se oye una pista que ya no se decodifica: terminó de leerse (el final aún suena) o la
+        // siguiente ya entró por delante (gapless). Se vuelve a abrir la que se oye.
+        let decoding = self.marks.len().saturating_sub(1 + self.fade.is_some() as usize);
+        if self.state != PlayState::Stopped && self.held.is_none() && !self.marks.is_empty() && (self.dec.is_none() || self.audible_index() != decoding) {
+            return self.restart_audible(false, Some(t));
         }
         let Some(dec) = self.dec.as_mut() else { return Ok(()) };
         let actual = dec.seek(t).map_err(|e| e.to_string())?;
@@ -1531,9 +1577,9 @@ impl Worker {
         let rate = self.sink.as_ref().map(|s| s.spec().sample_rate).unwrap_or(48000) as f64;
         let cur = self.marks.front();
         if let Some(m) = cur
-            && self.shown.as_ref() != Some(&m.path)
+            && self.shown != Some(m.id)
         {
-            self.shown = Some(m.path.clone());
+            self.shown = Some(m.id);
             (self.events)(Event::TrackStarted(m.path.clone()));
         }
         let mut st = self.status.lock().unwrap();
@@ -1550,6 +1596,7 @@ impl Worker {
             }
             st.resampling = m.resampling;
             st.gain = m.gain;
+            st.play = m.id;
             st.position = m.base_secs + heard.saturating_sub(m.boundary) as f64 / rate;
         } else if self.state == PlayState::Stopped {
             st.position = 0.0;
@@ -1573,6 +1620,9 @@ impl Worker {
         }
     }
 }
+
+#[cfg(test)]
+mod worker_tests;
 
 #[cfg(test)]
 mod tests {

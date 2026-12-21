@@ -76,7 +76,8 @@ struct Slot {
     enabled: bool,
     /// Fundido en curso: (frames hechos, total, hacia activado).
     fade: Option<(u64, u64, bool)>,
-    /// Últimos `latency` frames de entrada (señal seca alineada con la húmeda en fundidos).
+    /// Últimos `latency` frames de entrada (señal seca alineada con la húmeda en fundidos). Se
+    /// mantiene mientras el efecto suena, para que al quitarlo la señal seca sea la reciente.
     hist: Vec<f64>,
     hist_pos: usize,
 }
@@ -84,6 +85,18 @@ struct Slot {
 impl Slot {
     fn running(&self) -> bool {
         self.enabled || self.fade.is_some()
+    }
+
+    /// Guarda `x` en el historial seco de `lat` muestras y devuelve la de hace `lat`.
+    fn delayed(&mut self, x: f64, lat: usize) -> f64 {
+        if self.hist.len() != lat {
+            self.hist = vec![0.0; lat];
+            self.hist_pos = 0;
+        }
+        let d = self.hist[self.hist_pos];
+        self.hist[self.hist_pos] = x;
+        self.hist_pos = (self.hist_pos + 1) % lat;
+        d
     }
 }
 
@@ -218,7 +231,15 @@ impl Chain {
         for s in self.slots.iter_mut().filter(|s| s.running()) {
             b.clear();
             match s.fade {
-                None => s.fx.process(&a, &mut b),
+                None => {
+                    s.fx.process(&a, &mut b);
+                    let lat = s.fx.latency_frames() as usize * ch;
+                    if lat > 0 {
+                        for &x in a.iter() {
+                            s.delayed(x, lat);
+                        }
+                    }
+                }
                 Some((done, total, to_on)) => {
                     wet.clear();
                     s.fx.process(&a, &mut wet);
@@ -232,18 +253,7 @@ impl Chain {
                         for c in 0..ch {
                             let x = a[f * ch + c];
                             // Señal seca retrasada `lat` muestras (alineada con la húmeda).
-                            let dry = if lat == 0 {
-                                x
-                            } else {
-                                if s.hist.len() != lat {
-                                    s.hist = vec![0.0; lat];
-                                    s.hist_pos = 0;
-                                }
-                                let d = s.hist[s.hist_pos];
-                                s.hist[s.hist_pos] = x;
-                                s.hist_pos = (s.hist_pos + 1) % lat;
-                                d
-                            };
+                            let dry = if lat == 0 { x } else { s.delayed(x, lat) };
                             b.push(dry * (1.0 - g) + wet[f * ch + c] * g);
                         }
                     }
@@ -395,6 +405,25 @@ mod tests {
         let nz: Vec<usize> = o.iter().enumerate().filter(|(_, v)| v.abs() > 1e-12).map(|(i, _)| i).collect();
         assert_eq!(nz, vec![15], "{o:?}");
         assert_eq!(c.pending_frames(), 10);
+    }
+
+    /// Quitar un efecto con latencia tras un rato sonando: la señal seca del fundido es la entrada
+    /// reciente (no ceros ni muestras viejas), así que una señal constante sigue constante.
+    #[test]
+    fn disabling_delayed_effect_keeps_constant_audio() {
+        let mut c = Chain::default();
+        c.prepare(1000, 1);
+        c.configure(&[slot("dsp_t/lat", true)], &reg());
+        c.reset(); // sin fundido de entrada
+        c.set_param("dsp_t/lat", "g", "1.0");
+        let mut o = Vec::new();
+        c.process(&[0.25; 100], &mut o);
+        assert!(o[10..].iter().all(|v| *v == 0.25), "{o:?}");
+        c.configure(&[slot("dsp_t/lat", false)], &reg()); // fundido de 20 frames
+        o.clear();
+        c.process(&[0.25; 100], &mut o);
+        assert!(o.iter().all(|v| (*v - 0.25).abs() < 1e-12), "{o:?}");
+        assert!(!c.is_active());
     }
 
     #[test]

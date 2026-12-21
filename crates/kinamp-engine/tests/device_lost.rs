@@ -108,7 +108,9 @@ impl OutputPlugin for FlakyOut {
     }
 }
 
-fn engine(fail_opens: usize) -> (Engine, mpsc::Receiver<Event>, Arc<Mutex<Vec<f64>>>, Arc<AtomicUsize>) {
+type Setup = (Engine, mpsc::Receiver<Event>, Arc<Mutex<Vec<f64>>>, Arc<AtomicUsize>);
+
+fn engine(fail_opens: usize) -> Setup {
     let buf = Arc::new(Mutex::new(Vec::new()));
     let opens = Arc::new(AtomicUsize::new(0));
     let mut reg = PluginRegistry::default();
@@ -159,7 +161,7 @@ fn reopens_the_output_and_keeps_playing() {
     assert_eq!(opens.load(Ordering::SeqCst), 2, "una salida que falla y otra que funciona");
     // Sigue donde iba: sin volver al principio (como mucho repite lo que quedaba por oír).
     let n = buf.lock().unwrap().len();
-    assert!(n >= LEN - 2048 && n < LEN + LEN / 2, "{n} muestras");
+    assert!((LEN - 2048..LEN + LEN / 2).contains(&n), "{n} muestras");
     drop(eng);
 }
 
