@@ -66,9 +66,16 @@ from Terminal:
 xattr -dr com.apple.quarantine /path/to/Kinamp
 ```
 
-There is one zip for Apple Silicon and one for Intel. They do not include the AVS visualization
-(it draws with Vulkan, which macOS does not ship) or the audio CD, WMA, WASAPI and ALSA plugins;
-the rest of the program is the same.
+There is one zip for Apple Silicon and one for Intel, with the same program as on Windows and
+Linux except the WASAPI and ALSA outputs, which belong to those systems:
+
+- **AVS visualization.** It draws with Vulkan, which macOS provides through MoltenVK. The zip does
+  not include it: install it with `brew install molten-vk` ([Homebrew](https://brew.sh)).
+- **WMA** plays with the FFmpeg installed on the Mac (`brew install ffmpeg`).
+- **Audio CDs** are read from the disc that macOS mounts when you insert it.
+
+GitHub's tests check, without a screen, that the 28 effects draw on both kinds of Mac. Full
+screen, audio CDs and WMA have not been tried on a real Mac yet.
 
 ### Uninstalling
 
@@ -574,7 +581,8 @@ Kinamp decodes the usual formats with no extra codecs to install:
 | Tracker modules | `.mod`, `.xm`, `.s3m`, `.it` | yes | yes |
 
 WMA uses Media Foundation, which is part of Windows; "N" editions need the Media Feature Pack. The
-experimental macOS version plays neither WMA nor audio CDs. To turn these formats into FLAC or WAV,
+macOS version plays WMA with the FFmpeg installed on the Mac and reads audio CDs from the disc
+macOS mounts (see [macOS](#macos-experimental)). To turn these formats into FLAC or WAV,
 see [Recording and converting to disk](#recording-and-converting-to-disk).
 
 ## Audio CD, MIDI and modules
@@ -818,10 +826,14 @@ same zip; do not mix plugins from different versions.
 
 **There is no sound.** Check the active output and the device in Preferences → Output plugins. If
 the active output is "Save to file", Kinamp converts to disk and stays silent. A shortcut that
-answers "PLUGIN DISABLED" means its plugin is disabled in Preferences.
+answers "PLUGIN DISABLED" means its plugin is disabled in Preferences. If the device fails while
+playing (headphones unplugged, another default device or format chosen in the system), Kinamp opens
+the output again and carries on where it was; if the device still does not answer, it shows the
+error, and pressing Play tries again.
 
 **The visualization says it is not available.** It needs Vulkan: update the GPU driver (on Linux,
-`mesa-vulkan-drivers` or the vendor driver). Audio is not affected. The macOS build does not include it.
+`mesa-vulkan-drivers` or the vendor driver; on macOS, `brew install molten-vk`). Audio is not
+affected.
 
 **HTTPS stations fail on an old computer.** The encryption needs an x86-64 CPU with AVX2, ADX and
 BMI2 (roughly 2014 onwards) or 64-bit ARM. HTTP stations work.

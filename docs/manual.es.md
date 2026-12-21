@@ -65,9 +65,16 @@ firma ad hoc, no de desarrollador: si macOS impide abrirla, quite la cuarentena 
 xattr -dr com.apple.quarantine /ruta/a/Kinamp
 ```
 
-Hay un zip para Apple Silicon y otro para Intel. No incluyen la visualización AVS (dibuja con
-Vulkan, que macOS no trae) ni los plugins de CD de audio, WMA, WASAPI y ALSA; el resto del
-programa es el mismo.
+Hay un zip para Apple Silicon y otro para Intel, con el mismo programa que en Windows y Linux
+salvo las salidas WASAPI y ALSA, que son de esos sistemas:
+
+- **Visualización AVS.** Dibuja con Vulkan, que en macOS da MoltenVK. El zip no la incluye:
+  instálela con `brew install molten-vk` ([Homebrew](https://brew.sh)).
+- **WMA** suena con el FFmpeg instalado en el Mac (`brew install ffmpeg`).
+- **CD de audio:** se lee del disco que macOS monta al introducirlo.
+
+Las pruebas de GitHub comprueban, sin pantalla, que los 28 efectos dibujan en los dos tipos de
+Mac. La pantalla completa, el CD de audio y WMA aún no se han probado en un Mac real.
 
 ### Desinstalar
 
@@ -579,7 +586,8 @@ Kinamp decodifica los formatos habituales sin instalar códecs aparte:
 | Módulos tracker | `.mod`, `.xm`, `.s3m`, `.it` | sí | sí |
 
 WMA usa Media Foundation, que es parte de Windows; en las ediciones «N» hace falta el Media Feature
-Pack. La versión experimental de macOS no abre WMA ni CD de audio. Para pasar estos formatos a FLAC
+Pack. La versión de macOS abre WMA con el FFmpeg instalado en el Mac y lee los CD de audio del
+disco que monta macOS (vea [macOS](#macos-experimental)). Para pasar estos formatos a FLAC
 o WAV, vea [Grabación y conversión a disco](#grabación-y-conversión-a-disco).
 
 ## CD de audio, MIDI y módulos
@@ -825,10 +833,14 @@ del mismo zip; no mezcle plugins de versiones distintas.
 
 **No suena nada.** Compruebe la salida activa y el dispositivo en Preferencias → Plugins de
 salida. Si la salida activa es «Guardar en fichero», Kinamp convierte a disco y no suena. Un atajo que
-responde «PLUGIN DESACTIVADO» indica que su plugin está desactivado en Preferencias.
+responde «PLUGIN DESACTIVADO» indica que su plugin está desactivado en Preferencias. Si el
+dispositivo falla mientras suena (auriculares desconectados, otro dispositivo o formato elegido en
+el sistema), Kinamp vuelve a abrir la salida y sigue donde iba; si el dispositivo sigue sin
+responder, muestra el error, y al pulsar Reproducir lo intenta de nuevo.
 
 **La visualización dice que no está disponible.** Necesita Vulkan: actualice el driver de la GPU
-(en Linux, `mesa-vulkan-drivers` o el driver del fabricante). El audio no se ve afectado. La versión de macOS no la incluye.
+(en Linux, `mesa-vulkan-drivers` o el driver del fabricante; en macOS, `brew install molten-vk`).
+El audio no se ve afectado.
 
 **Las emisoras HTTPS dan error en un equipo antiguo.** El cifrado necesita una CPU x86-64 con
 AVX2, ADX y BMI2 (aproximadamente de 2014 en adelante) o ARM de 64 bit. Las emisoras HTTP funcionan.
